@@ -386,17 +386,30 @@ export interface MatchTotalRow {
   kills: number;
 }
 
-/** Every player's totals in these matches, from `match_players` alone: their places follow from it. */
+/**
+ * Every player's totals in these matches, from `match_players` alone: their places follow from it.
+ * By match, then player. Added up here rather than with GROUP BY: D1 counts the rows its sort goes
+ * through as read too (638 rows on prod for 20 matches, 349 this way).
+ */
 export async function listMatchTotals(db: D1Database, matchIds: number[]): Promise<MatchTotalRow[]> {
   if (!matchIds.length) return [];
   const { results } = await db
     .prepare(
-      `SELECT match_id AS matchId, player_id AS playerId, SUM(round_wins) AS roundWins, SUM(kills) AS kills
-       FROM match_players WHERE match_id IN (SELECT value FROM json_each(?1)) GROUP BY match_id, player_id`,
+      `SELECT match_id AS matchId, player_id AS playerId, round_wins AS roundWins, kills
+       FROM match_players WHERE match_id IN (SELECT value FROM json_each(?1))`,
     )
     .bind(JSON.stringify(matchIds))
     .all<MatchTotalRow>();
-  return results;
+  const totals = new Map<string, MatchTotalRow>();
+  for (const row of results) {
+    const key = `${row.matchId}:${row.playerId}`;
+    const total = totals.get(key);
+    if (total) {
+      total.roundWins += row.roundWins;
+      total.kills += row.kills;
+    } else totals.set(key, { ...row });
+  }
+  return [...totals.values()].sort((a, b) => a.matchId - b.matchId || a.playerId - b.playerId);
 }
 
 /** A match in the recent matches list. */

@@ -4,7 +4,7 @@ import { listPlayerDuelsBetween } from "../src/duels/store";
 import { defaults } from "../src/config";
 import { readHistory, readRatingsBefore } from "../src/rating/store";
 import { readRecordsInput } from "../src/records/store";
-import { listFormRounds, listRatedRegions, listRivals } from "../src/site/store";
+import { listFormRounds, listMatchTotals, listRatedRegions, listRivals } from "../src/site/store";
 
 /**
  * The free plan reads 5 million rows a day (docs/database.md), so a query that should seek a few rows
@@ -191,6 +191,37 @@ describe("reads stay small", () => {
     expect(input.records.mostRounds).toHaveLength(top);
     // The board once, and the holders' names: a sort per column read it about 5 times.
     expect(counter.rows).toBeLessThan(4000);
+  });
+
+  it("adds up each player's log ids in a match without a sort, as GROUP BY did", async () => {
+    // 30 matches of 8 log ids; a player rejoins under a second log id in every third match.
+    await db().batch([
+      db().prepare("INSERT OR IGNORE INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', 'abc', 'trusted', 'eu')"),
+      db().prepare("INSERT OR IGNORE INTO uploads (id, host_id, content_hash, raw_log, raw_size, status) VALUES (1, 1, 'h', x'010203', 3, 'parsed')"),
+      db().prepare(
+        `INSERT INTO matches (id, upload_id, host_id, match_key, line_count, format, game_version, status, region, played_at, complete)
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30)
+         SELECT i, 1, 1, 'k' || i, 1, 1, '1.3.3R', 'accepted', 'eu', '2026-01-01T00:00:00.000Z', 1 FROM n`,
+      ),
+      db().prepare(
+        `INSERT INTO match_players (match_id, log_id, player_id, name, join_time, round_wins, kills)
+         WITH RECURSIVE m(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM m WHERE i < 30), l(j) AS (SELECT 1 UNION ALL SELECT j + 1 FROM l WHERE j < 8)
+         SELECT i, j, CASE WHEN j = 8 AND i % 3 = 0 THEN 190 + i % 4 ELSE 200 - j * 10 + i % 4 END, 'P', 0, (i + j) % 5, (i * j) % 7 FROM m, l`,
+      ),
+    ]);
+    const ids = [29, 3, 12, 7, 30, 18];
+    const { results: expected } = await db()
+      .prepare(
+        `SELECT match_id AS matchId, player_id AS playerId, SUM(round_wins) AS roundWins, SUM(kills) AS kills
+         FROM match_players WHERE match_id IN (SELECT value FROM json_each(?1)) GROUP BY match_id, player_id`,
+      )
+      .bind(JSON.stringify(ids))
+      .all();
+    const { db: counted, counter } = counting();
+    expect(await listMatchTotals(counted, ids)).toEqual(expected);
+    expect(expected.length).toBeLessThan(ids.length * 8);
+    // The rows once, and a seek a match: with the sort, about twice that.
+    expect(counter.rows).toBeLessThan(ids.length * 8 * 1.5);
   });
 
   it("finds a player's duels among a page of their matches from that id range only", async () => {
