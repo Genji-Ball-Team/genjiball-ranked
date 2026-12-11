@@ -220,6 +220,15 @@ A view of a page made before a match left reads up to 50 more rows (each listed 
 | `listFormRounds` (`/api/players/:id/history`) | The player's matches newest first, then `CROSS JOIN` to their rounds and `INDEXED BY round_players_player`, which stops at `recentFormRounds` | 7,400 to 300 for a regular (10,600 to 200 for the busiest), about the same for a player with 3 matches |
 | The match feed's players (`listFeed`, the Discord bot polls it) | Rounds and wins per player counted once for the page (`rs`), from the page's rounds by key, instead of a subquery per player over all their rounds | 884,000 to 7,400 for a page of 20 matches |
 | Tourney standings (`readStandings`) | Kills and round wins from `match_players.kills` and `round_wins` (counted at upload from the same `KILL` lines and `WIN` rounds) instead of the match's `events` and `rounds`, in the players' query | about 600 rows a match to about 50, then 3 queries to 1 |
+| `readHistory` (the rating cron: the stored history of the matches it re-rates) | `+board`, so `rating_history_match` is read, not the board's primary key | about 11,800 (the board's history) to 42 for 11 matches |
+| `readUnrated` (each upload and cron run) | `INDEXED BY matches_unrated`, not `matches_region_status_played` | 1,165 (every accepted match of the region) to the unrated ones |
+| `listRivals` (player page) | The player's `pair_stats` rows read once and ranked in the Worker, not with window functions | 4,038 to 945 for a player with 923 opponents |
+| Career records (`readRecordsInput`) | The board's ratings read once, unsorted, and ranked in the Worker | about 21,000 to 3,750 a rebuild |
+| `rankOf`, `listRanked` (player page, titles) | The alts above counted from `players_alt` and taken off, not `NOT IN (the alts)` | 290 to 154 for place 140 |
+| `findPlayerStats` (`/api/players/:id/stats`) | A round's match checked against the player's accepted matches, listed once, not a `matches` row per round | 9,895 to 7,155 for the busiest player |
+| `listMatchTotals` (player page) | A player's log ids added up in the Worker, not with `GROUP BY` | 638 to 349 for 20 matches |
+
+D1 counts as read every row a sort goes through (`ORDER BY`, `GROUP BY`, `DISTINCT`, a window function), and every probe of a `NOT IN (subquery)` list (found on prod on 2026-12-11), not only the table rows: a query whose plan seeks well can still read each row two or three times. Check `meta.rows_read`, not only the plan.
 
 None of these adds an index, a column or a write.
 
