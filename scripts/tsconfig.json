@@ -1,0 +1,8 @@
+// The Node side: the scripts, and oxlint.config.ts (Oxlint runs it in Node).
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "@cloudflare/workers-types"]
+  },
+  "include": ["*.ts", "../oxlint.config.ts"]
+}
