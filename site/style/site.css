@@ -29,11 +29,16 @@ body { display: flex; flex-direction: column; border-top: 3px solid var(--green)
 .top, main, .foot { width: 100%; max-width: 56rem; margin-inline: auto; padding-inline: 20px; }
 
 /* Banners above the header (shell.ts). The test server's says the ratings aren't real, in `down` with
-   its own line; a recompute is a quiet note. */
-.test-banner, .updating-banner { margin: 0; padding: 8px 20px; text-align: center; font-size: var(--body-size); }
-.test-banner { background: var(--raised); color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--down); }
+   its own line; a recompute is a quiet note. Until /api/server answers, the last visit's are drawn
+   here from the head script's text (banners.ts), in the same place and size as the real ones. */
+html[data-banners~="test"] body::before { content: "⚠ " var(--test-banner); display: block; }
+html[data-banners~="updating"] .bar::before { content: var(--updating-banner); display: block; }
+.test-banner, .updating-banner, html[data-banners~="test"] body::before, html[data-banners~="updating"] .bar::before {
+  margin: 0; padding: 8px 20px; text-align: center; font-size: var(--body-size);
+}
+.test-banner, html[data-banners~="test"] body::before { background: var(--raised); color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--down); }
 .test-banner::before { content: "⚠ "; color: var(--down); }
-.updating-banner { background: var(--panel); color: var(--soft); border-bottom: 1px solid var(--line); }
+.updating-banner, html[data-banners~="updating"] .bar::before { background: var(--panel); color: var(--soft); border-bottom: 1px solid var(--line); }
 
 /* Header: a flat bar on `panel`. The wordmark and region switch on the left, the sections on the right. */
 .bar { background: var(--panel); border-bottom: 1px solid var(--line); }

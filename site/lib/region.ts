@@ -2,8 +2,12 @@
 // so a shared link opens the same view; without one, the last region viewed, then a guess from the
 // browser's time zone. Runs in <head> (head.ts), so `<html data-region>` is
 // there from the first frame. The regions are /api/server's (`regions` in src/config.ts); the last
-// list seen is kept, so the switch in the header is drawn straight away on later visits.
+// list seen is kept, so the switch in the header is drawn straight away on later visits. So are the
+// test-server and recompute flags, so their banners (banners.ts) are there from the first frame too.
 import type { Region, Server } from "./types";
+
+/** What the banners above the header show: /api/server's flags. */
+export type BannerFlags = Pick<Server, "testServer" | "ratingsUpdating">;
 
 export interface Site {
   /** The region this page shows. */
@@ -12,6 +16,8 @@ export interface Site {
   own: boolean;
   /** The regions, once known: from the last visit at first, then /api/server's. */
   readonly regions: readonly Region[] | null;
+  /** The banners' flags: from the last visit at first, then /api/server's. */
+  readonly flags: BannerFlags | null;
   /** /api/server, asked once per page. */
   readonly server: Promise<Server>;
   /** Where the switch leads: this page in region `id`. */
@@ -51,6 +57,7 @@ export function createSite(): Site {
   const param = () => new URLSearchParams(location.search).get("region")?.trim().toLowerCase() || null;
   const guess = () => (Intl.DateTimeFormat().resolvedOptions().timeZone?.startsWith("America/") ? "na" : "eu");
   let regions = store.get<Region[]>("regions");
+  let flags = store.get<BannerFlags>("banners");
   // Before the server supplies the list, only the built-in regions are safe for API requests.
   const known = (id: string) => (regions?.length ? regions.some((r) => r.id === id) : ["eu", "na"].includes(id));
   const preferred = [param(), store.get<string>("region"), guess()];
@@ -62,6 +69,9 @@ export function createSite(): Site {
     own: false,
     get regions() {
       return regions;
+    },
+    get flags() {
+      return flags;
     },
     server: fetch("/api/server").then((res) =>
       res.ok ? (res.json() as Promise<Server>) : Promise.reject(new Error(`HTTP ${res.status}`)),
@@ -99,6 +109,8 @@ export function createSite(): Site {
     .then((server) => {
       regions = server.regions;
       store.set("regions", regions);
+      flags = { testServer: server.testServer, ratingsUpdating: server.ratingsUpdating };
+      store.set("banners", flags);
       const first = regions[0]?.id ?? site.region;
       // Revisit the original choices: an uncached region may now be known. Match and tourney pages
       // keep the region from their own API response.
