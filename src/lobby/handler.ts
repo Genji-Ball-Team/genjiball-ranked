@@ -1,5 +1,5 @@
 import type { Config } from "../config";
-import { fail, notAllowed, readJsonObject } from "../http";
+import { fail, hasControlCharacter, notAllowed, readJsonObject } from "../http";
 import type { Logger } from "../log";
 import { isoSeconds, secondsBefore } from "../time";
 import { authHost, hostRegion } from "../upload/handler";
@@ -93,6 +93,7 @@ async function readHeartbeat(
   if (trimmed !== null && [...trimmed].length > config.lobbyNameMaxLength) {
     return `name is longer than ${config.lobbyNameMaxLength} characters`;
   }
+  if (trimmed !== null && hasControlCharacter(trimmed)) return "name can't contain control characters";
   const list = readNames(names, players as number, config);
   if (typeof list === "string") return list;
   return { players: players as number, name: trimmed, names: list };
@@ -111,6 +112,7 @@ function readNames(names: unknown, players: number, config: LobbyConfig): string
     if ([...name.trim()].length > config.lobbyPlayerNameMaxLength) {
       return `a name in names is longer than ${config.lobbyPlayerNameMaxLength} characters`;
     }
+    if (hasControlCharacter(name.trim())) return "a name in names can't contain control characters";
     trimmed.push(name.trim());
   }
   return trimmed;

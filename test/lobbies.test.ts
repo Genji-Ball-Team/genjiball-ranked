@@ -150,6 +150,8 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
       { players: 1, names: [7] },
       { players: 1, names: ["  "] },
       { players: 1, names: ["x".repeat(defaults.lobbyPlayerNameMaxLength + 1)] },
+      { players: 4, name: "Tidal's\nlobby" },
+      { players: 2, names: ["Tidal", "Ka\u0007i"] },
       JSON.stringify({ players: 4, name: "x".repeat(defaults.lobbyBodyMaxBytes) }),
     ];
     for (const body of bad) {
