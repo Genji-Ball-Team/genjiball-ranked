@@ -4,7 +4,7 @@ import { listPlayerDuelsBetween } from "../src/duels/store";
 import { defaults } from "../src/config";
 import { readHistory, readRatingsBefore, readUnrated } from "../src/rating/store";
 import { readRecordsInput } from "../src/records/store";
-import { listFormRounds, listMatchTotals, listRatedRegions, listRivals } from "../src/site/store";
+import { listFormRounds, listMatchTotals, listRanked, listRatedRegions, listRivals, rankOf } from "../src/site/store";
 
 /**
  * The free plan reads 5 million rows a day (docs/database.md), so a query that should seek a few rows
@@ -239,6 +239,36 @@ describe("reads stay small", () => {
     const { db: counted, counter } = counting();
     expect((await readUnrated(counted, "eu")).map((m) => m.id)).toEqual([120, 48, 300]);
     expect(counter.rows).toBeLessThan(20);
+  });
+
+  it("counts a player's place with one row per player above, the alts taken off from their own rows", async () => {
+    // 3,000 players on the board, every 3rd short of minRankedRounds, ties on display, and alts above and below.
+    await db().batch([
+      db().prepare("UPDATE ratings SET display = 1000 + (player_id * 37) % 1500, rounds = CASE WHEN player_id % 3 = 0 THEN 2 ELSE 50 END WHERE board = 'eu'"),
+      db().prepare("UPDATE players SET alt = 1 WHERE id IN (2, 5, 7, 11, 13, 999, 2999)"),
+    ]);
+    const rating = await db()
+      .prepare("SELECT player_id AS playerId, display, rounds FROM ratings WHERE board = 'eu' AND player_id = 1000")
+      .first<{ playerId: number; display: number; rounds: number }>();
+    // The query it replaces, for the expected answer.
+    const expected = await db()
+      .prepare(
+        `SELECT COUNT(*) + 1 AS rank FROM ratings WHERE board = 'eu' AND rounds >= 3 AND (display > ?1 OR (display = ?1 AND player_id < ?2))
+           AND player_id NOT IN (SELECT id FROM players WHERE alt = 1)`,
+      )
+      .bind(rating!.display, rating!.playerId)
+      .first<{ rank: number }>();
+    const { db: counted, counter } = countingAll();
+    expect(await rankOf(counted, "eu", rating as never, 3)).toBe(expected!.rank);
+    // Each player above once (the NOT IN read them twice), and the alts.
+    const passed = (await db().prepare("SELECT COUNT(*) AS n FROM ratings WHERE board = 'eu' AND display >= ?1").bind(rating!.display).first<{ n: number }>())!.n;
+    expect(counter.rows).toBeLessThan(passed * 1.2 + 20);
+    counter.rows = 0;
+    const ranked = await listRanked(counted, "eu", [1000, 2, 4, 1001], 3);
+    expect(ranked.map((r) => [r.playerId, r.rank]).sort((a, b) => a[0]! - b[0]!)).toEqual(
+      await Promise.all([4, 1000, 1001].map(async (id) => [id, await rankOf(db(), "eu", (await db().prepare("SELECT player_id AS playerId, display FROM ratings WHERE board = 'eu' AND player_id = ?1").bind(id).first()) as never, 3)])),
+    );
+    expect(ranked.find((r) => r.playerId === 1000)?.rank).toBe(expected!.rank);
   });
 
   it("finds a player's duels among a page of their matches from that id range only", async () => {

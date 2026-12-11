@@ -12,9 +12,6 @@ import type { PlayerRating } from "../rating/engine";
 
 const publicStatuses = "('accepted', 'void')";
 
-/** Alt accounts (`players.alt`): rated, but off the leaderboard and not counted in its places (index `players_alt`). */
-const notAlt = (idSql: string) => `${idSql} NOT IN (SELECT id FROM players WHERE alt = 1)`;
-
 /** The tourney lobby a match was played in (#31). */
 export interface TourneyRef {
   id: number;
@@ -211,6 +208,17 @@ export async function listRatingsOf(db: D1Database, ids: readonly number[], boar
 }
 
 /**
+ * A place on the board `?1`: 1 + the ratings `o` meeting `above`, less the alts among them (`players.alt`:
+ * rated, but off the leaderboard and not counted in its places). The alts
+ * are counted from their own few rows (`players_alt`, then each one's rating by key) and taken off:
+ * `NOT IN (the alts)` made D1 count a probe of that list for every row passed, doubling the rows
+ * read (145 on prod for 72 players above, 81 this way). Same count: an alt's rating is one row.
+ */
+const placeAmong = (above: string) => `((SELECT COUNT(*) FROM ratings o WHERE o.board = ?1 AND ${above})
+  - (SELECT COUNT(*) FROM players a INDEXED BY players_alt CROSS JOIN ratings o ON o.board = ?1 AND o.player_id = a.id
+     WHERE a.alt = 1 AND ${above}) + 1)`;
+
+/**
  * These players' ratings on one board with their place on its leaderboard, as `rankOf` counts it. Those not on it (alts too) are left out.
  * `o.display >= r.display` stays spelled out: without it SQLite scans the whole board for each player (the
  * correlated `OR` hides the range from it), with it it walks `ratings_board_display` from the top down to them.
@@ -219,8 +227,7 @@ export async function listRanked(db: D1Database, board: string, ids: readonly nu
   const { results } = await db
     .prepare(
       `SELECT ${ratingColumns},
-         (SELECT COUNT(*) + 1 FROM ratings o WHERE o.board = ?1 AND o.display >= r.display AND o.rounds >= ?3
-           AND (o.display > r.display OR o.player_id < r.player_id) AND ${notAlt("o.player_id")}) AS rank
+         ${placeAmong("o.display >= r.display AND o.rounds >= ?3 AND (o.display > r.display OR o.player_id < r.player_id)")} AS rank
        FROM ratings r JOIN players p ON p.id = r.player_id
        WHERE r.board = ?1 AND r.rounds >= ?3 AND p.alt = 0 AND r.player_id IN (SELECT value FROM json_each(?2))`,
     )
@@ -232,10 +239,7 @@ export async function listRanked(db: D1Database, board: string, ids: readonly nu
 /** The player's place on the leaderboard, in the order `listLeaderboard` uses: alts don't count. Not for an alt, which has none. */
 export async function rankOf(db: D1Database, board: string, rating: RatingRow, minRounds: number): Promise<number> {
   const row = await db
-    .prepare(
-      `SELECT COUNT(*) + 1 AS rank FROM ratings
-       WHERE board = ?1 AND rounds >= ?2 AND (display > ?3 OR (display = ?3 AND player_id < ?4)) AND ${notAlt("player_id")}`,
-    )
+    .prepare(`SELECT ${placeAmong("o.rounds >= ?2 AND (o.display > ?3 OR (o.display = ?3 AND o.player_id < ?4))")} AS rank`)
     .bind(board, minRounds, rating.display, rating.playerId)
     .first<{ rank: number }>();
   return row!.rank;
