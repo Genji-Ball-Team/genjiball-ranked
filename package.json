@@ -29,6 +29,7 @@
     "url": "git+https://github.com/Genji-Ball-Team/genjiball-ranked.git"
   },
   "type": "module",
+  "prettier": "@genji-ball-team/style/prettier",
   "bugs": {
     "url": "https://github.com/Genji-Ball-Team/genjiball-ranked/issues"
   },
