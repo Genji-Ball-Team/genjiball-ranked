@@ -7,7 +7,7 @@ import "@genji-ball-team/ui/pager.js";
 import type { GbPager } from "@genji-ball-team/ui/pager.js";
 import { api, inRegion } from "../lib/api";
 import { count, title } from "../lib/format";
-import { byId, html, raw, render, type Html } from "../lib/html";
+import { byId, html, raw, type Html } from "../lib/html";
 import { loaded, pastEnd, showError } from "../lib/load";
 import { site } from "../lib/site";
 import {
@@ -75,10 +75,10 @@ async function tourneysPage(): Promise<void> {
   const past = byId("past");
   try {
     const list = await api<TourneyList>(`tourneys?${inRegion()}&page=${page}`);
-    // Upcoming only comes with the first page.
+    // Upcoming only comes with the first page: its section is there from the first paint, for page 1.
+    byId("upcoming-section").hidden = page > 1;
     if (page === 1) {
-      byId("upcoming-section").hidden = false;
-      render(
+      loaded(
         byId("upcoming"),
         list.upcoming.length ? html`${list.upcoming.map(upcomingItem)}` : html`<li><gb-empty>No ${short} tourney is planned yet.</gb-empty></li>`,
       );
@@ -97,6 +97,7 @@ async function tourneysPage(): Promise<void> {
     pager.page = page;
     pager.hidden = page === 1 && !list.hasMore;
   } catch (error) {
+    byId("upcoming-section").hidden = true;
     showError(past, error, "tourney list");
   }
 }

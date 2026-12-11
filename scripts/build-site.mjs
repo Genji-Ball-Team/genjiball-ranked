@@ -9,13 +9,16 @@
 //   build/admin.css and build/lost.css: the styles only the admin and the 404 page use, after it.
 // - <page>.html: site/html/'s, with each `/build/<name>.js` or `.css` it names pointing at the built
 //   file. Every built script and style is `build/chunks/<name>-<hash>`, so the browser keeps it for
-//   good (site/_headers) and a changed one is a new file. `--watch` keeps the plain names.
+//   good (site/_headers) and a changed one is a new file. `--watch` keeps the plain names. Each
+//   `<!-- build: name -->` in it is filled in (builtParts): content that needs no data, there from
+//   the first paint instead of once the page's script has drawn it.
 // - _headers: site/_headers, with the UI components' style hashes in its Content-Security-Policy
 //   (scripts/csp.mjs), plus a `Link: rel=modulepreload` for each page's chunks, so the browser
 //   fetches them with the page instead of after its module.
-import { context, build } from "esbuild";
+import { context, build, buildSync } from "esbuild";
 import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { argv, stdout } from "node:process";
+import { runInNewContext } from "node:vm";
 import { withStyleHashes } from "./csp.mjs";
 
 const outdir = "public/build";
@@ -86,8 +89,21 @@ ${path}
   writeFileSync("public/_headers", text);
 }
 
+/** What each `<!-- build: name -->` becomes: the /data page's endpoints and examples (site/lib/data-docs.ts). */
+function builtParts() {
+  const code = buildSync({ entryPoints: ["site/lib/data-docs.ts"], bundle: true, format: "iife", globalName: "docs", write: false, logLevel: "warning" })
+    .outputFiles[0].text;
+  const docs = runInNewContext(`${code}; docs`);
+  // In the first region at the live address: the page draws them again with its own, the same size.
+  return {
+    endpoints: docs.endpointList({}, "eu").value,
+    examples: docs.examples("https://genjiball.us/api", "eu").value,
+  };
+}
+
 /** public/<page>.html: site/html/'s, each `/build/<name>.js` or `.css` pointing at the built file. */
 function writeHtml(metafiles) {
+  const parts = builtParts();
   const built = new Map();
   for (const [file, output] of metafiles.flatMap((metafile) => Object.entries(metafile?.outputs ?? {}))) {
     const ext = /\.(js|css)$/.exec(file)?.[1];
@@ -99,6 +115,9 @@ function writeHtml(metafiles) {
       const file = built.get(ref);
       if (!file) throw new Error(`site/html/${page} names ${ref}, which the build doesn't make`);
       return file;
+    }).replace(/<!-- build: (\w+) -->/g, (marker, name) => {
+      if (!(name in parts)) throw new Error(`site/html/${page} has ${marker}, which the build doesn't fill`);
+      return parts[name];
     });
     writeFileSync(`public/${page}`, text);
   }

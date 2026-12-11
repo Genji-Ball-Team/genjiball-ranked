@@ -2,6 +2,8 @@
    it. With one map for every match shown (`one-map`), the map is left out and only its chips stay.
    The player filter in the headline is on duels too. */
 .player-filter { width: 16rem; }
+/* The "All matches" line is only for one player's matches: a ?player= link (head.ts marks it). */
+html:not([data-player]) .player-only { display: none; }
 
 #matches.feed:has(> .day:first-child) { border-top: 0; }
 #matches.feed .day {

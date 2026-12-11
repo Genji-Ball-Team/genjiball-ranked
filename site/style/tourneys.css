@@ -6,7 +6,8 @@
   /* The list: a date block, the tourney with what it is, and what's on the right. */
   .events { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
   .events[data-loading] { display: grid; gap: 6px; padding-block-start: 6px; border: 0; }
-  .events gb-skeleton { min-block-size: 72px; }
+  /* A row's height with the 6px gap above it: a tourney, or the line saying there's none. */
+  .events gb-skeleton { min-block-size: 87px; }
   .events a {
     display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 8px 20px; align-items: center;
     padding: 14px 8px; border-bottom: 1px solid var(--line); color: var(--fg); text-decoration: none;
@@ -98,6 +99,7 @@
     .events a { grid-template-columns: 5.25rem minmax(0, 1fr); gap: 8px 16px; align-items: start; }
     .events .day { grid-row: span 2; }
     .events .side { grid-column: 2; justify-content: start; }
+    .events gb-skeleton { min-block-size: 97px; }
     .lobby-body { grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .podium b { font-size: 1.45rem; }
     .lobby gb-table .name { max-inline-size: 9rem; }

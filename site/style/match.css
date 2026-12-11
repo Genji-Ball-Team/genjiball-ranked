@@ -2,10 +2,22 @@
    grid. Both tables sit straight on the page; the rounds grid keeps the names in place as it scrolls. */
 .flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-end: auto; }
 .match-facts { list-style: none; padding: 0; }
+/* Until the match loads: the facts' line, three on a phone where they wrap. */
+.match-facts:has(gb-skeleton) { align-content: center; min-block-size: 1lh; }
 .match-facts a { color: var(--fg); text-decoration-color: var(--green); text-underline-offset: 3px; }
 .recap { margin-block-start: 28px; }
-.recap[data-loading] { display: grid; gap: 6px; }
-.recap gb-skeleton { min-block-size: 40px; }
+/* Placeholders as tall as what comes: the winner, then a table's head and eight rows (most lobbies). */
+.recap[data-loading] { display: grid; gap: 6px; padding-block-end: 6px; }
+.recap gb-skeleton { min-block-size: 30px; }
+.recap gb-skeleton.thead { min-block-size: 26px; }
+.recap gb-skeleton.podium { min-block-size: 67px; margin-block-end: 14px; }
+@media (pointer: coarse) {
+  .recap gb-skeleton { min-block-size: 34px; }
+  .recap gb-skeleton.thead { min-block-size: 30px; }
+  /* The Share button beside the heading is a touch target's height. */
+  .headline:has(> #flags) { min-block-size: 40px; }
+}
+@media (max-width: 640px) { .match-facts:has(gb-skeleton) { min-block-size: calc(3lh + 8px); } }
 .recap gb-table { --gb-table-bg: var(--bg); }
 .recap .name a { color: var(--fg); font-size: 1rem; font-weight: 600; font-stretch: var(--title-width); text-decoration: none; }
 .recap .name a:hover { text-decoration: underline; }

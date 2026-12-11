@@ -29,11 +29,16 @@ body { display: flex; flex-direction: column; border-top: 3px solid var(--green)
 .top, main, .foot { width: 100%; max-width: 56rem; margin-inline: auto; padding-inline: 20px; }
 
 /* Banners above the header (shell.ts). The test server's says the ratings aren't real, in `down` with
-   its own line; a recompute is a quiet note. */
-.test-banner, .updating-banner { margin: 0; padding: 8px 20px; text-align: center; font-size: var(--body-size); }
-.test-banner { background: var(--raised); color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--down); }
+   its own line; a recompute is a quiet note. Until /api/server answers, the last visit's are drawn
+   here from the head script's text (banners.ts), in the same place and size as the real ones. */
+html[data-banners~="test"] body::before { content: "⚠ " var(--test-banner); display: block; }
+html[data-banners~="updating"] .bar::before { content: var(--updating-banner); display: block; }
+.test-banner, .updating-banner, html[data-banners~="test"] body::before, html[data-banners~="updating"] .bar::before {
+  margin: 0; padding: 8px 20px; text-align: center; font-size: var(--body-size);
+}
+.test-banner, html[data-banners~="test"] body::before { background: var(--raised); color: var(--fg); font-weight: 600; border-bottom: 2px solid var(--down); }
 .test-banner::before { content: "⚠ "; color: var(--down); }
-.updating-banner { background: var(--panel); color: var(--soft); border-bottom: 1px solid var(--line); }
+.updating-banner, html[data-banners~="updating"] .bar::before { background: var(--panel); color: var(--soft); border-bottom: 1px solid var(--line); }
 
 /* Header: a flat bar on `panel`. The wordmark and region switch on the left, the sections on the right. */
 .bar { background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -48,12 +53,16 @@ body { display: flex; flex-direction: column; border-top: 3px solid var(--green)
 .regions { flex: none; }
 .top gb-nav { margin-inline-start: auto; min-width: 0; }
 
-main { flex: 1; padding-block: 32px 48px; }
+/* At least the screen under the header (3px strip, 57px bar), so the footer starts below the fold
+   rather than showing in the first paint and being pushed down as the page loads. */
+main { flex: 1; min-block-size: calc(100svh - 60px); padding-block: 32px 48px; }
 
 /* A page's heading, with what it's about (a grey region chip) beside it and its search on the right. */
 .headline { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-block-end: 16px; }
 .headline h1 { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .find { width: 16rem; }
+/* A heading's placeholder fills its line, so the heading is as tall as its text will be. */
+.headline h1 gb-skeleton { block-size: 0.8em; margin-block: calc((1lh - 0.8em) / 2); }
 
 .note { margin-block-start: 12px; color: var(--muted); font-size: var(--body-size); text-wrap: pretty; }
 .empty { padding: 24px 16px; color: var(--muted); list-style: none; text-align: center; }
@@ -163,6 +172,8 @@ main { flex: 1; padding-block: 32px 48px; }
 @media (pointer: coarse) { .filter-pill, .filter-pill-clear { block-size: 40px; border-radius: 20px; } }
 .matched { margin-block: 14px 0; color: var(--muted); font-size: var(--compact-size); }
 .matched[hidden] { display: none; }
+/* With a filter in the address (head.ts marks it), its line's room is kept until the board loads. */
+html[data-filtered] .matched[hidden] { display: block !important; visibility: hidden; min-block-size: 1lh; }
 .pager { margin-block-start: 24px; }
 /* gb-search draws its shortcut hint even without a shortcut: hide the empty one (fix in genjiball-ui). */
 gb-search kbd:empty { display: none; }
@@ -238,8 +249,15 @@ h2 { margin-block: 40px 12px; font-size: var(--heading-size); font-weight: var(-
 .figures div { padding-inline: 28px; border-inline-start: 1px solid var(--line); }
 .figures div:first-child { padding-inline-start: 0; border-inline-start: 0; }
 .figures dd { margin: 0; font-size: 2rem; font-weight: 700; font-stretch: var(--display-width); line-height: 1.2; }
+/* Placeholders a line of their text tall, so the figures don't grow when they load. Their margins
+   stay inside the figure (flow-root), centring them on the line. */
+.figures :is(dt, dd):has(> gb-skeleton) { display: flow-root; }
+.figures dt gb-skeleton { margin-block: calc((1lh - 9px) / 2); }
+.figures dd gb-skeleton { block-size: 1em; margin-block: calc((1lh - 1em) / 2); }
 /* How far the next tier is: the bar in this tier's colour. */
 .next-tier { max-width: 26rem; margin-block-start: 24px; }
+/* Its room is kept until the player loads: most have a next tier, the rest lose it then. */
+.next-tier:empty { min-block-size: 33px; }
 .track { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
 .track span { display: block; height: 100%; border-radius: 2px; background: var(--tier, var(--muted)); }
 .next-tier p { display: flex; align-items: center; gap: 6px; margin-block: 8px 0; color: var(--muted); }
@@ -256,6 +274,10 @@ h2 { margin-block: 40px 12px; font-size: var(--heading-size); font-weight: var(-
 }
 .form a:hover { background: var(--raised); color: var(--fg); }
 .form a.won { background: var(--up); color: var(--bg); font-weight: 700; }
+/* While the history loads: a block for the chart and one for the form, each the height they take. */
+#history[data-loading] :is(.chart-head, .graph, .facts, .form), #history:not([data-loading]) > gb-skeleton { display: none; }
+.chart-skeleton { min-block-size: 296px; }
+.form-skeleton { min-block-size: 69px; }
 /* Rivals: two short lists side by side. */
 .rivals { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 40px; }
 .rivals h3 { margin: 0 0 4px; }
@@ -266,6 +288,7 @@ h2 { margin-block: 40px 12px; font-size: var(--heading-size); font-weight: var(-
 .rivals small { color: var(--muted); font-size: var(--compact-size); text-align: end; white-space: nowrap; }
 .rivals .vs { color: var(--muted); font-size: var(--compact-size); text-decoration-color: var(--border); text-underline-offset: 3px; }
 .rivals .vs:hover { color: var(--green); }
+.rivals ol[data-loading] li { display: flex; align-items: center; min-block-size: 43px; }
 /* Recent matches: when, map, the rating after and its change. */
 .history[data-loading] { display: grid; gap: 6px; padding-block-start: 6px; border: 0; }
 .history gb-skeleton { min-block-size: 44px; }
@@ -351,9 +374,11 @@ gb-chip.void { color: var(--down); }
 @media (max-width: 640px) {
   .top, main, .foot { padding-inline: 16px; }
   main { padding-block-start: 24px; }
-  body:has(.tabbar) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-  body:has(.tabbar) .top gb-nav, body:has(.tabbar) .find { display: none; }
-  body:has(.tabbar) .regions { margin-inline-start: auto; }
+  /* Every page but admin gets the tab bar (shell.ts), so its room is kept and the header's nav and
+     search are hidden from the first paint, not once the script has built the bar. */
+  body:not(.admin) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  body:not(.admin) .top gb-nav, body:not(.admin) .find { display: none; }
+  body:not(.admin) .regions { margin-inline-start: auto; }
   /* The tab bar: the nav's look (muted, the current one in `fg` with a green icon), in thumb reach. */
   .tabbar {
     position: fixed; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px;
@@ -414,6 +439,9 @@ gb-chip.void { color: var(--down); }
   .rivals li { grid-template-columns: minmax(0, 1fr) auto auto; }
   .rivals small { grid-column: 1; grid-row: 2; text-align: start; }
   .rivals .vs { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+  .rivals ol[data-loading] li { min-block-size: 63px; }
+  .chart-skeleton { min-block-size: 277px; }
+  .form-skeleton { min-block-size: 130px; }
   .history a { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
   .history .when { grid-column: 1; }
   .history .map { grid-column: 1; font-size: var(--compact-size); }
@@ -426,6 +454,8 @@ gb-chip.void { color: var(--down); }
   .feed .map { order: 1; }
   .feed .side { grid-column: 2; grid-row: 1 / 4; align-self: center; font-size: var(--compact-size); }
   .seal { flex-basis: 100%; margin: 0; text-align: start; }
+  /* The name, then a row for "This is me" and Share, which wrap under it here: kept from the start. */
+  .hero .headline { min-block-size: calc(1.1 * 2rem + 8px + 40px); }
 }
 
 /* Motion, played once: a list that's just loaded rises in, the search sheet slides up and back down.

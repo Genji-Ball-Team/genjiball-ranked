@@ -13,6 +13,20 @@ export function comparedIds(search: string): number[] {
   return [...new Set(ids)].slice(0, compareMax).map(Number);
 }
 
+/** A player id as a link writes it. */
+const validId = (id: string | null): boolean => /^[1-9]\d{0,15}$/.test(id ?? "");
+
+/**
+ * Marks on `<html>` for what the address asks, so site.css keeps their room from the first paint: a
+ * player's matches (`data-player`, its "All matches" line) and a filtered leaderboard
+ * (`data-filtered`, its "N players" line).
+ */
+export function markAddress(root: HTMLElement, search: string): void {
+  const query = new URLSearchParams(search);
+  if (validId(query.get("player"))) root.dataset["player"] = "";
+  if (boardQuery(query)) root.dataset["filtered"] = "";
+}
+
 /** The paths, as the page's `api()` calls write them, that this page asks for first. */
 export function earlyPaths(pathname: string, search: string, region: string): string[] {
   const query = new URLSearchParams(search);
@@ -30,7 +44,7 @@ export function earlyPaths(pathname: string, search: string, region: string): st
       return id ? [`matches/${id}`, lobbies] : [lobbies];
     case "/matches": {
       const player = query.get("player") ?? "";
-      return [/^[1-9]\d{0,15}$/.test(player) ? `recent?${r}&player=${player}` : `recent?${r}`, lobbies];
+      return [validId(player) ? `recent?${r}&player=${player}` : `recent?${r}`, lobbies];
     }
     case "/records":
       return [`records?${r}`, lobbies];

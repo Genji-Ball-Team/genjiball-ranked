@@ -75,7 +75,7 @@ function recordRows(d: Records, lists: RecordLists, empty: string): Html {
   })}`;
 }
 
-/** All time or this month, switched in place. */
+/** All time or this month, switched in place. The switch shows from the start, and goes if the records have never been counted. */
 function periods(d: Records): void {
   const box = byId("records");
   const period = byId<GbSegmented>("period");
@@ -136,11 +136,15 @@ async function recordsPage(): Promise<void> {
   const box = byId("records");
   try {
     const d = await api<Records>(`records?${inRegion()}`);
-    byId("updated").textContent = d.updatedAt ? `Updated ${dateTime(d.updatedAt)}` : "";
+    const updated = byId("updated");
+    updated.hidden = !d.updatedAt;
+    if (d.updatedAt) updated.textContent = `Updated ${dateTime(d.updatedAt)}`;
     periods(d);
     if (d.activity.perDay.length) activity(d.activity);
     if (d.topHosts.length) topHosts(d.topHosts);
   } catch (error) {
+    byId("updated").hidden = true;
+    byId("period").hidden = true;
     showError(box, error, "records");
   }
 }

@@ -40,26 +40,28 @@
       <dl id="stats" class="figures" aria-busy="true" aria-label="Figures"><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div></dl>
     </div>
     <div id="next-tier" class="next-tier"></div>
-    <section id="history" hidden>
+    <section id="history" aria-busy="true" aria-label="Rating history" data-loading>
       <h2>Rating over time</h2>
+      <gb-skeleton block class="chart-skeleton"></gb-skeleton>
       <div class="chart-head">
         <p id="history-facts" class="facts"></p>
         <gb-segmented id="range" label="Range"><button value="7">7 days</button><button value="30">30 days</button><button value="all">All</button></gb-segmented>
       </div>
       <gb-rating-chart id="graph" class="graph"></gb-rating-chart>
       <h2>Form</h2>
+      <gb-skeleton block class="form-skeleton"></gb-skeleton>
       <p id="form-facts" class="facts"></p>
       <ol id="form" class="form"></ol>
     </section>
     <gb-button id="history-retry" class="more" variant="secondary" hidden>Couldn't load the rating history: try again</gb-button>
-    <section id="rivals-section" hidden>
+    <section id="rivals-section">
       <h2>Rivals</h2>
       <div class="rivals">
-        <div><h3>Eliminated most</h3><ol id="eliminated"></ol></div>
-        <div><h3>Eliminated by most</h3><ol id="eliminated-by"></ol></div>
+        <div><h3>Eliminated most</h3><ol id="eliminated" aria-busy="true" aria-label="Eliminated most" data-loading><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li></ol></div>
+        <div><h3>Eliminated by most</h3><ol id="eliminated-by" aria-busy="true" aria-label="Eliminated by most" data-loading><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li><li><gb-skeleton style="inline-size: 9rem"></gb-skeleton></li></ol></div>
       </div>
     </section>
-    <p class="note"><a id="compare-link" hidden>Compare with another player</a></p>
+    <p class="note"><a id="compare-link">Compare with another player</a></p>
     <h2>Recent matches</h2>
     <ol id="matches" class="history" aria-busy="true" aria-label="Recent matches" data-loading>
       <li><gb-skeleton block></gb-skeleton></li><li><gb-skeleton block></gb-skeleton></li><li><gb-skeleton block></gb-skeleton></li><li><gb-skeleton block></gb-skeleton></li>
