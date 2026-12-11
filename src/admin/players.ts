@@ -21,6 +21,7 @@ import {
 } from "./playerStore";
 import { BadRequest, body, changedMeanwhile, text, type Context } from "./request";
 import { isStale } from "./store";
+import { defined } from "../defined";
 
 /**
  * `/api/admin/players*` and `/api/admin/merges*` (#8): find players, merge two names that are one
@@ -69,7 +70,7 @@ async function search(ctx: Context, request: Request): Promise<Response> {
   const rows = await searchPlayers(
     ctx.db,
     nameKey(term),
-    ctx.config.regions[0]!.id,
+    defined(ctx.config.regions[0]).id,
     false,
     ctx.config.adminListLimit,
   );
@@ -259,7 +260,7 @@ async function rename(
   }
 
   try {
-    await writeName(ctx.db, playerId, name === null ? null : { name, key: key! }, {
+    await writeName(ctx.db, playerId, name === null || key === null ? null : { name, key }, {
       adminId: ctx.admin.id,
       detail: { player: playerId, from: player.name, to: name },
       at: isoSeconds(ctx.now),

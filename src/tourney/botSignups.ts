@@ -5,6 +5,7 @@ import type { Logger } from "../log";
 import { isoSeconds } from "../time";
 import { nameKey } from "../upload/plan";
 import { checkName, signupSummary } from "./signups";
+import { defined } from "../defined";
 
 /**
  * `/api/bot/tourneys/:id/signups`: the Discord bot's side of the tourney sign-ups (#31), so the
@@ -111,9 +112,9 @@ async function list(db: D1Database, config: BotSignupConfig, tourneyId: number):
     db.prepare(stateQuery).bind(tourneyId, config.tourneyLobbyCapacity),
     db.prepare(listQuery).bind(tourneyId),
   ]);
-  const s = state!.results[0] as (TourneyState & { count: number }) | undefined;
+  const s = defined(state).results[0] as (TourneyState & { count: number }) | undefined;
   if (!s) return fail(404, "not_found", "No such tourney");
-  return Response.json({ status: s.status, ...summary(s), entries: rows!.results });
+  return Response.json({ status: s.status, ...summary(s), entries: defined(rows).results });
 }
 
 /**
@@ -144,7 +145,7 @@ async function register(
         JSON.stringify(items.map((i) => i.discordUserId)),
       ),
   ]);
-  const state = stateRes!.results[0] as TourneyState | undefined;
+  const state = defined(stateRes).results[0] as TourneyState | undefined;
   if (!state) return fail(404, "not_found", "No such tourney");
   if (state.status !== "scheduled")
     return fail(
@@ -153,9 +154,9 @@ async function register(
       "Sign-ups are closed: the tourney has started, ended or been cancelled",
     );
 
-  const rows = rowsRes!.results as unknown as ExistingRow[];
+  const rows = defined(rowsRes).results as unknown as ExistingRow[];
   const byUser = new Map(
-    rows.filter((r) => r.discordUserId !== null).map((r) => [r.discordUserId!, r]),
+    rows.filter((r) => r.discordUserId !== null).map((r) => [defined(r.discordUserId), r]),
   );
   const byName = new Map(rows.map((r) => [r.nameKey, r]));
   const planned = new Map<string, BotSignupStatus>();
@@ -173,7 +174,8 @@ async function register(
         named && named.discordUserId === null && !takenKeys.has(item.nameKey)
           ? "linked"
           : "name_taken";
-      if (status === "linked") claims.push({ id: named!.id, discordUserId: item.discordUserId });
+      if (status === "linked")
+        claims.push({ id: defined(named).id, discordUserId: item.discordUserId });
     } else if (state.stored + creates.length >= config.tourneySignupsMax) status = "too_many";
     else {
       status = "created";
@@ -244,7 +246,7 @@ async function register(
     ]),
   );
   const results = items.map((item) => {
-    let status = planned.get(item.discordUserId)!;
+    let status = defined(planned.get(item.discordUserId));
     const row = mine.get(item.discordUserId);
     // A planned write that didn't land: the list changed between the read and the write, maybe
     // filling the tourney up to `tourneySignupsMax`.
@@ -280,9 +282,9 @@ async function unregister(
       .bind(tourneyId, discordUserId),
     db.prepare(stateQuery).bind(tourneyId, config.tourneyLobbyCapacity),
   ]);
-  const state = stateRes!.results[0] as (TourneyState & { count: number }) | undefined;
+  const state = defined(stateRes).results[0] as (TourneyState & { count: number }) | undefined;
   if (!state) return fail(404, "not_found", "No such tourney");
-  const name = (gone!.results[0] as { name: string } | undefined)?.name ?? null;
+  const name = (defined(gone).results[0] as { name: string } | undefined)?.name ?? null;
   if (!name && state.status !== "scheduled")
     return fail(
       409,

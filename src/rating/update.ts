@@ -30,6 +30,7 @@ import {
   type CandidateMatch,
   type MatchRef,
 } from "./store";
+import { defined } from "../defined";
 
 /**
  * Keeps the ratings in D1 up to date (docs/rating.md, "Ratings in the database").
@@ -120,7 +121,7 @@ export async function rateNewMatches(
   const stamp = isoSeconds(now);
   const statements = [lockStatement(db, region, state.version)];
   if (late.length) {
-    statements.push(staleFromStatement(db, region, late[0]!, stamp));
+    statements.push(staleFromStatement(db, region, defined(late[0]), stamp));
     log.info("late matches: ratings stale", {
       region,
       from: late[0],

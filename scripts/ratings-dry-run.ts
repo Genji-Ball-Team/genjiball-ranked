@@ -18,6 +18,7 @@ import { countedMatches, dryRunDiff, dryRunSql, sqlRegion } from "../src/rating/
 import { regionRatingConfig } from "../src/rating/engine";
 import type { StoredRating } from "../src/rating/plan";
 import type { CandidateRow, KillRow, RoundRow } from "../src/rating/store";
+import { defined } from "../src/defined";
 
 /**
  * Matches whose rounds one query reads: about 225 rows each (rounds and placed players), so 200 is
@@ -33,7 +34,7 @@ const usage =
 function args(argv: string[]) {
   const out: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
+    const arg = defined(argv[i]);
     if (!arg.startsWith("--")) throw new Error(`Unexpected argument ${arg}`);
     const next = argv[i + 1];
     if (next !== undefined && !next.startsWith("--")) {

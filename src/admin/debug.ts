@@ -266,9 +266,8 @@ export async function recomputeRegion(ctx: Context, request: Request): Promise<R
   const asked = askedRegion(request, ctx.config.regions, { missing: "required" });
   if (asked instanceof Response) return asked;
   const region = asked.id;
-  const from = params.has("from")
-    ? await recomputeFrom(ctx, params.get("from")!, region)
-    : fromStart;
+  const fromParam = params.get("from");
+  const from = fromParam !== null ? await recomputeFrom(ctx, fromParam, region) : fromStart;
   const fromMatch = from === fromStart ? undefined : from.id;
 
   const at = isoSeconds(ctx.now);

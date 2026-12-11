@@ -5,6 +5,7 @@ import type { Logger } from "../log";
 import { hourMs, isoSeconds } from "../time";
 import { nameKey } from "../upload/plan";
 import { insertSignup, readSignupState, type SignupState } from "./signupStore";
+import { required } from "../defined";
 
 /**
  * `POST /api/tourneys/:id/signups` (#31): a player types their in-game name to say they're coming.
@@ -71,7 +72,10 @@ export async function handleSignup(
   });
   if (signedUpAt) {
     log.info("tourney sign-up", { tourney: tourneyId, name });
-    return answer(201, name, signedUpAt, true, { ...state!, count: state!.count + 1 });
+    return answer(201, name, signedUpAt, true, {
+      ...required(state),
+      count: required(state).count + 1,
+    });
   }
   // Something changed between the read and the write: the same name, the tourney started, the cap,
   // the IP's other sign-ups.

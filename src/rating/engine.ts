@@ -1,5 +1,6 @@
 import { rate } from "openskill";
 import type { Config, Tier } from "../config";
+import { defined } from "../defined";
 
 /**
  * The rating engine (#6). Pure: it takes rounds and returns ratings, and never touches D1.
@@ -204,8 +205,8 @@ export function rateRound(
   const capped = roundLossCapOn(config, playedAt);
 
   order.forEach((id, i) => {
-    const prior = before[i]!;
-    const full = after[i]![0]!;
+    const prior = defined(before[i]);
+    const full = defined(defined(after[i])[0]);
     const streak = i === 0 ? prior.streak + 1 : 0;
     // Damping: mu moves 1/n of the way to the full update. Sigma takes the full update: damping it
     // too kept every regular's sigma near 6 however much they played, so the ratings never settled
@@ -215,10 +216,14 @@ export function rateRound(
       // Per-round loss cap: what they'd have gained winning this round (the others in the same
       // order behind them), damped the same way. They lose at most `ratingRoundLossCap` times that.
       const won = [i, ...order.map((_, j) => j).filter((j) => j !== i)];
-      const asWinner = rate(
-        won.map((j) => [{ mu: before[j]!.mu, sigma: before[j]!.sigma }]),
-        options,
-      )[0]![0]!;
+      const asWinner = defined(
+        defined(
+          rate(
+            won.map((j) => [{ mu: defined(before[j]).mu, sigma: defined(before[j]).sigma }]),
+            options,
+          )[0],
+        )[0],
+      );
       const winGain = Math.max(0, (asWinner.mu - prior.mu) / n);
       change = Math.max(change, -config.ratingRoundLossCap * winGain);
     }
@@ -280,8 +285,8 @@ export function rateMatch(
   } else {
     for (const id of played)
       capChange(
-        ratings.get(id)!,
-        started.get(id)!,
+        defined(ratings.get(id)),
+        defined(started.get(id)),
         config.ratingMatchMaxChange,
         config.ratingMatchMaxChange,
         config,
@@ -299,7 +304,7 @@ function historyAfter(
   config: RatingConfig,
 ): HistoryEntry[] {
   return players.map((playerId) => {
-    const rating = ratings.get(playerId)!;
+    const rating = defined(ratings.get(playerId));
     rating.lastPlayedAt = match.playedAt;
     return {
       playerId,
@@ -361,8 +366,8 @@ export function rateDuel(
     if (rating && scaleAfter && rating.scaleBaseMu === null) rating.scaleBaseMu = rating.mu;
     if (!rating) ratings.set(id, newRating(config, match.playedAt));
   }
-  const winner = ratings.get(duel.winner)!;
-  const loser = ratings.get(duel.loser)!;
+  const winner = defined(ratings.get(duel.winner));
+  const loser = defined(ratings.get(duel.loser));
   const from = { winner: displayExact(winner, config), loser: displayExact(loser, config) };
   const { gain, loss } = duelChange(
     from.winner,
@@ -408,7 +413,7 @@ export function tournamentStandings(
   const wins = new Map<number, number>();
   for (const order of rounds) {
     for (const id of order) if (!wins.has(id)) wins.set(id, 0);
-    wins.set(order[0]!, wins.get(order[0]!)! + 1);
+    wins.set(defined(order[0]), defined(wins.get(defined(order[0]))) + 1);
   }
   return [...wins]
     .map(([playerId, won]) => {
@@ -436,7 +441,7 @@ export function rateTournament(
 ): void {
   if (standings.length >= 2) {
     const before = standings.map(({ playerId }) => {
-      const current = ratings.get(playerId)!;
+      const current = defined(ratings.get(playerId));
       return { mu: current.mu, sigma: Math.sqrt(current.sigma ** 2 + config.ratingTau ** 2) };
     });
     const rank = standings.map(
@@ -447,17 +452,18 @@ export function rateTournament(
       { mu: config.ratingMu, sigma: config.ratingSigma, beta: config.ratingBeta, tau: 0, rank },
     );
     standings.forEach(({ playerId }, i) => {
-      const rating = ratings.get(playerId)!;
-      const full = after[i]![0]!;
-      rating.mu = before[i]!.mu + (full.mu - before[i]!.mu) * config.tournamentBonusWeight;
+      const rating = defined(ratings.get(playerId));
+      const full = defined(defined(after[i])[0]);
+      rating.mu =
+        defined(before[i]).mu + (full.mu - defined(before[i]).mu) * config.tournamentBonusWeight;
       rating.sigma = full.sigma;
     });
   }
 
   for (const { playerId } of standings) {
-    const start = started.get(playerId)!;
+    const start = defined(started.get(playerId));
     capChange(
-      ratings.get(playerId)!,
+      defined(ratings.get(playerId)),
       start,
       tournamentMaxLoss(displayRating(start, config), config),
       config.tournamentMaxGain,
@@ -468,7 +474,7 @@ export function rateTournament(
   const best = standings[0]?.score;
   for (const { playerId, score } of standings) {
     if (score !== best) continue;
-    const rating = ratings.get(playerId)!;
+    const rating = defined(ratings.get(playerId));
     rating.mu = muForDisplay(
       displayExact(rating, config) + config.tournamentWinnerBonus,
       rating.scaleBaseMu,

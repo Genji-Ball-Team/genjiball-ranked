@@ -16,6 +16,7 @@ import {
   table,
   type View,
 } from "./ui";
+import { defined } from "../lib/defined";
 
 interface DuelLine {
   winner: string;
@@ -63,8 +64,8 @@ export function parseDuels(text: string): DuelLine[] | string {
     if (a === b) return `Line ${i + 1} is a draw: one player must win`;
     duels.push(
       a > b
-        ? { winner: m[1]!, loser: m[4]!, winnerScore: a, loserScore: b }
-        : { winner: m[4]!, loser: m[1]!, winnerScore: b, loserScore: a },
+        ? { winner: defined(m[1]), loser: defined(m[4]), winnerScore: a, loserScore: b }
+        : { winner: defined(m[4]), loser: defined(m[1]), winnerScore: b, loserScore: a },
     );
   }
   if (!duels.length) return "Type at least one duel.";

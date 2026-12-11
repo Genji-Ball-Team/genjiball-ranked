@@ -38,6 +38,7 @@ import { handleDuelAdmin } from "./duels";
 import { handlePlayerAdmin } from "./players";
 import { handleTourneyAdmin } from "./tourneys";
 import { dryRunParse, recomputeRegion } from "./debug";
+import { defined } from "../defined";
 
 /**
  * `/api/admin/*`: hosts, the review queue, voiding matches, the action log (#7, docs/api.md), the
@@ -126,7 +127,11 @@ export async function handleAdmin(
         if (method !== "POST") return notAllowed("POST");
         return await changeTournament(ctx, id, await body(request));
       }
-      if (id !== null && path.length === 3 && (matchActions as string[]).includes(path[2]!)) {
+      if (
+        id !== null &&
+        path.length === 3 &&
+        (matchActions as string[]).includes(defined(path[2]))
+      ) {
         if (method !== "POST") return notAllowed("POST");
         return await changeMatch(ctx, id, path[2] as MatchAction, await body(request));
       }

@@ -1,3 +1,5 @@
+import { defined } from "../defined";
+
 /**
  * The live lobbies' D1 queries (#11). One row per host in `live_lobbies`. A heartbeat of an open
  * lobby is one guarded `UPDATE` that doesn't touch `region` (so not its index): one row written. A
@@ -64,7 +66,10 @@ export async function upsertLobby(
     .bind(h.hostId, h.region, h.name, h.players, h.now, h.staleBefore, h.tooSoonAfter, names)
     .run<Stored<LiveLobby>>();
   if (refreshed.results.length)
-    return { lobby: parsed(refreshed.results[0]!), rowsWritten: refreshed.meta.rows_written };
+    return {
+      lobby: parsed(defined(refreshed.results[0])),
+      rowsWritten: refreshed.meta.rows_written,
+    };
   const opened = await db
     .prepare(
       `INSERT INTO live_lobbies (host_id, region, name, players, opened_at, seen_at, names)

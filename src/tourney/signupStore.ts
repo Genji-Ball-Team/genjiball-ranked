@@ -1,5 +1,6 @@
 import type { ActionLog } from "../admin/store";
 import type { TourneyStatus } from "./store";
+import { required } from "../defined";
 
 /**
  * Tourney sign-ups' D1 queries (#31, #24): a name signs up once per tourney (`name_key`, lower
@@ -53,7 +54,8 @@ export async function readSignupState(
   const { name, signedUpAt, removed, ...state } = row;
   return {
     ...state,
-    existing: name === null ? null : { name, signedUpAt: signedUpAt!, removed: removed === 1 },
+    existing:
+      name === null ? null : { name, signedUpAt: required(signedUpAt), removed: removed === 1 },
   };
 }
 

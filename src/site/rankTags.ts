@@ -2,6 +2,7 @@ import type { Config } from "../config";
 import { isoSeconds } from "../time";
 import { gameTiers, standing, type StandingConfig } from "./standing";
 import type { RatingRow } from "./store";
+import { defined } from "../defined";
 
 /**
  * The rank tags for the game's `RANKS - generated` rule (#9), as GenjiBall-CE `docs/rank-tags.md`
@@ -54,7 +55,7 @@ export function rankTags(
     // `tier` is the game's: a player in a site-only tier (Rookie) has none, so no tag.
     const { tier, inactiveSince } = standing(player, config, now);
     if (!tier || inactiveSince) continue;
-    tiers.find((t) => t.label === tier.label)!.names.push(player.name);
+    defined(tiers.find((t) => t.label === tier.label)).names.push(player.name);
     count += 1;
   }
   const updatedAt = isoSeconds(now);

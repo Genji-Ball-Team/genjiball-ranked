@@ -1,6 +1,7 @@
 import { workshopStringMax } from "./rankTags";
 import type { FormRound, StoredHistoryRow } from "./history";
 import type { PlayerRating } from "../rating/engine";
+import { defined, required } from "../defined";
 
 /**
  * The public site's D1 queries (#14). Read-only, and each one reads through an index, so a page
@@ -86,8 +87,8 @@ export async function listLeaderboard(
       db.prepare("SELECT board_players AS total FROM rating_state WHERE board = ?1").bind(board),
     ]);
     return {
-      results: page!.results,
-      total: (count!.results[0] as { total: number | null } | undefined)?.total ?? null,
+      results: defined(page).results,
+      total: (defined(count).results[0] as { total: number | null } | undefined)?.total ?? null,
     };
   };
   if (!where) {
@@ -277,7 +278,7 @@ export async function rankOf(
     )
     .bind(board, minRounds, rating.display, rating.playerId)
     .first<{ rank: number }>();
-  return row!.rank;
+  return required(row).rank;
 }
 
 /**
@@ -559,7 +560,7 @@ export async function listRecentMatches(
     tourney: string | null;
   } & Record<"legacy" | "void" | "tournament", number>;
   const byMatch = new Map<number, RecentPlayerRow[]>();
-  for (const p of players!.results as (RecentPlayerRow & { matchId: number })[]) {
+  for (const p of defined(players).results as (RecentPlayerRow & { matchId: number })[]) {
     const list = byMatch.get(p.matchId) ?? [];
     list.push({
       id: p.id,
@@ -571,7 +572,7 @@ export async function listRecentMatches(
     });
     byMatch.set(p.matchId, list);
   }
-  return (matches!.results as RawMatch[]).map((m) => ({
+  return (defined(matches).results as RawMatch[]).map((m) => ({
     ...m,
     legacy: m.legacy === 1,
     void: m.void === 1,
@@ -699,7 +700,7 @@ export async function findMatchDetail(db: D1Database, id: number): Promise<Match
   ]);
   type Raw = Omit<MatchRow, "legacy" | "void" | "complete" | "tournament" | "tourney"> &
     Record<"legacy" | "void" | "complete" | "tournament", number> & { tourney: string | null };
-  const row = match!.results[0] as Raw | undefined;
+  const row = defined(match).results[0] as Raw | undefined;
   if (!row) return null;
   return {
     match: {
@@ -710,16 +711,18 @@ export async function findMatchDetail(db: D1Database, id: number): Promise<Match
       tournament: row.tournament === 1,
       tourney: parseTourney(row.tourney),
     },
-    players: (players!.results as MatchPlayerRow[]).map((p) => ({
+    players: (defined(players).results as MatchPlayerRow[]).map((p) => ({
       ...p,
       ratingBefore: p.ratingAfter === null ? null : p.ratingBefore,
     })),
-    rounds: (rounds!.results as (Omit<RoundRow, "rated"> & { rated: number })[]).map((r) => ({
-      ...r,
-      rated: r.rated === 1,
-    })),
+    rounds: (defined(rounds).results as (Omit<RoundRow, "rated"> & { rated: number })[]).map(
+      (r) => ({
+        ...r,
+        rated: r.rated === 1,
+      }),
+    ),
     roundPlayers: (
-      roundPlayers!.results as (Omit<RoundPlayerRow, "left" | "afk"> & {
+      defined(roundPlayers).results as (Omit<RoundPlayerRow, "left" | "afk"> & {
         left: number;
         afk: number;
       })[]
@@ -729,7 +732,7 @@ export async function findMatchDetail(db: D1Database, id: number): Promise<Match
       afk: rp.afk === 1,
     })),
     ratingsBefore: new Map(
-      (before!.results as (PlayerRating & { playerId: number })[]).map(
+      (defined(before).results as (PlayerRating & { playerId: number })[]).map(
         ({ playerId, ...rating }) => [playerId, rating],
       ),
     ),
@@ -769,7 +772,7 @@ export async function latestFeedSeq(db: D1Database): Promise<number> {
   const row = await db
     .prepare("SELECT coalesce(max(feed_seq), 0) AS seq FROM matches")
     .first<{ seq: number }>();
-  return row!.seq;
+  return required(row).seq;
 }
 
 /**
@@ -838,7 +841,7 @@ export async function listFeed(
     ratedRounds: number;
   } & Record<"legacy" | "void" | "complete" | "tournament", number>;
   const byMatch = new Map<number, FeedPlayerRow[]>();
-  for (const p of players!.results as (FeedPlayerRow & { matchId: number })[]) {
+  for (const p of defined(players).results as (FeedPlayerRow & { matchId: number })[]) {
     const list = byMatch.get(p.matchId) ?? [];
     list.push({
       id: p.id,
@@ -850,7 +853,7 @@ export async function listFeed(
     });
     byMatch.set(p.matchId, list);
   }
-  return (matches!.results as RawMatch[]).map(({ seq, ...m }) => ({
+  return (defined(matches).results as RawMatch[]).map(({ seq, ...m }) => ({
     seq,
     match:
       m.removed === 1

@@ -2,6 +2,7 @@ import { actionStatement, type ActionLog } from "../admin/store";
 import type { Config } from "../config";
 import { isoSeconds } from "../time";
 import { standings, type LogIdCount, type Standing, type StandingPlayerRow } from "./standings";
+import { defined } from "../defined";
 
 /**
  * Tourneys' D1 queries (#22, #24, #28, #31): the schedule, the lobbies and their standings. A
@@ -313,7 +314,7 @@ export async function createTourney(
       .bind(t.name, t.startsAt, t.status, t.notes, log.at, t.region, t.winnerId),
     newRowActionStatement(db, log, "tourney"),
   ]);
-  return inserted!.results[0]!;
+  return defined(defined(inserted).results[0]);
 }
 
 export async function updateTourney(
@@ -357,7 +358,7 @@ export async function createLobby(
       .bind(tourneyId, fields.label, fields.hostId, fields.roundLimit, lobbyKey, fields.capacity),
     newRowActionStatement(db, log, "lobby"),
   ]);
-  return inserted!.results[0]!.id;
+  return defined(defined(inserted).results[0]).id;
 }
 
 /**

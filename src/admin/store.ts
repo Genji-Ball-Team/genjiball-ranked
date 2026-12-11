@@ -1,6 +1,7 @@
 import { leaveBoardStatements, staleFromMatchesStatement } from "../rating/store";
 import type { HostTrust, MatchStatus } from "../upload/plan";
 import type { MatchState } from "./plan";
+import { defined } from "../defined";
 
 /**
  * The admin API's D1 queries. A change and its `admin_actions` row are written in one `db.batch`
@@ -112,7 +113,7 @@ export async function createHost(
       )
       .bind(log.adminId, log.action, detailJson(log.detail), log.at, tokenHash),
   ]);
-  return inserted!.results[0]!;
+  return defined(defined(inserted).results[0]);
 }
 
 /** Changes a host's trust, if it's still `from`. */

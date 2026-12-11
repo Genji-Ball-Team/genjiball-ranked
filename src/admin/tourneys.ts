@@ -44,6 +44,7 @@ import {
   type Context,
 } from "./request";
 import { findHostById, findMatch, type ActionLog } from "./store";
+import { defined, required } from "../defined";
 
 /**
  * `/api/admin/tourneys` and `/api/admin/lobbies/:id` (#24, #28, docs/api.md "Admin"): schedule
@@ -300,7 +301,7 @@ async function editLobby(
 
   const at = isoSeconds(ctx.now);
   const tourney = await findTourney(ctx.db, lobby.tourneyId);
-  const relink = await relinkStatements(ctx, tourney!.region, lobby.matchId, matchId, at);
+  const relink = await relinkStatements(ctx, required(tourney).region, lobby.matchId, matchId, at);
   if (relink instanceof Response) return relink;
   // The log keeps the match that left the lobby too: unlinking moves it back to ranked.
   const fromMatchId = lobby.matchId !== matchId ? lobby.matchId : undefined;
@@ -556,7 +557,14 @@ function tourneyFields(
   // Only a played tourney has a winner: clear it before the tourney goes back to scheduled or live.
   if (winnerId !== null && status !== "done")
     throw new BadRequest("Only a done tourney has a winner: clear winnerId first");
-  return { name, region, startsAt: startsAt!, status: status as TourneyStatus, notes, winnerId };
+  return {
+    name,
+    region,
+    startsAt: defined(startsAt),
+    status: status as TourneyStatus,
+    notes,
+    winnerId,
+  };
 }
 
 /** The winner sent is a player (a merged one counts as the player it went into, when read). */

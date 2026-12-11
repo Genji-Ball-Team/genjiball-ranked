@@ -24,6 +24,7 @@ import { site } from "../lib/site";
 import type { BoardFilter, Leaderboard, PlayerPage, TitleName, Titles } from "../lib/types";
 import { start } from "../shell";
 import { rowLooks, titleChip, titleFx } from "../titles";
+import { defined, required } from "../lib/defined";
 
 /**
  * The rows, with a band heading wherever the tier changes. A table for screen readers (`tableRoles`):
@@ -132,7 +133,7 @@ async function jumpToMe(pageSize: number): Promise<void> {
 /** The tier options, best first as on the board, then the players below the first tier. */
 const tierOptions = [...tiers]
   .reverse()
-  .map((t) => ({ value: t, label: t[0]!.toUpperCase() + t.slice(1) }));
+  .map((t) => ({ value: t, label: defined(t[0]).toUpperCase() + t.slice(1) }));
 const noTier = { value: "none", label: "No tier" };
 
 /** A set part of the filter, as a removable pill: what it's about, what it's set to, and the parameters it clears. */
@@ -161,7 +162,7 @@ function setParts(filter: BoardFilter): Part[] {
         ? `${num(min)}–${num(max)}`
         : min !== null
           ? `${num(min)}+`
-          : `up to ${num(max!)}`;
+          : `up to ${num(required(max))}`;
     parts.push({ name: "Rating", value: range, clears: ["min", "max"] });
   }
   return parts;
@@ -301,7 +302,7 @@ async function leaderboardPage(): Promise<void> {
       event.target instanceof Element ? event.target.closest<HTMLElement>("[data-clears]") : null;
     if (!pill) return;
     const query = new URLSearchParams(location.search);
-    for (const name of pill.dataset.clears!.split(",")) query.delete(name);
+    for (const name of defined(pill.dataset.clears).split(",")) query.delete(name);
     apply(query);
     byId("filter-open").focus();
   });

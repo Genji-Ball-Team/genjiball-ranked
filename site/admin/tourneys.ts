@@ -35,6 +35,7 @@ import {
   type FieldSpec,
   type View,
 } from "./ui";
+import { defined } from "../lib/defined";
 
 // A done tourney's lobbies stop showing jobs this many days after it started: old screenshots expire.
 const doneTourneyJobDays = 14;
@@ -216,7 +217,7 @@ export const tourneyView: View = async (view, [id]) => {
       seg(
         ["scheduled", "live", "done", "cancelled"].map((s): [string, string] => [
           s,
-          s[0]!.toUpperCase() + s.slice(1),
+          defined(s[0]).toUpperCase() + s.slice(1),
         ]),
         t.status,
         // Only a done tourney has a winner: leaving done clears it.

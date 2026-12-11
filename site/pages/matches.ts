@@ -17,6 +17,7 @@ import { me } from "../lib/me";
 import { site } from "../lib/site";
 import type { RecentMatches } from "../lib/types";
 import { findPlayers, start } from "../shell";
+import { defined } from "../lib/defined";
 
 type Match = RecentMatches["matches"][number];
 
@@ -86,7 +87,7 @@ function showMore(shown: Match[], query: string, focus: Focus): void {
   const loadMore = async () => {
     button.busy = true;
     try {
-      const more = await api<RecentMatches>(`recent?${query}&before=${shown.at(-1)!.id}`);
+      const more = await api<RecentMatches>(`recent?${query}&before=${defined(shown.at(-1)).id}`);
       const last = shown.at(-1);
       shown.push(...more.matches);
       list.insertAdjacentHTML("beforeend", rows(more.matches, shown, focus, last).value);

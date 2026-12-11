@@ -7,6 +7,7 @@ import type {
   ParsedRound,
   Problem,
 } from "./types";
+import { defined } from "../defined";
 
 /**
  * The legacy parser (#4): a v1.3.2 log, which has one line per death and nothing else,
@@ -93,7 +94,7 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
       last.set(name, i);
     }
   });
-  const id = (name: string) => ids.get(name)!;
+  const id = (name: string) => defined(ids.get(name));
   // Possibly killed for joining: their first line, with no attacker.
   const maybeJoin = (k: Kill, i: number) => k.attacker === null && first.get(k.victim) === i;
   // Time of the next death after each kill that may be in a round: one pass from the end, not a
@@ -101,7 +102,7 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
   const nextDeaths: (number | null)[] = [];
   for (let i = kills.length - 1, next: number | null = null; i >= 0; i--) {
     nextDeaths[i] = next;
-    if (!maybeJoin(kills[i]!, i)) next = kills[i]!.time;
+    if (!maybeJoin(defined(kills[i]), i)) next = defined(kills[i]).time;
   }
   const bots = new Set(options.botNames);
 
@@ -138,7 +139,7 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
     rounds.push({
       number: open.number,
       startTime: open.startTime,
-      endTime: open.victims.at(-1)!.time,
+      endTime: defined(open.victims.at(-1)).time,
       result: winner === null ? (broken === allDied ? "NONE" : "ABORT") : "WIN",
       playerIds,
       elims,
@@ -151,7 +152,7 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
           : null,
       broken: reasons,
     });
-    lastEnd = open.victims.at(-1)!.time;
+    lastEnd = defined(open.victims.at(-1)).time;
     open = null;
     joined = new Set();
   };
@@ -181,7 +182,8 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
     // left after their last kill).
     const since = open?.startIndex ?? i;
     const roster = [...ids.keys()].filter(
-      (name) => first.get(name)! <= i && last.get(name)! >= since && !joined.has(name),
+      (name) =>
+        defined(first.get(name)) <= i && defined(last.get(name)) >= since && !joined.has(name),
     );
     if (roster.length < 2) return; // Alone in the lobby: no round.
 
@@ -196,10 +198,11 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
 
     // One player left wins, unless the next death comes too soon for a new round: then someone we
     // haven't seen yet (no line so far) is still alive in this one.
-    const alive = roster.filter((name) => !open!.victims.some((v) => v.victim === name));
+    const { victims } = open;
+    const alive = roster.filter((name) => !victims.some((v) => v.victim === name));
     const next = nextDeaths[i] ?? null;
     if (next !== null && next - k.time < options.roundGapSeconds) return;
-    if (alive.length === 1) close(roster, alive[0]!, null);
+    if (alive.length === 1) close(roster, defined(alive[0]), null);
     else if (alive.length === 0) close(roster, null, allDied);
   });
   // A round the file ends in has no winner yet: dropped, like a new log's round without ROUND_END.
@@ -208,7 +211,7 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
   const players: ParsedPlayer[] = [...ids.keys()].map((name) => ({
     id: id(name),
     name,
-    joinTime: kills[first.get(name)!]!.time,
+    joinTime: defined(kills[defined(first.get(name))]).time,
     leaveTime: null,
     // v1.3.2 logs don't say who hosted.
     host: false,

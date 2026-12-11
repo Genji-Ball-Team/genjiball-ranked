@@ -14,6 +14,7 @@ import {
   type RecordsConfig,
   type RecordsInput,
 } from "./stats";
+import { defined } from "../defined";
 
 /**
  * The records' D1 queries (#19, docs/database.md "Records"). `match_stats` follows the match feed;
@@ -24,6 +25,22 @@ import {
  * `readMatchCounts` is the only part that counts from `events`: with per-player counts stored at
  * upload, it's the one to switch.
  */
+
+/**
+ * The match of a LEFT JOIN row that has one (`id` set). Its columns are the stored match's, as
+ * written, so they're used as they are.
+ */
+function joinedMatch(m: { [K in keyof FeedMatch]: FeedMatch[K] | null }): FeedMatch {
+  return {
+    id: m.id as number,
+    seq: m.seq as number,
+    status: m.status as string,
+    region: m.region as string,
+    hostId: m.hostId as number,
+    playedAt: m.playedAt as string,
+    lineCount: m.lineCount as number,
+  };
+}
 
 /** A match counted in the region's records: still accepted, and still there. `m` is the match, `?1` the region. */
 const counted = "m.status = 'accepted' AND m.region = ?1";
@@ -45,21 +62,7 @@ export async function readFeedChanges(
     .all<{ cursor: number } & { [K in keyof FeedMatch]: FeedMatch[K] | null }>();
   return {
     cursor: results[0]?.cursor ?? 0,
-    matches: results.flatMap((m) =>
-      m.id === null
-        ? []
-        : [
-            {
-              id: m.id,
-              seq: m.seq!,
-              status: m.status!,
-              region: m.region!,
-              hostId: m.hostId!,
-              playedAt: m.playedAt!,
-              lineCount: m.lineCount!,
-            },
-          ],
-    ),
+    matches: results.flatMap((m) => (m.id === null ? [] : [joinedMatch(m)])),
   };
 }
 
@@ -83,16 +86,7 @@ export async function readRecountQueue(
     .all<{ row: number } & { [K in keyof FeedMatch]: FeedMatch[K] | null }>();
   const matches = new Map<number, FeedMatch>();
   for (const m of results) {
-    if (m.id !== null)
-      matches.set(m.id, {
-        id: m.id,
-        seq: m.seq ?? 0,
-        status: m.status!,
-        region: m.region!,
-        hostId: m.hostId!,
-        playedAt: m.playedAt!,
-        lineCount: m.lineCount!,
-      });
+    if (m.id !== null) matches.set(m.id, { ...joinedMatch(m), seq: m.seq ?? 0 });
   }
   return { rows: results.map((r) => r.row), matches: [...matches.values()] };
 }
@@ -158,15 +152,19 @@ export async function readMatchCounts(
       )
       .bind(JSON.stringify(matchIds)),
   ]);
-  const winRows = wins!.results as { matchId: number; logId: number | null; count: number }[];
+  const winRows = defined(wins).results as {
+    matchId: number;
+    logId: number | null;
+    count: number;
+  }[];
   const rated = new Map<number, number>();
   for (const w of winRows) rated.set(w.matchId, (rated.get(w.matchId) ?? 0) + w.count);
   return {
-    deflects: deflects!.results as MatchCounts["deflects"],
-    kills: kills!.results as MatchCounts["kills"],
+    deflects: defined(deflects).results as MatchCounts["deflects"],
+    kills: defined(kills).results as MatchCounts["kills"],
     wins: winRows.filter((w): w is MatchCounts["wins"][number] => w.logId !== null),
     ratedRounds: [...rated].map(([matchId, count]) => ({ matchId, count })),
-    players: players!.results as MatchCounts["players"],
+    players: defined(players).results as MatchCounts["players"],
   };
 }
 
@@ -459,7 +457,7 @@ export async function readRecordsInput(
       )
       .bind(region, config.recordsTopHosts),
   ]);
-  const row = records!.results[0] as Record<string, string | null> & { players: number };
+  const row = defined(records).results[0] as Record<string, string | null> & { players: number };
   const top = config.recordsTop;
   const careers = careerTops(row.careers, top);
   // The career holders' names, by key: one more query, only when there's a holder.
@@ -490,9 +488,9 @@ export async function readRecordsInput(
       matchWins: toMatchRecords(row.monthMatchWins, false, top),
       highestRating: toMatchRecords(row.monthHighestRating, false, top),
     },
-    days: days!.results as RecordsInput["days"],
+    days: defined(days).results as RecordsInput["days"],
     players: row.players,
-    topHosts: hosts!.results as RecordsInput["topHosts"],
+    topHosts: defined(hosts).results as RecordsInput["topHosts"],
   };
 }
 
@@ -563,14 +561,14 @@ export async function readRecords(
       .bind(JSON.stringify(holders)),
   ]);
   const current = new Map(
-    (players!.results as { start: number; id: number; name: string }[]).map((p) => [
+    (defined(players).results as { start: number; id: number; name: string }[]).map((p) => [
       p.start,
       { id: p.id, name: p.name },
     ]),
   );
   const shown = withoutMatches(
     body,
-    new Set((publicMatches!.results as { id: number }[]).map((r) => r.id)),
+    new Set((defined(publicMatches).results as { id: number }[]).map((r) => r.id)),
   );
   return { body: withPlayers(shown, current), refreshedAt: row.refreshedAt };
 }

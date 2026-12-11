@@ -57,6 +57,7 @@ import {
   type MatchDetail,
   type RatingRow,
 } from "./store";
+import { defined } from "../defined";
 
 /**
  * The public read API behind the site's pages (#14, docs/api.md "Site"): `/api/leaderboard`,
@@ -143,7 +144,8 @@ export async function handleSite(
   ].includes(route ?? "");
   const asked = regional ? askedRegion(request, config.regions) : null;
   if (asked instanceof Response) return asked;
-  const region = asked!;
+  // Null for the routes that take no region, which don't read it.
+  const region = asked as Region;
   const id = positiveId(path[1]);
   const reads: Record<string, () => Promise<Response>> = {
     leaderboard: async () => {
@@ -255,7 +257,7 @@ export async function handleSite(
     },
     tourneys: async () =>
       Response.json(await tourneys(db, config, region, url.searchParams.get("page"))),
-    "screenshots/:id": () => screenshot(db, proofs, path[1]!, config),
+    "screenshots/:id": () => screenshot(db, proofs, defined(path[1]), config),
     "players/:id": async () =>
       found(id === null ? null : await player(db, config, region, id, now), "No such player"),
     "players/:id/matches": async () => {
@@ -382,7 +384,7 @@ async function titled(
     entries.map((e) => e.playerId),
   );
   const resolved = entries.flatMap((e) =>
-    canonical.has(e.playerId) ? [{ ...e, playerId: canonical.get(e.playerId)! }] : [],
+    canonical.has(e.playerId) ? [{ ...e, playerId: defined(canonical.get(e.playerId)) }] : [],
   );
   const rows = await listRanked(
     db,
@@ -534,7 +536,7 @@ async function playerMatches(
   const size = config.playerRecentMatches;
   const rows = await listPlayerMatches(db, region.id, playerId, size + 1, before);
   // The duels among these matches: from `before` down to the last match shown, when there are more.
-  const matchFloor = rows.length > size ? rows[size - 1]!.id : null;
+  const matchFloor = rows.length > size ? defined(rows[size - 1]).id : null;
   const [totals, duelRows] = await Promise.all([
     listMatchTotals(
       db,
@@ -543,7 +545,7 @@ async function playerMatches(
     listPlayerDuelsBetween(db, region.id, playerId, before, matchFloor, size + 1),
   ]);
   // More duels than a page: the page ends at the last duel shown, and the matches below it wait for the next.
-  const floor = duelRows.length > size ? duelRows[size - 1]!.id : matchFloor;
+  const floor = duelRows.length > size ? defined(duelRows[size - 1]).id : matchFloor;
   const shown = <T extends { id: number }>(list: T[]) =>
     list.slice(0, size).filter((x) => floor === null || x.id >= floor);
   const matches = shown(rows).map((m) => {
@@ -826,7 +828,7 @@ export function matchView({ match, players, rounds, roundPlayers }: MatchDetail)
     ]),
   );
   // A player who rejoined has a log id per stay: their kills add up.
-  for (const p of players) perPlayer.get(p.playerId)!.kills += p.kills;
+  for (const p of players) defined(perPlayer.get(p.playerId)).kills += p.kills;
   // The current run of round wins, per player.
   const streaks = new Map<number, number>();
   const add = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
@@ -848,7 +850,7 @@ export function matchView({ match, players, rounds, roundPlayers }: MatchDetail)
         const p = byLogId.get(rp.logId);
         const deflects = match.legacy ? null : rp.deflects;
         const touches = add(deflects, rp.killerId === null ? 0 : 1);
-        const totals = p && perPlayer.get(p.playerId)!;
+        const totals = p && perPlayer.get(p.playerId);
         if (p && totals) {
           if (round.rated && rp.position !== null) {
             totals.rounds += 1;
@@ -894,7 +896,7 @@ export function matchView({ match, players, rounds, roundPlayers }: MatchDetail)
     .map((p) => ({
       id: p.playerId,
       name: p.name,
-      ...perPlayer.get(p.playerId)!,
+      ...defined(perPlayer.get(p.playerId)),
       ratingBefore: p.ratingBefore,
       ratingAfter: p.ratingAfter,
     }));
@@ -962,7 +964,7 @@ async function tourneyViews(
   const [lobbies, signups, names, winners] = await Promise.all([
     listLobbies(db, ids),
     countSignups(db, ids),
-    withNames && list.length === 1 ? listSignupNames(db, list[0]!.id) : null,
+    withNames && list.length === 1 ? listSignupNames(db, defined(list[0]).id) : null,
     resolvePlayers(
       db,
       list.flatMap((t) => (t.status === "done" && t.winnerId !== null ? [t.winnerId] : [])),
@@ -970,7 +972,8 @@ async function tourneyViews(
   ]);
   const standings = await readStandings(
     db,
-    lobbies.filter((l) => l.matchPublic).map((l) => l.matchId!),
+    // A public match is one the lobby links (matchPublic comes from its LEFT JOIN).
+    lobbies.flatMap((l) => (l.matchPublic && l.matchId !== null ? [l.matchId] : [])),
   );
   const lobbyView = (l: LobbyRow) => ({
     id: l.id,
@@ -983,7 +986,7 @@ async function tourneyViews(
     screenshotExpired: l.screenshotKey === null && l.screenshotExpiredAt !== null,
     verified: l.verifiedAt !== null,
     capacity: capacityOf(l.capacity, config),
-    standings: l.matchPublic ? standings.get(l.matchId!)! : [],
+    standings: l.matchPublic && l.matchId !== null ? defined(standings.get(l.matchId)) : [],
   });
   return list.map((t) => {
     const own = lobbies.filter((l) => l.tourneyId === t.id).map(lobbyView);

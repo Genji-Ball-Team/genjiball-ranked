@@ -1,4 +1,5 @@
 import type { Config } from "../config";
+import { defined, required } from "../defined";
 
 /**
  * A player's rating history graph (#17), from their `rating_history` rows in one region. Pure: the
@@ -49,15 +50,16 @@ export function downsample<T extends HistoryPoint>(points: readonly T[], max: nu
   if (points.length <= size) return [...points];
   const last = points.length - 1;
   const picked = Array.from({ length: size }, (_, i) => Math.round((i * last) / (size - 1)));
-  const peak = points.indexOf(peakOf(points)!);
+  const peak = points.indexOf(required(peakOf(points)));
   if (!picked.includes(peak)) {
     // The nearest picked point inside the ends: the first and the last stay.
     let nearest = 1;
     for (let i = 1; i < size - 1; i++)
-      if (Math.abs(picked[i]! - peak) < Math.abs(picked[nearest]! - peak)) nearest = i;
+      if (Math.abs(defined(picked[i]) - peak) < Math.abs(defined(picked[nearest]) - peak))
+        nearest = i;
     picked[nearest] = peak;
   }
-  return [...new Set(picked)].sort((a, b) => a - b).map((i) => points[i]!);
+  return [...new Set(picked)].sort((a, b) => a - b).map((i) => defined(points[i]));
 }
 
 /** Recent form from the player's newest rated rounds (`listFormRounds`), newest first. */

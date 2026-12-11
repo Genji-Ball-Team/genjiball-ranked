@@ -33,6 +33,7 @@ import {
   writeUpload,
   type Host,
 } from "./store";
+import { defined, required } from "../defined";
 
 /**
  * `POST /api/upload`: the host tool sends a Workshop log file (#5).
@@ -267,7 +268,7 @@ export async function storeLog(
   const duplicate = () =>
     Response.json({
       result: "duplicate",
-      uploadId: existing!.id,
+      uploadId: required(existing).id,
       region,
       matches: [],
     } satisfies UploadResponse);
@@ -354,7 +355,7 @@ export async function storeLog(
     uploadId = written.uploadId;
     queries += written.statements;
     for (const review of written.reviews) {
-      const match = matches.find((m) => m.matchKey === review.matchKey)!;
+      const match = defined(matches.find((m) => m.matchKey === review.matchKey));
       match.status = "review";
       match.reviewReasons = review.reviewReasons;
     }
@@ -474,7 +475,7 @@ export async function tourneyContext(
 ): Promise<TourneyContext | undefined> {
   const tourneyMatches = matches.filter((m) => m.tourney !== null);
   if (!tourneyMatches.length) return undefined;
-  const lobbyKeys = [...new Set(tourneyMatches.map((m) => m.tourney!.lobbyKey))];
+  const lobbyKeys = [...new Set(tourneyMatches.map((m) => required(m.tourney).lobbyKey))];
   const storedIds = stored
     .filter((copy) => tourneyMatches.some((m) => m.matchKey === copy.matchKey))
     .map((copy) => copy.id);

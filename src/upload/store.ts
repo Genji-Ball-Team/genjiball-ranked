@@ -11,6 +11,7 @@ import {
   type StoredCopy,
   type UploadLobby,
 } from "./plan";
+import { defined } from "../defined";
 
 /**
  * The upload endpoint's D1 queries. Writes go in one `db.batch` (a transaction) with a fixed number
@@ -510,10 +511,11 @@ export async function writeUpload(
   const reviews = new Map<string, string[]>();
   for (const index of [linkReviewIndex, reviewIndex]) {
     if (index !== null)
-      for (const r of results[index]!.results) reviews.set(r.matchKey, r.reviewReasons.split(","));
+      for (const r of defined(results[index]).results)
+        reviews.set(r.matchKey, r.reviewReasons.split(","));
   }
   return {
-    uploadId: newUpload ? results[read.length ? 1 : 0]!.results[0]!.id : null,
+    uploadId: newUpload ? defined(defined(results[read.length ? 1 : 0]).results[0]).id : null,
     statements: statements.length,
     reviews: [...reviews].map(([matchKey, reviewReasons]) => ({ matchKey, reviewReasons })),
   };

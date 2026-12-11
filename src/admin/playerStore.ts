@@ -5,6 +5,7 @@ import {
 } from "../rating/store";
 import { queueRecountStatement, recordsUrgentStatement } from "../records/store";
 import { matchPairsInsert } from "../upload/pairs";
+import { defined } from "../defined";
 
 /**
  * The D1 queries for merging and naming players (#8, docs/database.md, "Merging players"). Like the
@@ -371,7 +372,7 @@ export async function writeMerge(db: D1Database, w: MergeWrite): Promise<number>
     ),
   );
   const results = await db.batch<{ id: number }>(statements);
-  return results[1]!.results[0]!.id;
+  return defined(defined(results[1]).results[0]).id;
 }
 
 export interface UndoWrite {

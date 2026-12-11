@@ -3,6 +3,7 @@ import { positiveId } from "../http";
 import { matchView } from "./handler";
 import { standing, type StandingConfig } from "./standing";
 import { findCanonicalPlayer, findMatchDetail, findRating, rankOf } from "./store";
+import { defined } from "../defined";
 
 /**
  * Link previews: a player, match or compare link posted in Discord, X and the like shows that
@@ -44,7 +45,8 @@ export async function pagePreview(
   now: Date,
 ): Promise<Preview | null> {
   // A player or compare page in an unknown region shows the first, as the site does.
-  const region = findRegion(config.regions, url.searchParams.get("region")) ?? config.regions[0]!;
+  const region =
+    findRegion(config.regions, url.searchParams.get("region")) ?? defined(config.regions[0]);
   if (url.pathname === "/player") {
     const id = positiveId(url.searchParams.get("id"));
     return id === null ? null : playerPreview(db, config, region, id, now);
@@ -171,7 +173,9 @@ async function comparePreview(
   if (!players.length) return null;
   return {
     title:
-      players.length > 1 ? players.map((p) => p.name).join(" vs ") : `Compare ${players[0]!.name}`,
+      players.length > 1
+        ? players.map((p) => p.name).join(" vs ")
+        : `Compare ${defined(players[0]).name}`,
     description: `${players.map((p) => `${p.name}: ${p.rating ? p.line || "unranked" : "not rated"}`).join(" · ")}. Side by side in ${region.label}.`,
     canonical: `/compare?ids=${[...new Set(players.map((p) => p.id))].join(",")}&region=${region.id}`,
   };

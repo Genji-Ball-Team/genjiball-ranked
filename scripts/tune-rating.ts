@@ -16,6 +16,7 @@ import {
   type RatingConfig,
   type Ratings,
 } from "../src/rating/engine";
+import { defined, required } from "../src/defined";
 
 /** Prediction is scored on the newest share of rounds only, so the ratings have had the older ones to learn from. */
 const scoredShare = 0.4;
@@ -36,7 +37,16 @@ if (!dir) {
 
 const startedAt = (file: string) => {
   const m = /(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})/.exec(basename(file));
-  return m ? new Date(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!).getTime() : 0;
+  return m
+    ? new Date(
+        +defined(m[1]),
+        +defined(m[2]) - 1,
+        +defined(m[3]),
+        +defined(m[4]),
+        +defined(m[5]),
+        +defined(m[6]),
+      ).getTime()
+    : 0;
 };
 const killLines = (text: string) =>
   text
@@ -65,7 +75,7 @@ const names: string[] = [];
 const playerId = (name: string) => {
   const key = name.toLowerCase(); // nameKey in src/upload/plan.ts
   if (!playerIds.has(key)) playerIds.set(key, names.push(name) - 1);
-  return playerIds.get(key)!;
+  return defined(playerIds.get(key));
 };
 
 /** Each match is its rated rounds' finishing orders, winner first. */
@@ -82,7 +92,7 @@ for (const log of logs) {
   const nameOf = new Map(match.players.map((p) => [p.id, p.name]));
   const rounds = match.rounds
     .filter((round) => round.finishingOrder && round.finishingOrder.length >= 2)
-    .map((round) => round.finishingOrder!.map((id) => playerId(nameOf.get(id)!)));
+    .map((round) => required(round.finishingOrder).map((id) => playerId(defined(nameOf.get(id)))));
   if (new Set(rounds.flat()).size >= defaults.minMatchPlayers) matches.push(rounds);
 }
 const totalRounds = matches.reduce((sum, rounds) => sum + rounds.length, 0);
@@ -112,7 +122,7 @@ function score(config: RatingConfig) {
     for (const order of rounds) {
       const current = order.map((id) => ratings.get(id) ?? newRating(config));
       order.forEach((id, i) => {
-        if (!before.has(id)) before.set(id, { ...current[i]! });
+        if (!before.has(id)) before.set(id, { ...defined(current[i]) });
       });
       if (
         index++ >= totalRounds * (1 - scoredShare) &&
@@ -124,8 +134,8 @@ function score(config: RatingConfig) {
         const strengths = current.map((r) => Math.exp(r.mu / c));
         let rest = strengths.reduce((a, b) => a + b, 0);
         for (let i = 0; i < strengths.length - 1; i++) {
-          gain += Math.log(strengths[i]! / rest) + Math.log(strengths.length - i);
-          rest -= strengths[i]!;
+          gain += Math.log(defined(strengths[i]) / rest) + Math.log(strengths.length - i);
+          rest -= defined(strengths[i]);
         }
         scored++;
       }
@@ -134,7 +144,7 @@ function score(config: RatingConfig) {
     // The per-match cap, as rateMatch applies it (no tournaments in these logs).
     for (const [id, was] of before)
       capChange(
-        ratings.get(id)!,
+        defined(ratings.get(id)),
         was,
         config.ratingMatchMaxChange,
         config.ratingMatchMaxChange,
@@ -142,13 +152,13 @@ function score(config: RatingConfig) {
       );
     for (const [id, was] of before) {
       if (was.rounds >= regularRounds)
-        moves.push(Math.abs(shown(ratings.get(id)!, config) - shown(was, config)));
+        moves.push(Math.abs(shown(defined(ratings.get(id)), config) - shown(was, config)));
     }
   }
   moves.sort((a, b) => a - b);
   // "n/a" rather than NaN or 0 when too few rounds or regulars were measured.
   const at = (q: number) =>
-    moves.length ? String(Math.round(moves[Math.floor(moves.length * q)]!)) : "n/a";
+    moves.length ? String(Math.round(defined(moves[Math.floor(moves.length * q)]))) : "n/a";
   return {
     ratings,
     prediction: scored ? (gain / scored).toFixed(3) : "n/a",
@@ -183,7 +193,7 @@ console.log(
 
 const ranked = [...s.ratings.entries()]
   .filter(([, r]) => r.rounds >= defaults.minRankedRounds)
-  .map(([id, r]) => ({ name: names[id]!, ...r }))
+  .map(([id, r]) => ({ name: defined(names[id]), ...r }))
   .sort((a, b) => displayRating(b, defaults) - displayRating(a, defaults));
 
 /** Players in each tier (not "at or above"), highest tier first. */
@@ -198,7 +208,7 @@ const counts = (config: RatingConfig) => {
 
 const row = (label: string, n: (number | string)[]) =>
   console.log(
-    `${label.padEnd(36)}${n.map((v, i) => pad(v, tiersHighFirst[i]!.label.length + 2)).join("")}`,
+    `${label.padEnd(36)}${n.map((v, i) => pad(v, defined(tiersHighFirst[i]).label.length + 2)).join("")}`,
   );
 console.log(
   `Players with ${defaults.minRankedRounds}+ rated rounds: ${ranked.length}, in each tier`,

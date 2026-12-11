@@ -17,6 +17,7 @@ import { loaded, showError } from "../lib/load";
 import { site } from "../lib/site";
 import type { DuelSide, Duels, PlayerDuel, PlayerDuels } from "../lib/types";
 import { findPlayers, start } from "../shell";
+import { defined } from "../lib/defined";
 
 type Duel = Duels["duels"][number];
 
@@ -71,8 +72,11 @@ async function duelsList(): Promise<void> {
     const loadMore = async () => {
       button.busy = true;
       try {
-        const more = await api<Duels>(`duels?${inRegion()}&before=${shown.at(-1)!.id}`);
-        box.insertAdjacentHTML("beforeend", days(more.duels, dayOf(shown.at(-1)!.playedAt)).value);
+        const more = await api<Duels>(`duels?${inRegion()}&before=${defined(shown.at(-1)).id}`);
+        box.insertAdjacentHTML(
+          "beforeend",
+          days(more.duels, dayOf(defined(shown.at(-1)).playedAt)).value,
+        );
         shown.push(...more.duels);
         button.hidden = !more.hasMore;
         button.textContent = "Show more";

@@ -1,5 +1,6 @@
 import { nameKey } from "../upload/plan";
 import type { DuelPlayer, PlannedDuel, PlayerDuelRow } from "./plan";
+import { defined } from "../defined";
 
 /** The name of the host every duel has: shown on nothing public. */
 const duelHostName = "Duels (entered by admins)";
@@ -163,7 +164,7 @@ export async function writeDuels(db: D1Database, w: DuelWrite): Promise<number[]
       )
       .bind(json),
   ]);
-  return results.at(-1)!.results.map((r) => r.id);
+  return defined(results.at(-1)).results.map((r) => r.id);
 }
 
 /** A duel as listed: both players, the score, and what it did to their ratings. */

@@ -1,5 +1,6 @@
 import type { Duel, HistoryEntry, PlayerRating, RatingMatch } from "./engine";
 import type { RatingWrites, StoredRating } from "./plan";
+import { defined, required } from "../defined";
 
 /**
  * The ratings' D1 queries. Every rating write is one `db.batch` that starts with `lockStatement`:
@@ -54,7 +55,7 @@ export async function readState(db: D1Database, board: string): Promise<RatingSt
   let row = await read();
   if (!row) {
     await stateRowStatement(db, board).run();
-    row = (await read())!;
+    row = required(await read());
   }
   return {
     version: row.version,
@@ -230,7 +231,7 @@ export function groupRounds(
     const rounds = byMatch.get(row.matchId);
     if (!rounds) continue;
     if (last?.matchId !== row.matchId || last.number !== row.number) rounds.push([]);
-    rounds[rounds.length - 1]!.push(row.playerId);
+    defined(rounds[rounds.length - 1]).push(row.playerId);
     last = row;
   }
   return byMatch;

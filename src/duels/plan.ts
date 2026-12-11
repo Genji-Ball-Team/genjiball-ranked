@@ -7,6 +7,7 @@ import {
   type Ratings,
 } from "../rating/engine";
 import { nameKey } from "../upload/plan";
+import { defined } from "../defined";
 
 /**
  * Duels (docs/rating.md, "Duels"): 1v1s an admin enters by hand. Pure: checking an entry, the
@@ -107,7 +108,7 @@ export function planDuels(
     const known = players.get(key)?.id;
     if (known !== null && known !== undefined) return known;
     if (!standIn.has(key)) standIn.set(key, -(standIn.size + 1));
-    return standIn.get(key)!;
+    return defined(standIn.get(key));
   };
   const today = new Map(ratedToday);
   return duels.map((d, i) => {
@@ -161,7 +162,7 @@ export function duelStats(duels: readonly PlayerDuelRow[], recent: number) {
   // Newest first: the streak is the run of the same result from the newest one.
   let streak = 0;
   for (const d of duels) {
-    if (d.won !== duels[0]!.won) break;
+    if (d.won !== defined(duels[0]).won) break;
     streak++;
   }
   const best = duels
@@ -219,7 +220,7 @@ export function duelStats(duels: readonly PlayerDuelRow[], recent: number) {
     score: duels.reduce((sum, d) => sum + d.score, 0),
     opponentScore: duels.reduce((sum, d) => sum + d.opponentScore, 0),
     ratingChange: duels.reduce((sum, d) => sum + change(d), 0),
-    streak: duels.length ? { won: duels[0]!.won, length: streak } : null,
+    streak: duels.length ? { won: defined(duels[0]).won, length: streak } : null,
     bestWin: best
       ? {
           id: best.id,

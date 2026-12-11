@@ -1,4 +1,5 @@
 import { findRegion, notARegion, type Region } from "./config";
+import { defined } from "./defined";
 
 /** An API error: `{ "error": "<code>", "message": "<for people>" }` (docs/api.md). */
 export interface ApiError {
@@ -52,7 +53,7 @@ export function askedRegion(
   const asked = query ?? (from === "query" ? null : request.headers.get("X-Region"));
   const field = from === "header" ? "X-Region" : "region";
   if (asked === null) {
-    if (missing === "first") return regions[0]!;
+    if (missing === "first") return defined(regions[0]);
     return missing === "none" ? null : fail(400, "bad_request", `${field} is required`);
   }
   return findRegion(regions, asked) ?? fail(400, "bad_request", notARegion(regions, field));
