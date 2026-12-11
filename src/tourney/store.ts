@@ -196,50 +196,34 @@ export async function findHostLobby(db: D1Database, id: number, hostId: number |
 }
 
 /**
- * The standings of these matches, in one batch of three reads: the players with their rating before
- * and after (as on the match page), round wins per log id, and kills per log id. The kills are
- * `match_players.kills`, counted at upload from the same `KILL` lines (not a self-kill) that
- * `events` holds, so no event is read: about 50 rows a match instead of about 600.
+ * The standings of these matches, in one read: the players with their rating before and after (as on
+ * the match page), and their round wins and kills per log id from `match_players`, counted at upload
+ * (`round_wins`: the `WIN` rounds the log id won, as `rounds` holds them; `kills`: the same `KILL`
+ * lines, not a self-kill, that `events` holds). So no round or event is read: the round wins from
+ * `rounds` cost about 30 rows a match (with their GROUP BY's sort), the events about 600.
  */
 export async function readStandings(db: D1Database, matchIds: readonly number[]): Promise<Map<number, Standing[]>> {
   const result = new Map<number, Standing[]>();
   if (!matchIds.length) return result;
-  const ids = JSON.stringify(matchIds);
-  const [players, wins, kills] = await db.batch([
-    db
-      .prepare(
-        `SELECT mp.match_id AS matchId, mp.log_id AS logId, mp.player_id AS playerId, p.name,
-           (SELECT h.display FROM rating_history h
-            WHERE h.board = m.region AND h.player_id = mp.player_id AND h.played_at = m.played_at AND h.match_id = m.id) AS ratingAfter,
-           (SELECT h.display FROM rating_history h
-            WHERE h.board = m.region AND h.player_id = mp.player_id AND (h.played_at, h.match_id) < (m.played_at, m.id)
-            ORDER BY h.played_at DESC, h.match_id DESC LIMIT 1) AS ratingBefore
-         FROM match_players mp JOIN matches m ON m.id = mp.match_id JOIN players p ON p.id = mp.player_id
-         WHERE mp.match_id IN (SELECT value FROM json_each(?1)) ORDER BY mp.match_id, mp.log_id`,
-      )
-      .bind(ids),
-    db
-      .prepare(
-        `SELECT match_id AS matchId, winner_id AS logId, COUNT(*) AS n FROM rounds
-         WHERE match_id IN (SELECT value FROM json_each(?1)) AND result = 'WIN' AND winner_id IS NOT NULL
-         GROUP BY match_id, winner_id`,
-      )
-      .bind(ids),
-    db
-      .prepare(
-        `SELECT match_id AS matchId, log_id AS logId, kills AS n FROM match_players
-         WHERE match_id IN (SELECT value FROM json_each(?1)) AND kills > 0`,
-      )
-      .bind(ids),
-  ]);
-  type Counted = LogIdCount & { matchId: number };
-  const of = <T extends { matchId: number }>(rows: T[], id: number) => rows.filter((r) => r.matchId === id);
-  const playerRows = (players!.results as (StandingPlayerRow & { matchId: number })[]).map((p) => ({
-    ...p,
-    ratingBefore: p.ratingAfter === null ? null : p.ratingBefore,
-  }));
+  const { results } = await db
+    .prepare(
+      `SELECT mp.match_id AS matchId, mp.log_id AS logId, mp.player_id AS playerId, p.name, mp.round_wins AS wins, mp.kills,
+         (SELECT h.display FROM rating_history h
+          WHERE h.board = m.region AND h.player_id = mp.player_id AND h.played_at = m.played_at AND h.match_id = m.id) AS ratingAfter,
+         (SELECT h.display FROM rating_history h
+          WHERE h.board = m.region AND h.player_id = mp.player_id AND (h.played_at, h.match_id) < (m.played_at, m.id)
+          ORDER BY h.played_at DESC, h.match_id DESC LIMIT 1) AS ratingBefore
+       FROM match_players mp JOIN matches m ON m.id = mp.match_id JOIN players p ON p.id = mp.player_id
+       WHERE mp.match_id IN (SELECT value FROM json_each(?1)) ORDER BY mp.match_id, mp.log_id`,
+    )
+    .bind(JSON.stringify(matchIds))
+    .all<StandingPlayerRow & { matchId: number; wins: number; kills: number }>();
+  const playerRows = results.map((p) => ({ ...p, ratingBefore: p.ratingAfter === null ? null : p.ratingBefore }));
   for (const id of matchIds) {
-    result.set(id, standings(of(playerRows, id), of(wins!.results as Counted[], id), of(kills!.results as Counted[], id)));
+    const rows = playerRows.filter((r) => r.matchId === id);
+    const players = rows.map(({ logId, playerId, name, ratingBefore, ratingAfter }) => ({ logId, playerId, name, ratingBefore, ratingAfter }));
+    const counts = (n: "wins" | "kills"): LogIdCount[] => rows.filter((r) => r[n] > 0).map((r) => ({ logId: r.logId, n: r[n] }));
+    result.set(id, standings(players, counts("wins"), counts("kills")));
   }
   return result;
 }

@@ -219,7 +219,7 @@ A view of a page made before a match left reads up to 50 more rows (each listed 
 | `listRatedRegions` (player page) | `board IN (the configured regions)`, so `ratings` is read by primary key | 2,208 (the table) to 4 |
 | `listFormRounds` (`/api/players/:id/history`) | The player's matches newest first, then `CROSS JOIN` to their rounds and `INDEXED BY round_players_player`, which stops at `recentFormRounds` | 7,400 to 300 for a regular (10,600 to 200 for the busiest), about the same for a player with 3 matches |
 | The match feed's players (`listFeed`, the Discord bot polls it) | Rounds and wins per player counted once for the page (`rs`), from the page's rounds by key, instead of a subquery per player over all their rounds | 884,000 to 7,400 for a page of 20 matches |
-| Tourney standings (`readStandings`) | Kills from `match_players.kills` (counted at upload from the same `KILL` lines) instead of the match's `events` | about 600 rows a match to about 50 |
+| Tourney standings (`readStandings`) | Kills and round wins from `match_players.kills` and `round_wins` (counted at upload from the same `KILL` lines and `WIN` rounds) instead of the match's `events` and `rounds`, in the players' query | about 600 rows a match to about 50, then 3 queries to 1 |
 
 None of these adds an index, a column or a write.
 
