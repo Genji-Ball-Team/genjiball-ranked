@@ -5,7 +5,10 @@
 .records > li { display: flex; flex-direction: column; padding: 16px 16px 12px; border-radius: var(--r); background: var(--panel); }
 .records > li:has(gb-empty), .records > li.empty { grid-column: 1 / -1; display: block; padding: 0; background: none; }
 .records > li:has(gb-skeleton) { display: block; padding: 0; background: none; }
-.records gb-skeleton { min-block-size: 220px; }
+/* A placeholder for each of the seven records, as tall as a record with its runners-up. */
+.records gb-skeleton { min-block-size: 238px; }
+/* "Updated …": its line is kept until the records load, and goes only if they've never been counted. */
+#updated:empty { display: block; min-block-size: 1lh; }
 .records .what {
   color: var(--muted); font-size: var(--label-size); font-weight: var(--label-weight); font-stretch: var(--label-width);
   letter-spacing: var(--label-tracking); text-transform: uppercase;
