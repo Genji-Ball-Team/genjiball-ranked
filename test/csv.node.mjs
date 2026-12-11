@@ -1,3 +1,4 @@
+/* global URL */
 // The leaderboard CSV's cells (site/lib/csv.ts): text a spreadsheet would run as a formula stays
 // text, numbers stay numbers.
 import assert from "node:assert/strict";
