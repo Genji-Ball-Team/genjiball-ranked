@@ -1,0 +1,7 @@
+# Files over the 600-line limit (STYLE.md, File size), each to be split. The list only shrinks.
+site/admin/tourneys.ts # issue: TODO
+site/cards/climb.ts # issue: TODO
+site/cards/kit.ts # issue: TODO
+site/cards/spotlight.ts # issue: TODO
+src/site/handler.ts # issue: TODO
+src/site/store.ts # issue: TODO
