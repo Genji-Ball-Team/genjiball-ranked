@@ -135,9 +135,12 @@ function titleHero(crown: TitleName): void {
 }
 
 // Head-to-head: who they eliminate most and who eliminates them most, each with a link to compare.
+// The section is there from the first paint with placeholder rows, and goes if there's no one.
 function rivals(p: PlayerPage["player"], eliminated: Rival[], eliminatedBy: Rival[]): void {
-  if (!eliminated.length && !eliminatedBy.length) return;
-  byId("rivals-section").hidden = false;
+  if (!eliminated.length && !eliminatedBy.length) {
+    byId("rivals-section").hidden = true;
+    return;
+  }
   const list = (rivals: Rival[]) =>
     rivals.length
       ? html`${rivals.map(
@@ -147,8 +150,8 @@ function rivals(p: PlayerPage["player"], eliminated: Rival[], eliminatedBy: Riva
             <a class="vs" href="${compareLink([p.id, o.id])}" aria-label="Compare ${p.name} and ${o.name}">Compare</a></li>`,
         )}`
       : html`<li class="muted">No one yet.</li>`;
-  render(byId("eliminated"), list(eliminated));
-  render(byId("eliminated-by"), list(eliminatedBy));
+  loaded(byId("eliminated"), list(eliminated));
+  loaded(byId("eliminated-by"), list(eliminatedBy));
 }
 
 /** The rating after a match or duel, and what it changed by. */
@@ -266,9 +269,13 @@ function chartRange(chart: GbRatingChart, h: History, playerId: number): void {
   draw();
 }
 
+// The section is there from the first paint with placeholders, and goes if there's nothing to draw.
 function history(h: History, r: PlayerRating | null, playerId: number): void {
-  if (!h.points.length) return;
-  byId("history").hidden = false;
+  const section = byId("history");
+  section.hidden = !h.points.length;
+  if (section.hidden) return;
+  section.removeAttribute("aria-busy");
+  section.removeAttribute("data-loading");
   render(
     byId("history-facts"),
     html`${h.peak && fact("Peak", html`${rating(h.peak.rating)}${
@@ -299,6 +306,7 @@ function history(h: History, r: PlayerRating | null, playerId: number): void {
 /** A rating history that didn't load: a button that asks again, until it does. */
 function retryHistory(ask: () => Promise<History | null>, show: (h: History) => void): void {
   const button = byId<GbButton>("history-retry");
+  byId("history").hidden = true;
   button.hidden = false;
   button.addEventListener("click", async () => {
     button.busy = true;
@@ -315,6 +323,8 @@ async function playerPage(): Promise<void> {
   // The rating history and the titles are their own requests: the page shows without them if they fail.
   const askHistory = () => api<History>(`players/${id}/history?${inRegion()}`).catch(() => null);
   const historyAnswer = askHistory();
+  const compare = byId<HTMLAnchorElement>("compare-link");
+  compare.href = compareLink([Number(idParam())]);
   const titles = api<Titles>(`titles?${inRegion()}`).then(
     (t) => t.titles,
     () => [],
@@ -333,9 +343,7 @@ async function playerPage(): Promise<void> {
     if (r?.rank && r.nextTier) render(next, progress(r, r.nextTier));
     else next.hidden = true;
     rivals(p, mostEliminated, mostEliminatedBy);
-    const compare = byId<HTMLAnchorElement>("compare-link");
     compare.href = compareLink([p.id]);
-    compare.hidden = false;
     const list = byId("matches");
     list.classList.toggle("no-map", new Set(matches.map((m) => m.map)).size <= 1);
     loaded(
@@ -361,6 +369,7 @@ async function playerPage(): Promise<void> {
   } catch (error) {
     byId("name").textContent = error instanceof NotFound ? "Player not found" : "Player";
     loaded(byId("stats"), html``);
+    for (const box of ["next-tier", "history", "rivals-section", "compare-link"]) byId(box).hidden = true;
     showError(byId("matches"), error, "player");
   }
 }
