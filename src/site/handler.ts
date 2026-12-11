@@ -171,7 +171,7 @@ export async function handleSite(
         ratingsUpdating,
       });
     },
-    rules: async () => Response.json(rules(config)),
+    rules: () => Promise.resolve(Response.json(rules(config))),
     "rank-tags": async () =>
       cached(await tags(db, config, region, now), config.rankTagsCacheSeconds),
     players: async () => {

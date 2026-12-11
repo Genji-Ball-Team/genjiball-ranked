@@ -83,7 +83,7 @@ function showMore(shown: Match[], query: string, focus: Focus): void {
   const button = byId<GbButton>("more-matches");
   const list = byId("matches");
   button.hidden = false;
-  button.addEventListener("click", async () => {
+  const loadMore = async () => {
     button.busy = true;
     try {
       const more = await api<RecentMatches>(`recent?${query}&before=${shown.at(-1)!.id}`);
@@ -98,7 +98,8 @@ function showMore(shown: Match[], query: string, focus: Focus): void {
     } finally {
       button.busy = false;
     }
-  });
+  };
+  button.addEventListener("click", () => void loadMore());
 }
 
 async function matchesPage(): Promise<void> {

@@ -229,7 +229,8 @@ function build(): GbDialog {
     }
     const act = (event.target as Element).closest<GbButton>("gb-button[data-act]")?.dataset.act;
     if (act && actionNames.includes(act as Action) && !(event.target as GbButton).disabled) {
-      actions[act as Action]().catch((error: unknown) => {
+      // Through a promise, so a sync action that throws is caught like an async one.
+      new Promise<void>((resolve) => resolve(actions[act as Action]())).catch((error: unknown) => {
         if (!(error instanceof DOMException && error.name === "AbortError"))
           say("That didn't work here. Try Download instead.", "error");
       });
@@ -243,7 +244,7 @@ const open = (url: string): void => void window.open(url, "_blank", "noopener");
 const post = (url: string, params: Record<string, string>): string =>
   `${url}?${new URLSearchParams(params)}`;
 
-const actions: Record<Action, () => Promise<void>> = {
+const actions: Record<Action, () => Promise<void> | void> = {
   async native() {
     if (!current || !blob) return;
     const file = new File([blob], fileName(current), { type: "image/png" });
@@ -258,7 +259,7 @@ const actions: Record<Action, () => Promise<void>> = {
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
     say("Image copied. Paste it in Discord or anywhere else.");
   },
-  async download() {
+  download() {
     if (!current || !blob) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -272,14 +273,14 @@ const actions: Record<Action, () => Promise<void>> = {
     await navigator.clipboard.writeText(current.url);
     say("Link copied. It shows a preview in Discord and X.");
   },
-  async x() {
+  x() {
     if (current) open(post("https://x.com/intent/post", { text: current.text, url: current.url }));
   },
-  async reddit() {
+  reddit() {
     if (current)
       open(post("https://www.reddit.com/submit", { url: current.url, title: current.title }));
   },
-  async bluesky() {
+  bluesky() {
     if (current)
       open(post("https://bsky.app/intent/compose", { text: `${current.text} ${current.url}` }));
   },

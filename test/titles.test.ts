@@ -34,7 +34,7 @@ beforeEach(async () => {
 
 /** A stand-in for the bot's Worker answering `GET /titles`. */
 const bot = (titles: unknown, status = 200) =>
-  ({ fetch: async () => Response.json({ titles }, { status }) }) as unknown as Fetcher;
+  ({ fetch: () => Promise.resolve(Response.json({ titles }, { status })) }) as unknown as Fetcher;
 
 interface Titled {
   title: string;

@@ -68,7 +68,7 @@ async function duelsList(): Promise<void> {
     const shown = [...d.duels];
     const button = byId<GbButton>("more-duels");
     button.hidden = false;
-    button.addEventListener("click", async () => {
+    const loadMore = async () => {
       button.busy = true;
       try {
         const more = await api<Duels>(`duels?${inRegion()}&before=${shown.at(-1)!.id}`);
@@ -81,7 +81,8 @@ async function duelsList(): Promise<void> {
       } finally {
         button.busy = false;
       }
-    });
+    };
+    button.addEventListener("click", () => void loadMore());
   } catch (error) {
     showError(box, error, "duels");
   }

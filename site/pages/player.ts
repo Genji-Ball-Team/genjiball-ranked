@@ -271,7 +271,7 @@ function showMore(
   const list = byId("matches");
   let before = nextBefore;
   button.hidden = false;
-  button.addEventListener("click", async () => {
+  const loadMore = async () => {
     button.busy = true;
     try {
       // The server's cursor: a page may hold no matches at all (only duels).
@@ -288,7 +288,8 @@ function showMore(
     } finally {
       button.busy = false;
     }
-  });
+  };
+  button.addEventListener("click", () => void loadMore());
 }
 
 // Recent form: the last rated rounds, oldest first so they read like the chart, each its place.
@@ -379,14 +380,15 @@ function retryHistory(ask: () => Promise<History | null>, show: (h: History) => 
   const button = byId<GbButton>("history-retry");
   byId("history").hidden = true;
   button.hidden = false;
-  button.addEventListener("click", async () => {
+  const retry = async () => {
     button.busy = true;
     const h = await ask();
     button.busy = false;
     if (!h) return;
     button.hidden = true;
     show(h);
-  });
+  };
+  button.addEventListener("click", () => void retry());
 }
 
 async function playerPage(): Promise<void> {
