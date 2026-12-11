@@ -907,7 +907,12 @@ export interface PlayerStatsRow {
 /**
  * A player's round stats in the region (#16), for compare: totals over the rated rounds they finished
  * in accepted matches (not void, review or rejected, like the head-to-head and the records). Reads the
- * player's `round_players` rows through `round_players_player`, with each one's round and match.
+ * player's `round_players` rows through `round_players_player`, with each one's round.
+ *
+ * The matches are checked once each, not once a round: the player's accepted matches in the region
+ * are listed first from their `match_players` rows (a player's `round_players` rows follow their
+ * `match_players` rows, merges included), and a round's match is looked up in that list. A join to
+ * `matches` read a match row per round: 9,895 rows on prod for the busiest player, 7,155 this way.
  */
 export async function findPlayerStats(db: D1Database, board: string, playerId: number): Promise<PlayerStatsRow> {
   const row = await db
@@ -915,8 +920,11 @@ export async function findPlayerStats(db: D1Database, board: string, playerId: n
       `SELECT count(*) AS rounds, coalesce(sum(rp.kills), 0) AS kills, count(rp.deflects) AS deflectRounds,
          coalesce(sum(rp.deflects), 0) AS deflects,
          coalesce(sum(rp.deflects + (rp.killer_id IS NOT NULL)), 0) AS touches, avg(rp.position) AS averagePosition
-       FROM round_players rp JOIN rounds r ON r.id = rp.round_id JOIN matches m ON m.id = r.match_id
-       WHERE rp.player_id = ?2 AND rp.position IS NOT NULL AND r.rated = 1 AND m.status = 'accepted' AND m.region = ?1`,
+       FROM round_players rp JOIN rounds r ON r.id = rp.round_id
+       WHERE rp.player_id = ?2 AND rp.position IS NOT NULL AND r.rated = 1
+         AND r.match_id IN (
+           SELECT mp.match_id FROM match_players mp JOIN matches m ON m.id = mp.match_id
+           WHERE mp.player_id = ?2 AND m.status = 'accepted' AND m.region = ?1)`,
     )
     .bind(board, playerId)
     .first<PlayerStatsRow>();

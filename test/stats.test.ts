@@ -719,6 +719,11 @@ describe("head-to-head and player merges (#8)", () => {
     const { Alpha, Alfa, Bravo, Charlie } = await ids();
     const pairsBefore = await matchPairs();
     const totalsBefore = await pairStats();
+    type Stats = { stats: { rounds: number; kills: number; averagePosition: number | null } };
+    const stats = async (id: number | undefined, region = "eu") => (await get<Stats>(`players/${id}/stats?region=${region}`)).stats;
+    // EU: Alpha won round 1 of 31 and 33, Alfa came 2nd in round 2 of 31.
+    expect(await stats(Alpha)).toMatchObject({ rounds: 2, kills: 3, averagePosition: 1 });
+    expect(await stats(Alfa)).toMatchObject({ rounds: 1, kills: 1, averagePosition: 2 });
     // Both have totals against Bravo in EU (the primary key the merge makes them share).
     expect(totalsBefore.filter((r) => r.region === "eu" && r.opponentId === Bravo && (r.playerId === Alpha || r.playerId === Alfa))).toHaveLength(2);
 
@@ -734,12 +739,17 @@ describe("head-to-head and player merges (#8)", () => {
     expect(await get<HeadToHead>(`head-to-head?a=${Alpha}&b=${Charlie}`)).toMatchObject({ rounds: 2, a: { kills: 1 }, b: { kills: 1 } });
     // The old id answers as the player it was merged into.
     expect(await get<HeadToHead>(`head-to-head?a=${Alfa}&b=${Bravo}&region=na`)).toMatchObject({ rounds: 1, a: { id: Alpha, kills: 1 } });
+    // The round stats follow the moved rows, in each region.
+    expect(await stats(Alpha)).toMatchObject({ rounds: 3, kills: 4, averagePosition: 4 / 3 });
+    expect(await stats(Alpha, "na")).toMatchObject({ rounds: 1, kills: 2, averagePosition: 1 });
     await expectAsRederived();
 
     const undone = await admin(`merges/${merge.id}/undo`, {});
     expect(undone.status, await undone.clone().text()).toBe(200);
     expect(await matchPairs()).toEqual(pairsBefore);
     expect(await pairStats()).toEqual(totalsBefore);
+    expect(await stats(Alpha)).toMatchObject({ rounds: 2, kills: 3, averagePosition: 1 });
+    expect(await stats(Alfa)).toMatchObject({ rounds: 1, kills: 1, averagePosition: 2 });
     await expectAsRederived();
   });
 
