@@ -67,7 +67,7 @@ async function list(query = "", now = t0) {
   ))!;
   return {
     res,
-    body: (await res.json()) as { region: string; lobbies: Record<string, unknown>[] },
+    body: await res.json<{ region: string; lobbies: Record<string, unknown>[] }>(),
   };
 }
 
@@ -116,7 +116,7 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ lobby: { region: "eu", name: null, players: 2 } });
     const read = await SELF.fetch("https://example.com/api/lobbies?region=eu");
-    expect(((await read.json()) as { lobbies: unknown[] }).lobbies).toHaveLength(1);
+    expect((await read.json<{ lobbies: unknown[] }>()).lobbies).toHaveLength(1);
   });
 
   it("keeps the regions apart", async () => {

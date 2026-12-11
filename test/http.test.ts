@@ -20,7 +20,7 @@ describe("request helpers", () => {
     const id = (r: unknown) =>
       r instanceof Response ? r.status : ((r as { id: string } | null)?.id ?? null);
     const message = async (r: unknown) =>
-      ((await (r as Response).json()) as { message: string }).message;
+      (await (r as Response).json<{ message: string }>()).message;
 
     // A public read: ?region=, the first region without one.
     expect(id(askedRegion(req("?region=NA"), regions))).toBe("na");

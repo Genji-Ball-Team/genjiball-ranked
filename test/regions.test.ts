@@ -369,7 +369,7 @@ describe("regions: site", () => {
         db(),
         config,
       );
-      return (await res!.json()) as { region: string; tiers: { names: string[] }[] };
+      return await res!.json<{ region: string; tiers: { names: string[] }[] }>();
     };
     expect((await tags("na")).tiers[0]!.names.sort()).toEqual(["Alpha", "Echo", "Foxtrot", "Golf"]);
     expect((await tags("eu")).tiers[0]!.names.sort()).toEqual([
@@ -397,7 +397,7 @@ describe("regions: admin", () => {
     const logged = await db()
       .prepare("SELECT detail FROM admin_actions WHERE action = 'host_region' ORDER BY id")
       .all<{ detail: string }>();
-    expect(logged.results.map((r) => JSON.parse(r.detail))).toEqual([
+    expect(logged.results.map((r) => JSON.parse(r.detail) as unknown)).toEqual([
       { from: null, to: "na" },
       { from: "na", to: null },
     ]);
@@ -582,12 +582,12 @@ describe("regions: admin", () => {
     expect((await admin(`matches/${id}/region`, { region: "eu" })).status).toBe(409);
     expect((await admin(`matches/${id}/region`, { region: "asia" })).status).toBe(400);
     expect((await admin("matches/999/region", { region: "na" })).status).toBe(404);
-    const { tourney } = (await (
+    const { tourney } = await (
       await admin("tourneys", { name: "Cup", region: "eu", startsAt: "2026-12-01T19:00:00Z" })
-    ).json()) as { tourney: { id: number } };
-    const { lobby } = (await (
+    ).json<{ tourney: { id: number } }>();
+    const { lobby } = await (
       await admin(`tourneys/${tourney.id}/lobbies`, { label: "Lobby 1" })
-    ).json()) as { lobby: { id: number } };
+    ).json<{ lobby: { id: number } }>();
     expect((await admin(`lobbies/${lobby.id}`, { matchId: id })).status).toBe(200);
     expect((await admin(`matches/${id}/region`, { region: "na" })).status).toBe(409);
     expect(
@@ -600,9 +600,11 @@ describe("regions: admin", () => {
     await uploadOk(matchLog({ key: "000000000002" }), tokens.na, hoursAgo(1));
     const list = async (query: string) =>
       (
-        (await (await admin(`matches?status=accepted${query}`)).json()) as {
+        await (
+          await admin(`matches?status=accepted${query}`)
+        ).json<{
           matches: { matchKey: string; region: string }[];
-        }
+        }>()
       ).matches;
     expect((await list("")).map((m) => m.region)).toEqual(["na", "eu"]);
     expect((await list("&region=na")).map((m) => m.matchKey)).toEqual(["000000000002"]);
@@ -638,7 +640,7 @@ describe("regions: tourneys", () => {
       startsAt: "2026-12-01T19:00:00Z",
     });
     expect(created.status).toBe(201);
-    const { tourney } = (await created.json()) as { tourney: { id: number; region: string } };
+    const { tourney } = await created.json<{ tourney: { id: number; region: string } }>();
     expect(tourney.region).toBe("na");
     expect(
       (await admin("tourneys", { name: "No region", startsAt: "2026-12-01T19:00:00Z" })).status,
@@ -651,9 +653,11 @@ describe("regions: tourneys", () => {
     await uploadOk(matchLog({ key: "000000000001" }), tokens.eu, hoursAgo(2));
     await uploadOk(matchLog({ key: "000000000002" }), tokens.na, hoursAgo(1));
     const lobby = (
-      (await (await admin(`tourneys/${tourney.id}/lobbies`, { label: "Lobby 1" })).json()) as {
+      await (
+        await admin(`tourneys/${tourney.id}/lobbies`, { label: "Lobby 1" })
+      ).json<{
         lobby: { id: number };
-      }
+      }>()
     ).lobby.id;
     const wrong = await admin(`lobbies/${lobby}`, { matchId: await matchId("000000000001") });
     expect(wrong.status).toBe(409);

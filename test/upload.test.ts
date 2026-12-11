@@ -5,6 +5,7 @@ import { createLogger } from "../src/log";
 import { sha256 } from "../src/bytes";
 import { handleUpload, type UploadResponse } from "../src/upload/handler";
 import example from "./fixtures/ranked-log-example.txt?raw";
+import { passThrough } from "./helpers";
 
 const db = () => env.DB;
 const tokens = { trusted: "trusted-token", untrusted: "untrusted-token", revoked: "revoked-token" };
@@ -512,7 +513,7 @@ describe("upload: host AFK (X-Host-Afk)", () => {
       .first("winner_id");
     expect(winner).toBe(1);
     // The match page marks the host AFK in that round.
-    const id = (await storedMatch(key))!.id;
+    const id = (await storedMatch(key))!.id as number;
     const page = await (
       await SELF.fetch(`https://example.com/api/matches/${id}`)
     ).json<{
@@ -714,8 +715,7 @@ describe("upload: bad files and limits", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const request = new Request("https://example.com/api/upload", {
@@ -742,8 +742,7 @@ describe("upload: bad files and limits", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const request = new Request("https://example.com/api/upload", {

@@ -89,7 +89,7 @@ async function actions() {
     }>();
   return results.map((row) => ({
     ...row,
-    detail: row.detail === null ? null : JSON.parse(row.detail),
+    detail: row.detail === null ? null : (JSON.parse(row.detail) as unknown),
   }));
 }
 

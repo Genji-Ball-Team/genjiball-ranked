@@ -1,5 +1,5 @@
 import { fail, notAllowed } from "../http";
-import { checkDuels, planDuels, type DuelInput, type DuelPlayer } from "../duels/plan";
+import { checkDuels, planDuels, type DuelInput } from "../duels/plan";
 import { countRatedToday, findPlayersByName, writeDuels } from "../duels/store";
 import { regionRatingConfig } from "../rating/engine";
 import { anyStale, readRatings } from "../rating/store";
@@ -50,14 +50,7 @@ async function plan(ctx: Context, data: Record<string, unknown>) {
   const ids = [...new Set([...known.values()].map((p) => p.id))];
   const ratings = await readRatings(ctx.db, region, ids);
   const config = regionRatingConfig(ctx.config, region);
-  const planned = planDuels(
-    duels,
-    known as ReadonlyMap<string, DuelPlayer>,
-    ratings,
-    ratedToday,
-    config,
-    isoSeconds(ctx.now),
-  );
+  const planned = planDuels(duels, known, ratings, ratedToday, config, isoSeconds(ctx.now));
   const newPlayers = [
     ...new Map(keys.filter((k) => !known.has(k)).map((k) => [k, nameOf(duels, k)])).values(),
   ];

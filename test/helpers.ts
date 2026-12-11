@@ -196,5 +196,13 @@ export async function expectUpToDate() {
  */
 export function countingDb(real: D1Database): { db: D1Database; queries: () => number } {
   const budget = queryBudget(real, Infinity);
-  return { db: budget.db, queries: budget.used };
+  return { db: budget.db, queries: () => budget.used() };
+}
+
+/** A Proxy's pass-through: the target's property, a method bound to the target. */
+export function passThrough(target: object, prop: string | symbol): unknown {
+  const value: unknown = Reflect.get(target, prop);
+  return typeof value === "function"
+    ? (value as (...args: unknown[]) => unknown).bind(target)
+    : value;
 }

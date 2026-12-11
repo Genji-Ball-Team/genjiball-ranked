@@ -126,7 +126,7 @@ export function matchStats(matches: readonly FeedMatch[], counts: MatchCounts): 
     for (const d of deflects) {
       const player = by(d.logId);
       let totals = rounds.get(d.round);
-      if (!totals) rounds.set(d.round, (totals = new Map()));
+      if (!totals) rounds.set(d.round, (totals = new Map<number, number>()));
       totals.set(player, (totals.get(player) ?? 0) + d.count);
     }
     let perRound: Best | null = null;
@@ -300,10 +300,10 @@ export function recordMatchIds(body: RecordsBody): number[] {
 
 /** Every player the stored page names as a record holder. */
 export function recordPlayerIds(body: RecordsBody): number[] {
-  const lists: { player: RecordPlayer }[][] = [
-    ...Object.values(body.records),
-    ...Object.values(body.month.records),
-  ];
+  // As maps of lists by name, so Object.values knows what the lists hold.
+  const all: Record<keyof Records, { player: RecordPlayer }[]> = body.records;
+  const month: Record<MatchRecordName, { player: RecordPlayer }[]> = body.month.records;
+  const lists = [...Object.values(all), ...Object.values(month)];
   return [...new Set(lists.flat().map((r) => r.player.id))];
 }
 

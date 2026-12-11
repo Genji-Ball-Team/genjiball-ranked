@@ -395,10 +395,10 @@ describe("a player's recent list", () => {
     nextBefore: number | null;
   };
   const read = async (path: string, playerRecentMatches: number) =>
-    (await (await handleSite(new Request(`https://example.com/api/${path}`), db(), {
+    await (await handleSite(new Request(`https://example.com/api/${path}`), db(), {
       ...defaults,
       playerRecentMatches,
-    }))!.json()) as Page;
+    }))!.json<Page>();
 
   it("has their duels among their matches, by id", async () => {
     await uploadLog(matchLog({ key: "000000000001" }), hostToken, hoursAgo(3));

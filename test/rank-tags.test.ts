@@ -127,7 +127,7 @@ describe("GET /api/rank-tags", () => {
       ...defaults,
       rankTagsMaxNames: 2,
     });
-    expect(((await capped!.json()) as RankTags).tiers.map((t) => t.names)).toEqual([
+    expect((await capped!.json<RankTags>()).tiers.map((t) => t.names)).toEqual([
       ["Second"],
       ["Kenzo"],
       [],
@@ -142,7 +142,7 @@ describe("GET /api/rank-tags", () => {
     expect(res.headers.get("Cache-Control")).toBe(
       `public, max-age=${defaults.rankTagsCacheSeconds}`,
     );
-    const tags = (await res.json()) as RankTags;
+    const tags = await res.json<RankTags>();
     expect(tags.tiers.map((t) => t.names)).toEqual([[], ["Kenzo"], [], [], [], []]);
   });
 });

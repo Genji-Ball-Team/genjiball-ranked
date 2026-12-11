@@ -18,6 +18,7 @@ import {
   matchLog,
   ratingsTable,
   uploadLog,
+  passThrough,
 } from "./helpers";
 
 const db = () => env.DB;
@@ -76,8 +77,7 @@ function counting() {
           return target.batch(statements);
         };
       }
-      const value = Reflect.get(target, prop);
-      return typeof value === "function" ? value.bind(target) : value;
+      return passThrough(target, prop);
     },
   });
   return { db: proxy, batches };
@@ -264,8 +264,7 @@ describe("ratings: changed matches", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const history = await historyTable();

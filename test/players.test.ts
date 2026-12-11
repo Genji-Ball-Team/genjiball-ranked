@@ -17,7 +17,16 @@ import { listTagCandidates } from "../src/site/store";
 import { handleSite } from "../src/site/handler";
 import { sha256 } from "../src/bytes";
 import { handleUpload, type UploadResponse } from "../src/upload/handler";
-import { adminFetch, adminJson, get, hoursAgo, matchId, matchLog, uploadLog } from "./helpers";
+import {
+  adminFetch,
+  adminJson,
+  get,
+  hoursAgo,
+  matchId,
+  matchLog,
+  uploadLog,
+  passThrough,
+} from "./helpers";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -74,8 +83,7 @@ function beforeBatch(compete: () => Promise<unknown>): D1Database {
           await compete();
           return target.batch(statements);
         };
-      const value = Reflect.get(target, prop);
-      return typeof value === "function" ? value.bind(target) : value;
+      return passThrough(target, prop);
     },
   });
 }
@@ -417,8 +425,7 @@ describe("players: merge", () => {
             queries++;
             return target.prepare(sql);
           };
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const response = await handleSite(
@@ -855,7 +862,7 @@ describe("players: display name", () => {
       { name: "alpha prime", name_fixed: 0 },
     ]);
     const logged = await rows("SELECT action, detail FROM admin_actions ORDER BY id");
-    expect(logged.map((r) => [r.action, JSON.parse(r.detail as string)])).toEqual([
+    expect(logged.map((r) => [r.action, JSON.parse(r.detail as string) as unknown])).toEqual([
       ["player_name", { player: alpha, from: "Alpha", to: "Alpha Prime" }],
       ["player_name", { player: alpha, from: "Alpha Prime", to: null }],
     ]);

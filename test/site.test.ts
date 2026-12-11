@@ -146,7 +146,7 @@ describe("leaderboard", () => {
     await playMatches(1);
     const res = await SELF.fetch("https://example.com/api/leaderboard");
     expect(res.headers.get("Cache-Control")).toBe(`public, max-age=${defaults.publicCacheSeconds}`);
-    const board = (await res.json()) as Board;
+    const board = await res.json<Board>();
     expect(board.page).toBe(1);
     expect(board.hasMore).toBe(false);
     expect(board.players.map((p) => p.rank)).toEqual([1, 2, 3, 4]);
@@ -248,7 +248,7 @@ describe("leaderboard", () => {
           db(),
           config,
         );
-        return (await res!.json()) as Filtered;
+        return await res!.json<Filtered>();
       };
       const first = await page(1);
       expect(first).toMatchObject({
@@ -278,7 +278,7 @@ describe("leaderboard", () => {
     ])("answers 400 for %s", async (query, message) => {
       const res = await SELF.fetch(`https://example.com/api/leaderboard?${query}`);
       expect(res.status).toBe(400);
-      const body = (await res.json()) as { error: string; message: string };
+      const body = await res.json<{ error: string; message: string }>();
       expect(body.error).toBe("bad_request");
       expect(body.message).toMatch(message);
     });
@@ -334,7 +334,7 @@ describe("leaderboard", () => {
         db(),
         config,
       );
-      return (await res!.json()) as Board;
+      return await res!.json<Board>();
     };
     const first = await page(null);
     expect(first.players.map((p) => p.rank)).toEqual([1, 2, 3]);
@@ -377,7 +377,7 @@ describe("leaderboard", () => {
         db(),
         config,
       );
-      return (await res!.json()) as Filtered;
+      return await res!.json<Filtered>();
     };
     expect(await page("page=2")).toMatchObject({ total: 4, matched: null, hasMore: false });
     expect(await page("tier=none")).toMatchObject({ total: 4 });
@@ -452,11 +452,11 @@ describe("player", () => {
     type Page = { matches: { id: number }[]; moreMatches?: boolean; hasMore?: boolean };
     const config = { ...defaults, playerRecentMatches: 2 };
     const read = async (path: string) =>
-      (await (await handleSite(
+      await (await handleSite(
         new Request(`https://example.com/api/${path}`),
         db(),
         config,
-      ))!.json()) as Page;
+      ))!.json<Page>();
     const first = await read(`players/${alpha}`);
     expect(first.matches).toHaveLength(2);
     expect(first.moreMatches).toBe(true);
@@ -595,7 +595,7 @@ describe("player search", () => {
       db(),
       { ...defaults, playerSearchLimit: 3 },
     );
-    expect(((await res!.json()) as Search).players.map((p) => p.id)).toEqual([4, 3, 2]);
+    expect((await res!.json<Search>()).players.map((p) => p.id)).toEqual([4, 3, 2]);
   });
 
   it("needs playerSearchMinLength characters", async () => {
@@ -683,11 +683,11 @@ describe("recent matches", () => {
     await playMatches(3);
     const config = { ...defaults, recentMatchesPageSize: 2 };
     const read = async (path: string) =>
-      (await (await handleSite(
+      await (await handleSite(
         new Request(`https://example.com/api/${path}`),
         db(),
         config,
-      ))!.json()) as Recent;
+      ))!.json<Recent>();
     const first = await read("recent");
     expect(first.matches).toHaveLength(2);
     expect(first.hasMore).toBe(true);
@@ -704,11 +704,11 @@ describe("recent matches", () => {
     await playMatches(3);
     const config = { ...defaults, recentMatchesPageSize: 2 };
     const read = async (path: string) =>
-      (await (await handleSite(
+      await (await handleSite(
         new Request(`https://example.com/api/${path}`),
         db(),
         config,
-      ))!.json()) as Recent;
+      ))!.json<Recent>();
     expect(await read("recent?limit=1")).toMatchObject({
       hasMore: true,
       matches: [{ id: await matchId("000000000003") }],
@@ -744,11 +744,9 @@ describe("recent matches", () => {
 
     const config = { ...defaults, recentMatchesPageSize: 1 };
     const read = async (path: string) =>
-      (await (await handleSite(
-        new Request(`https://example.com/api/${path}`),
-        db(),
-        config,
-      ))!.json()) as Recent & { player: { id: number; name: string } };
+      await (await handleSite(new Request(`https://example.com/api/${path}`), db(), config))!.json<
+        Recent & { player: { id: number; name: string } }
+      >();
     const first = await read(`recent?player=${alpha}`);
     expect(first).toMatchObject({
       region: "eu",
@@ -873,11 +871,11 @@ describe("match", () => {
     const id = await matchId("000000000001");
     const read = async (config = defaults) =>
       (
-        (await (await handleSite(
+        await (await handleSite(
           new Request(`https://example.com/api/matches/${id}`),
           db(),
           config,
-        ))!.json()) as Changes
+        ))!.json<Changes>()
       ).match;
     expect((await read()).ratingChanges).toBe(true);
     const capped = await read({ ...defaults, roundChangesMaxRatedRounds: 1 });

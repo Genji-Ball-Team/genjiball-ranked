@@ -36,7 +36,7 @@ function flag(params: URLSearchParams, name: string): boolean {
 type Simulated = { status: number } & Record<string, unknown>;
 
 async function simulated(response: Response): Promise<Simulated> {
-  return { status: response.status, ...((await response.json()) as Record<string, unknown>) };
+  return { status: response.status, ...(await response.json<Record<string, unknown>>()) };
 }
 
 /**

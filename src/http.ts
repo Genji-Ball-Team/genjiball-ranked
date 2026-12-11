@@ -113,7 +113,8 @@ export async function readJsonObject(
  */
 export async function readLimited(request: Request, limit: number): Promise<Uint8Array | null> {
   if (!request.body) return new Uint8Array();
-  const reader = request.body.getReader();
+  // The Workers types give a request body no chunk type; a request's chunks are bytes.
+  const reader = (request.body as ReadableStream<Uint8Array>).getReader();
   const parts: Uint8Array[] = [];
   let size = 0;
   for (;;) {

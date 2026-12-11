@@ -206,7 +206,7 @@ describe("POST /api/admin/legacy-import", () => {
   it("stores the file as the host's legacy match and rates it", async () => {
     const res = await importLegacy(legacyFile);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as UploadResponse;
+    const body = await res.json<UploadResponse>();
     expect(body.result).toBe("stored");
     expect(body.matches).toHaveLength(1);
     expect(body.matches[0]!.matchKey).toMatch(/^legacy-[0-9a-f]{16}$/);
@@ -272,7 +272,7 @@ describe("POST /api/admin/legacy-import", () => {
 
   it("says duplicate for the same file again", async () => {
     await importLegacy(legacyFile);
-    expect(((await (await importLegacy(legacyFile)).json()) as UploadResponse).result).toBe(
+    expect((await (await importLegacy(legacyFile)).json<UploadResponse>()).result).toBe(
       "duplicate",
     );
     expect((await db().prepare("SELECT count(*) AS n FROM matches").first())!.n).toBe(1);
@@ -295,6 +295,6 @@ describe("POST /api/admin/legacy-import", () => {
       headers: { Authorization: "Bearer host-token" },
     });
     expect(res.status).toBe(422);
-    expect(((await res.json()) as { error: string }).error).toBe("legacy_log");
+    expect((await res.json<{ error: string }>()).error).toBe("legacy_log");
   });
 });

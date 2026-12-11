@@ -164,11 +164,11 @@ describe("match feed", () => {
     ];
     const config = { ...defaults, matchFeedLimit: 2 };
     const read = async (query: string) =>
-      (await (await handleSite(
+      await (await handleSite(
         new Request(`https://example.com/api/matches?${query}`),
         db(),
         config,
-      ))!.json()) as Feed;
+      ))!.json<Feed>();
 
     const first = await read("after=0");
     expect(first.matches.map((m) => m.id)).toEqual(ids.slice(0, 2));

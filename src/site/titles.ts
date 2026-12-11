@@ -28,15 +28,17 @@ export async function fetchTitles(bot: Fetcher | undefined): Promise<TitleEntry[
 export function parseTitles(body: unknown): TitleEntry[] {
   const list = (body as { titles?: unknown } | null)?.titles;
   if (!Array.isArray(list)) return [];
-  return list.filter(
-    (e): e is TitleEntry =>
-      typeof e === "object" &&
-      e !== null &&
-      Number.isSafeInteger(e.playerId) &&
-      e.playerId > 0 &&
-      typeof e.region === "string" &&
-      typeof e.title === "string",
-  );
+  return list.filter((e: unknown): e is TitleEntry => {
+    if (typeof e !== "object" || e === null) return false;
+    const { playerId, region, title } = e as Record<string, unknown>;
+    return (
+      typeof playerId === "number" &&
+      Number.isSafeInteger(playerId) &&
+      playerId > 0 &&
+      typeof region === "string" &&
+      typeof title === "string"
+    );
+  });
 }
 
 /**

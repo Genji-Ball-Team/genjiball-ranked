@@ -88,7 +88,8 @@ const target = [
 ];
 let queries = 0;
 /** D1 reports rows read for the remote database; the local one doesn't (stays null). */
-let rowsRead: number | null = null;
+// `as`: it's set in the D1 wrapper's callback, which narrowing doesn't see, so it would stay `null`.
+let rowsRead = null as number | null;
 
 /** One read-only query through wrangler. */
 function query<T>(sql: string): T[] {

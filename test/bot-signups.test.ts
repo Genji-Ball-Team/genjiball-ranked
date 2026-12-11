@@ -4,7 +4,7 @@ import { defaults } from "../src/config";
 import { sha256 } from "../src/bytes";
 import { createLogger } from "../src/log";
 import { handleBotSignups } from "../src/tourney/botSignups";
-import { adminJson } from "./helpers";
+import { adminJson, passThrough } from "./helpers";
 
 /** The Discord bot's tourney sign-ups (`/api/bot/tourneys/:id/signups`): one list with the page's. */
 
@@ -40,7 +40,14 @@ async function newTourney() {
   return tourney.id;
 }
 
-function bot(path: string, { method = "GET", body = undefined as unknown, token = botToken } = {}) {
+function bot(
+  path: string,
+  {
+    method = "GET",
+    body,
+    token = botToken,
+  }: { method?: string; body?: unknown; token?: string } = {},
+) {
   return SELF.fetch(`${site}/api/bot/tourneys/${path}`, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -80,8 +87,7 @@ function pageSignUp(id: number, name: string) {
 
 async function pageNames(id: number): Promise<string[]> {
   const res = await SELF.fetch(`${site}/api/tourneys/${id}`);
-  return ((await res.json()) as { tourney: { signups: { names: string[] } } }).tourney.signups
-    .names;
+  return (await res.json<{ tourney: { signups: { names: string[] } } }>()).tourney.signups.names;
 }
 
 describe("the bot's sign-ups", () => {
@@ -108,9 +114,11 @@ describe("the bot's sign-ups", () => {
     expect(res.signups).toEqual({ open: true, count: 3, full: true });
     expect(await pageNames(id)).toEqual(["Ada", "Kenzo", "Tidal"]);
 
-    const list = (await (await bot(`${id}/signups`)).json()) as {
+    const list = await (
+      await bot(`${id}/signups`)
+    ).json<{
       entries: { name: string; discordUserId: string | null }[];
-    };
+    }>();
     expect(list.entries.map((e) => [e.name, e.discordUserId])).toEqual([
       ["Ada", null],
       ["Kenzo", kenzo],
@@ -162,8 +170,7 @@ describe("the bot's sign-ups", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const res = await post(kenzo, "Kenzo", racing);
@@ -196,13 +203,12 @@ describe("the bot's sign-ups", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const res = await post("Kenzo", racing);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Registered;
+    const body = await res.json<Registered>();
     expect(statuses(body)).toEqual(["conflict"]);
     expect(body.signups.count).toBe(2);
     const linked = await db()

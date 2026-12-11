@@ -319,9 +319,8 @@ describe("GET /api/records", () => {
     expect(body.region).toBe("eu");
     expect(body.updatedAt).not.toBeNull();
     // Each record's best holder; the rest follow it, one place each.
-    const best = Object.fromEntries(
-      Object.entries(body.records).map(([name, list]) => [name, list[0]]),
-    );
+    const lists: Record<string, readonly unknown[]> = { ...body.records };
+    const best = Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, list[0]]));
     expect(best).toEqual({
       roundDeflects: {
         value: 3,
@@ -827,7 +826,7 @@ describe("records: player merges (#8)", () => {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(res.status, await res.clone().text()).toBe(200);
-    return ((await res.json()) as { merge: { id: number } }).merge.id;
+    return (await res.json<{ merge: { id: number } }>()).merge.id;
   }
 
   /** Alpha (log id 1) kills in round 1, leaves and rejoins as "Alpha2" (log id 5), and kills again in round 2. */

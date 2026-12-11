@@ -85,7 +85,7 @@ function entry(p: Row, titled: TitleName | undefined, days: number): Html {
     <span class="num" ${cell}>${change(p)}</span>
     <span class="num muted" ${cell}>${num(p.rounds)}</span>
     <span class="num muted" ${cell}>${winRate(p.wins, p.rounds)}</span>
-    <span class="muted played" ${cell}>${ago(p.lastPlayedAt)}</span>${look && html`<span class="fx" aria-hidden="true">${raw(titleFx(titled!, "row"))}</span>`}</li>`;
+    <span class="muted played" ${cell}>${ago(p.lastPlayedAt)}</span>${look && html`<span class="fx" aria-hidden="true">${raw(titleFx(titled, "row"))}</span>`}</li>`;
 }
 
 /** The board as a table while it has rows; a plain list for a placeholder, an empty board or an error. */

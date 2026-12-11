@@ -235,7 +235,7 @@ describe("admin: tourneys", () => {
     const { results } = await db()
       .prepare("SELECT action, detail FROM admin_actions ORDER BY id")
       .all<{ action: string; detail: string }>();
-    expect(results.map((r) => [r.action, JSON.parse(r.detail)])).toEqual([
+    expect(results.map((r) => [r.action, JSON.parse(r.detail) as unknown])).toEqual([
       [
         "tourney_create",
         { name: "October Cup", region: "eu", startsAt: "2026-10-10T17:00:00Z", tourney: id },
@@ -761,14 +761,14 @@ describe("site: tourneys", () => {
       });
     const config = { ...defaults, tourneysPageSize: 2 };
     const page = async (n: number) =>
-      (await (await handleSite(
+      await (await handleSite(
         new Request(`https://example.com/api/tourneys?page=${n}`),
         db(),
         config,
-      ))!.json()) as {
+      ))!.json<{
         past: Tourney[];
         hasMore: boolean;
-      };
+      }>();
     expect((await page(1)).past.map((t) => t.name)).toEqual(["Cup 3", "Cup 2"]);
     expect((await page(1)).hasMore).toBe(true);
     expect((await page(2)).past.map((t) => t.name)).toEqual(["Cup 1"]);
@@ -884,7 +884,9 @@ describe("tourney winners (#124)", () => {
     const { results } = await db()
       .prepare("SELECT detail FROM admin_actions WHERE action = 'tourney_edit' ORDER BY id")
       .all<{ detail: string }>();
-    expect(results.map((r) => JSON.parse(r.detail).winnerId).filter(Boolean)).toEqual([
+    expect(
+      results.map((r) => (JSON.parse(r.detail) as { winnerId?: unknown }).winnerId).filter(Boolean),
+    ).toEqual([
       { from: null, to: alpha },
       { from: alpha, to: null },
     ]);

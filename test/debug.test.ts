@@ -509,7 +509,7 @@ describe("POST /api/admin/ratings/recompute", () => {
       expect((await post(`ratings/recompute?region=eu&from=${from}`)).status).toBe(400);
     const res = await post(`ratings/recompute?region=na&from=${id}`);
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { message: string }).message).toMatch(/is in eu/);
+    expect((await res.json<{ message: string }>()).message).toMatch(/is in eu/);
     expect(await snapshot()).toEqual(before);
   });
 
@@ -544,7 +544,7 @@ describe("POST /api/admin/ratings/recompute", () => {
     for (const dryRun of ["1", "0", "true"]) {
       const res = await post(`ratings/recompute?region=eu&dryRun=${dryRun}`);
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { message: string }).message).toMatch(/ratings:dry-run/);
+      expect((await res.json<{ message: string }>()).message).toMatch(/ratings:dry-run/);
     }
     expect((await post("ratings/recompute?region=eu", undefined, null)).status).toBe(401);
     expect((await post("ratings/recompute?region=eu", undefined, tokens.eu)).status).toBe(401);

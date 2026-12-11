@@ -144,21 +144,21 @@ describe("upload: tourney matches", () => {
 
     const site = await SELF.fetch(`https://example.com/api/matches/${stored.id}`);
     expect(
-      ((await site.json()) as { match: { tournament: boolean; tourney: unknown } }).match,
+      (await site.json<{ match: { tournament: boolean; tourney: unknown } }>()).match,
     ).toMatchObject({
       tournament: true,
       tourney: { id: 1, name: "October Cup", lobby: "Lobby 1/2" },
     });
-    const tourneys = (await (
+    const tourneys = await (
       await SELF.fetch("https://example.com/api/tourneys?region=eu")
-    ).json()) as {
+    ).json<{
       upcoming: {
         lobbies: {
           matchId: number;
           standings: { place: number; name: string; wins: number; kills: number }[];
         }[];
       }[];
-    };
+    }>();
     const shown = tourneys.upcoming[0]!.lobbies[0]!;
     expect(shown.matchId).toBe(stored.id);
     expect(shown.standings.map((s) => [s.place, s.name, s.wins, s.kills])).toEqual([
@@ -340,10 +340,10 @@ describe("upload: tourney matches", () => {
       body: tourneyExample,
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    const body = (await res.json()) as {
+    const body = await res.json<{
       upload: { matches: unknown[] };
       parser: { matches: unknown[] };
-    };
+    }>();
     expect(body.upload.matches[0]).toMatchObject({
       status: "review",
       reviewReasons: ["tourney_wrong_host"],

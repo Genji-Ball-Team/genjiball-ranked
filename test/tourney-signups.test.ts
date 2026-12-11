@@ -4,7 +4,7 @@ import { defaults } from "../src/config";
 import { createLogger } from "../src/log";
 import { handleSignup } from "../src/tourney/signups";
 import { sha256 } from "../src/bytes";
-import { adminFetch, adminJson, expectUpToDate, matchId, matchLog } from "./helpers";
+import { adminFetch, adminJson, expectUpToDate, matchId, matchLog, passThrough } from "./helpers";
 
 /** Tourney sign-ups (#31), lobby capacity and the admin's clean-up (#24). */
 
@@ -77,9 +77,9 @@ function signUp(
   name: unknown,
   {
     ip = "203.0.113.7",
-    origin = site as string | null,
-    raw = undefined as string | undefined,
-  } = {},
+    origin = site,
+    raw,
+  }: { ip?: string; origin?: string | null; raw?: string } = {},
 ) {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -109,12 +109,12 @@ interface PublicTourney {
 async function publicTourney(id: number): Promise<PublicTourney> {
   const res = await SELF.fetch(`${site}/api/tourneys/${id}`);
   expect(res.status).toBe(200);
-  return ((await res.json()) as { tourney: PublicTourney }).tourney;
+  return (await res.json<{ tourney: PublicTourney }>()).tourney;
 }
 
 async function upcoming(): Promise<PublicTourney[]> {
   const res = await SELF.fetch(`${site}/api/tourneys?region=eu`);
-  return ((await res.json()) as { upcoming: PublicTourney[] }).upcoming;
+  return (await res.json<{ upcoming: PublicTourney[] }>()).upcoming;
 }
 
 describe("signing up", () => {
@@ -286,8 +286,7 @@ describe("signing up", () => {
             };
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const res = await post("Kenzo", racing);
@@ -427,7 +426,7 @@ describe("admin: sign-ups", () => {
     const { results } = await db()
       .prepare("SELECT action, detail FROM admin_actions WHERE action LIKE 'signup_%' ORDER BY id")
       .all<{ action: string; detail: string }>();
-    expect(results.map((r) => [r.action, JSON.parse(r.detail)])).toEqual([
+    expect(results.map((r) => [r.action, JSON.parse(r.detail) as unknown])).toEqual([
       ["signup_remove", { tourney: id, signup: troll.id, name: "Troll" }],
       ["signup_restore", { tourney: id, signup: troll.id, name: "Troll" }],
     ]);

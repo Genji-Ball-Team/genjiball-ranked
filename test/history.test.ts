@@ -275,7 +275,7 @@ describe("GET /api/players/:id/history", () => {
       db(),
       { ...defaults, ratingHistoryMaxPoints: 5 },
     );
-    const body = (await res!.json()) as History;
+    const body = await res!.json<History>();
     expect(body.matches).toBe(keys.length);
     expect(body.points).toHaveLength(5);
     expect(body.peak!.matchId).toBe(peakId);

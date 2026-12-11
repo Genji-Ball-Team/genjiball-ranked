@@ -345,6 +345,6 @@ export async function listActions(db: D1Database, limit: number): Promise<Action
     .all<Omit<ActionRow, "detail"> & { detail: string | null }>();
   return results.map((row) => ({
     ...row,
-    detail: row.detail === null ? null : JSON.parse(row.detail),
+    detail: row.detail === null ? null : (JSON.parse(row.detail) as unknown),
   }));
 }
