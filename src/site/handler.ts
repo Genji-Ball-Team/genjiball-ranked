@@ -721,15 +721,15 @@ async function screenshot(db: D1Database, proofs: R2Bucket | undefined, key: str
   });
 }
 
-/**
- * How ranked works, for its page: the tiers, the titles and the numbers it explains, straight from
- * the config so the page never says something the server doesn't do.
- */
 /** What a new player's start (`ratingNewPlayerStart`, straight scale) shows as: the display curve eases it up from below the center. */
 function startDisplay(start: number, config: SiteConfig): number {
   return displayRating({ mu: config.ratingMu + (start - config.displayCenter) / config.displayScale }, config);
 }
 
+/**
+ * How ranked works, for its page: the tiers, the titles and the numbers it explains, straight from
+ * the config so the page never says something the server doesn't do.
+ */
 function rules(config: SiteConfig) {
   return {
     tiers: config.tiers.map((tier) => ({ label: tier.label, color: tier.color, threshold: tier.threshold, siteOnly: tier.siteOnly === true })),
