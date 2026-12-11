@@ -6,14 +6,20 @@ import { empty, filterBox, head, lede, searchField, table, type View } from "./u
 
 const words = (action: string): string => action.replaceAll("_", " ");
 
+/**
+ * A JSON value as text. The detail is parsed JSON, so a value that isn't an object or null is a
+ * string, number or boolean.
+ */
+function valueText(v: unknown): string {
+  if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") return String(v);
+  return JSON.stringify(v) ?? "";
+}
+
 function detailText(detail: unknown): string {
   if (detail === null || detail === undefined) return "";
-  if (typeof detail !== "object") return String(detail);
+  if (typeof detail !== "object") return valueText(detail);
   return Object.entries(detail as Record<string, unknown>)
-    .map(
-      ([k, v]) =>
-        `${k}: ${v === null ? "none" : typeof v === "object" ? JSON.stringify(v) : String(v)}`,
-    )
+    .map(([k, v]) => `${k}: ${v === null ? "none" : valueText(v)}`)
     .join(" · ");
 }
 
