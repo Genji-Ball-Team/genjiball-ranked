@@ -108,8 +108,8 @@ async function matchesPage(): Promise<void> {
     if (player) {
       title(`${player.name}'s matches (${site.short(site.region)})`);
       render(byId("heading"), html`<a href="${playerLink(player.id)}">${player.name}</a><span class="muted">: matches</span>`);
+      // There from the first paint for a ?player= link (site.css), with this region's link now.
       render(byId("about"), html`<a href="${matchesLink()}">All matches</a>`);
-      byId("about").hidden = false;
     }
     const empty = player ? `${player.name} hasn't played a match in ${where} yet.` : `No matches in ${where} yet.`;
     loaded(box, d.matches.length ? rows(d.matches, d.matches, focus) : html`<li><gb-empty>${empty}</gb-empty></li>`);

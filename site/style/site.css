@@ -172,6 +172,8 @@ main { flex: 1; min-block-size: calc(100svh - 60px); padding-block: 32px 48px; }
 @media (pointer: coarse) { .filter-pill, .filter-pill-clear { block-size: 40px; border-radius: 20px; } }
 .matched { margin-block: 14px 0; color: var(--muted); font-size: var(--compact-size); }
 .matched[hidden] { display: none; }
+/* With a filter in the address (head.ts marks it), its line's room is kept until the board loads. */
+html[data-filtered] .matched[hidden] { display: block !important; visibility: hidden; min-block-size: 1lh; }
 .pager { margin-block-start: 24px; }
 /* gb-search draws its shortcut hint even without a shortcut: hide the empty one (fix in genjiball-ui). */
 gb-search kbd:empty { display: none; }
