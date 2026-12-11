@@ -203,7 +203,7 @@ async function tourneyPage(): Promise<void> {
   site.link = (id) => `/tourneys?region=${encodeURIComponent(id)}`;
   try {
     const { tourney: t } = await api<{ tourney: Tourney }>(`tourneys/${encodeURIComponent(idParam())}`);
-    site.use(t.region);
+    site.show(t.region);
     title(`${t.name} (${site.short(t.region)})`);
     byId("name").textContent = t.name;
     render(byId("flags"), html`<gb-chip data-region-short="${t.region}">${site.short(t.region)}</gb-chip>${statusChip(t.status)}`);

@@ -10,15 +10,13 @@ import "@genji-ball-team/ui/segmented.js";
 import "@genji-ball-team/ui/skeleton.js";
 import type { GbSearch, SearchQuery } from "@genji-ball-team/ui/search.js";
 import { api, inRegion, playerLink } from "./lib/api";
+import { regionPage } from "./lib/canonical";
 import { duelIcon } from "./lib/duels";
 import { showBanners } from "./lib/banners";
 import { rating, tierName } from "./lib/format";
 import { html, raw, render } from "./lib/html";
 import { site } from "./lib/site";
 import type { FoundPlayers } from "./lib/types";
-
-/** The pages whose region goes in the URL, so a shared link opens the same view. */
-const pinned = ["leaderboard", "player", "compare", "matches", "live", "records", "duels", "tourneys"];
 
 // The region switch next to the wordmark: links to this page in each region, once the regions are
 // known (straight away after a first visit).
@@ -42,6 +40,18 @@ function drawRegions(): void {
         html`<a href="${site.link(r.id)}" title="${r.label}"${r.id === site.region && raw(' aria-current="true"')}>${site.short(r.id)}</a>`,
     )}`,
   );
+}
+
+// The links to the site's pages in the header, the footer and the tab bar name the region this page
+// shows, so the next page shows it too: the remembered region is shared by every tab. Each link's own
+// path is kept in `data-path`, for when the region changes.
+function regionLinks(): void {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>("header a[href], footer a[href], .tabbar a[href]")) {
+    const path = a.dataset.path ?? a.getAttribute("href") ?? "";
+    if (!path.startsWith("/") || path.includes("?") || !regionPage(path)) continue;
+    a.dataset.path = path;
+    a.setAttribute("href", `${path}?${inRegion()}`);
+  }
 }
 
 /** Makes a `<gb-search>` find players in this page's region (`/api/players?search=`), each result a `link`. */
@@ -142,7 +152,7 @@ function liveDot(page: string): void {
   api<{ lobbies: unknown[] }>(`lobbies?${inRegion()}`)
     .then(({ lobbies }) => {
       if (!lobbies.length) return;
-      for (const link of document.querySelectorAll<HTMLAnchorElement>('gb-nav a[href="/live"], .tabbar a[href="/live"]')) {
+      for (const link of document.querySelectorAll<HTMLAnchorElement>('gb-nav a[data-path="/live"], .tabbar a[data-path="/live"]')) {
         link.classList.add("open-now");
         link.insertAdjacentHTML("beforeend", html`<span class="live-dot" aria-hidden="true"></span><span class="sr">, ${lobbies.length} open now</span>`.value);
       }
@@ -221,12 +231,14 @@ function keepScroll(): () => void {
 
 /** Sets up the page around its content, then fills the content in with `fill`. */
 export function start(page: string, fill: () => Promise<void> | void): void {
-  if (pinned.includes(page)) site.pin();
+  if (regionPage(location.pathname)) site.pin();
   drawRegions();
   site.watch(drawRegions);
   showBanners(site);
   for (const search of document.querySelectorAll<GbSearch>("gb-search[data-players]")) findPlayers(search);
   tabBar(page);
+  regionLinks();
+  site.watch(regionLinks);
   liveDot(page);
   backButton();
   prefetch();

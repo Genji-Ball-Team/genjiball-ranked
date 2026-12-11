@@ -209,7 +209,7 @@ async function matchPage(): Promise<void> {
   site.link = (id) => `/?region=${encodeURIComponent(id)}`;
   try {
     const { match: m } = await api<{ match: Match }>(`matches/${encodeURIComponent(idParam())}`);
-    site.use(m.region);
+    site.show(m.region);
     title(`Match ${m.id} (${site.short(m.region)})`);
     byId("name").textContent = `Match ${m.id}`;
     render(

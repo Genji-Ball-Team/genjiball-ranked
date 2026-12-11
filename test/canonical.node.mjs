@@ -14,7 +14,7 @@ const code = buildSync({
   globalName: "canonical",
   write: false,
 }).outputFiles[0].text;
-const { canonicalPath } = runInNewContext(`${code}; canonical`, { URLSearchParams });
+const { canonicalPath, regionPage } = runInNewContext(`${code}; canonical`, { URLSearchParams });
 
 test("a region view names the region it shows, as the sitemap does", () => {
   assert.equal(canonicalPath("/", "", "eu"), "/?region=eu");
@@ -47,4 +47,10 @@ test("no canonical without an id, or for a page search engines skip", () => {
   assert.equal(canonicalPath("/compare", "?ids=x", "eu"), null);
   assert.equal(canonicalPath("/admin", "", "eu"), null);
   assert.equal(canonicalPath("/no-such-page", "", "eu"), null);
+});
+
+test("the pages that show one region's data, whose links and address name it", () => {
+  for (const path of ["/", "/index.html", "/matches", "/duels.html", "/live", "/records", "/tourneys", "/ranked", "/host", "/data", "/player", "/compare"])
+    assert.equal(regionPage(path), true, path);
+  for (const path of ["/match", "/tourney.html", "/admin", "/nope", "https://discord.gg/x"]) assert.equal(regionPage(path), false, path);
 });
