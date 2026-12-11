@@ -81,7 +81,7 @@ Events hold log ids, never player ids, so a merge doesn't touch them. Nothing is
 
 **Head-to-head cost.** Re-deriving the pairs costs what a longer copy does, per match of the merged player (the matches that move): about 280 rows written and 2,700 read for 8 players ([below](#match-stats-and-head-to-head)). For 20 matches, about 5,600 rows written on top of the 1,100 above; a merged player with a few hundred matches is a large part of a day's writes.
 
-**Queries per request.** A merge reads the admin, the two players and the shared-round check (3), then writes its batch (13): 16 queries. An undo reads the admin and merge (2), then writes its batch (12): 14 queries. Both answer `ratingsStale: true`; all rating computation runs in the cron, keeping round replay out of the free plan's 10 ms request CPU budget. A merged player page follows the whole merge chain in one recursive query, then reads the canonical page (at most 7 queries with its head-to-head rivals, independent of chain length).
+**Queries per request.** A merge reads the admin, the two players and the shared-round check (3), then writes its batch (13): 16 queries. An undo reads the admin and merge (2), then writes its batch (12): 14 queries. Both answer `ratingsStale: true`; all rating computation runs in the cron, keeping round replay out of the free plan's 10 ms request CPU budget. A merged player page follows the whole merge chain in one recursive query, then reads the canonical page (at most 8 queries with its head-to-head rivals and their names, independent of chain length).
 
 ## The match feed
 
@@ -130,7 +130,7 @@ Head-to-head records (#18) are kept as totals, because counting them at read tim
 | Region move | Up to 168: out of the old region's totals (up to 112) and into the new (56) | About 250 |
 | Rebuild of a range | About 280 a match, as a longer copy | About 2,700 a match |
 | Totals of a player range (`--totals`) | Twice their `pair_stats` rows (about 50 per regular player) | All of `match_pairs` (56 a match) and `pair_stats`, whatever the range |
-| Player page | | One `pair_stats` row per opponent met in the region (about 300 for a regular after a year), plus the shown names |
+| Player page | | One `pair_stats` row per opponent met in the region (about 300 for a regular after a year), read once and ranked in the Worker, plus the shown names by key |
 | `/api/head-to-head` | | One `pair_stats` row and the two players |
 
 So a rebuild has to run in chunks: at 280 rows a match, the 100,000 rows written a day allow about 350 matches, and about 175 on a busy day of uploads (49,000 rows, [below](#a-busy-week)). The 193 legacy matches fit in one run; past that, run a range of about 150 matches a day. A `--totals` run reads all of `match_pairs` and `pair_stats` whatever its range, since neither is indexed by player (an index would cost writes on every upload): about 150,000 rows at 2,000 matches. So use ranges as big as the day's writes allow: 500 players write about 50,000 rows.
@@ -206,7 +206,7 @@ Assumed: **40 matches a day, every day**, 8 players, 25 rounds a match. From the
 | Records, at 40 matches a day | Rows read |
 |---|---|
 | Counting a match (`match_stats`): its events twice, rounds and players | about 1,200, about 3 times a match (each feed change): 144,000 a day (3%) |
-| Rebuilding a region's page: the records (the best `recordsTopScan` (50) matches of each match record, all time and this month, about 4 rows each; this month's by date, so its matches; at most `recordsRatingScan` (250) `rating_history` rows twice for the highest ratings), its ratings 3 times (one row per rated player), the activity window twice (about 12 rows a match in it, its match checked: 1,120 matches in 28 days) and top hosts (two rows per match in the region: its stats and its match) | after a year of one region: about 9,000 + 27,000 + 30,000 + 5,000 ≈ 71,000 |
+| Rebuilding a region's page: the records (the best `recordsTopScan` (50) matches of each match record, all time and this month, about 4 rows each; this month's by date, so its matches; at most `recordsRatingScan` (250) `rating_history` rows twice for the highest ratings), its ratings once (one row per rated player, the career records ranked in the Worker: a sort in SQL counts each row again) and the career holders' names, the activity window twice (about 12 rows a match in it, its match checked: 1,120 matches in 28 days) and top hosts (two rows per match in the region: its stats and its match) | after a year of one region: about 9,000 + 27,000 + 30,000 + 5,000 ≈ 71,000 |
 | Rebuilds a day: when changed, at most every hour per region, plus one per match leaving | about 9 on a day with evening play, 640,000 (13%); 24 at most, 1.7 million (34%) |
 
 A view of a page made before a match left reads up to 50 more rows (each listed match and holder once). Top hosts and the ratings scans grow with the region's history: past a year, raise `recordsRefreshMinutes`, or keep per-host counts. The cost to watch is a **rating recompute** (#6): it reads every rated `round_players` row of the matches it re-rates, about 200 a match, and a full one would read about 3 million rows after a year at this rate, most of a day's reads. So a new match is rated incrementally, and a recompute starts at the first changed match, from the players' `rating_history` just before it, not from scratch. It re-rates `ratingMatchesPerRun` matches a run (about 2,000 rows read) and writes only the history and ratings rows that changed, so a late upload only rewrites the later matches of the players it moved ([rating.md](rating.md), "Ratings in the database"). The dry-run recompute (`npm run ratings:dry-run`, run by hand) does read a whole region from scratch, about 225 rows a match, writing nothing ([api.md](api.md), "Debug tools").
@@ -219,7 +219,16 @@ A view of a page made before a match left reads up to 50 more rows (each listed 
 | `listRatedRegions` (player page) | `board IN (the configured regions)`, so `ratings` is read by primary key | 2,208 (the table) to 4 |
 | `listFormRounds` (`/api/players/:id/history`) | The player's matches newest first, then `CROSS JOIN` to their rounds and `INDEXED BY round_players_player`, which stops at `recentFormRounds` | 7,400 to 300 for a regular (10,600 to 200 for the busiest), about the same for a player with 3 matches |
 | The match feed's players (`listFeed`, the Discord bot polls it) | Rounds and wins per player counted once for the page (`rs`), from the page's rounds by key, instead of a subquery per player over all their rounds | 884,000 to 7,400 for a page of 20 matches |
-| Tourney standings (`readStandings`) | Kills from `match_players.kills` (counted at upload from the same `KILL` lines) instead of the match's `events` | about 600 rows a match to about 50 |
+| Tourney standings (`readStandings`) | Kills and round wins from `match_players.kills` and `round_wins` (counted at upload from the same `KILL` lines and `WIN` rounds) instead of the match's `events` and `rounds`, in the players' query | about 600 rows a match to about 50, then 3 queries to 1 |
+| `readHistory` (the rating cron: the stored history of the matches it re-rates) | `+board`, so `rating_history_match` is read, not the board's primary key | about 11,800 (the board's history) to 42 for 11 matches |
+| `readUnrated` (each upload and cron run) | `INDEXED BY matches_unrated`, not `matches_region_status_played` | 1,165 (every accepted match of the region) to the unrated ones |
+| `listRivals` (player page) | The player's `pair_stats` rows read once and ranked in the Worker, not with window functions | 4,038 to 945 for a player with 923 opponents |
+| Career records (`readRecordsInput`) | The board's ratings read once, unsorted, and ranked in the Worker | about 21,000 to 3,750 a rebuild |
+| `rankOf`, `listRanked` (player page, titles) | The alts above counted from `players_alt` and taken off, not `NOT IN (the alts)` | 290 to 154 for place 140 |
+| `findPlayerStats` (`/api/players/:id/stats`) | A round's match checked against the player's accepted matches, listed once, not a `matches` row per round | 9,895 to 7,155 for the busiest player |
+| `listMatchTotals` (player page) | A player's log ids added up in the Worker, not with `GROUP BY` | 638 to 349 for 20 matches |
+
+D1 counts as read every row a sort goes through (`ORDER BY`, `GROUP BY`, `DISTINCT`, a window function), and every probe of a `NOT IN (subquery)` list (found on prod on 2026-12-11), not only the table rows: a query whose plan seeks well can still read each row two or three times. Check `meta.rows_read`, not only the plan.
 
 None of these adds an index, a column or a write.
 

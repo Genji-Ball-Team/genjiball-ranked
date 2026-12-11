@@ -31,7 +31,7 @@ import {
 
 /** The most D1 queries a `syncMatchStats` makes: the feed, the recount queue, 4 counts, a batch of 6. */
 export const syncQueries = 12;
-/** The most a `refreshRecords` makes: the regions' state, 4 reads, the write. */
+/** The most a `refreshRecords` makes: the regions' state, 4 reads (a batch of 3, the career holders' names), the write. */
 export const refreshQueries = 6;
 
 /** Returns how many feed changes it handled; 0 when there were none, or another run came first. */

@@ -265,11 +265,28 @@ function ratingRecords(since: string): string {
     ORDER BY h.display DESC, h.played_at, h.match_id LIMIT ?8`);
 }
 
-/** A career record: the region's best `?7` (`recordsTop`) `ratings` rows for the column (one read per rated player). */
-function careerRecords(column: string): string {
-  return jsonRows(`SELECT json_object('value', r.${column}, 'playerId', r.player_id, 'name', p.name) AS x
-    FROM ratings r JOIN players p ON p.id = r.player_id
-    WHERE r.board = ?1 AND r.${column} > 0 ORDER BY r.${column} DESC, r.player_id LIMIT ?7`);
+/**
+ * The career records' columns of every `ratings` row of the region with any of them, as one JSON
+ * array of `[playerId, bestStreak, rounds, wins]`, unsorted: one read per rated player. Ranked by
+ * `careerTops`. A top per column in SQL read the board 3 times and put each row through a sort, which
+ * D1 counts as rows read too (about 16,000 on prod a rebuild for 3,740 ratings, against 3,740).
+ */
+const careerRows = `(SELECT json_group_array(json_array(player_id, best_streak, rounds, wins)) FROM ratings
+    WHERE board = ?1 AND (best_streak > 0 OR rounds > 0 OR wins > 0))`;
+
+const careerColumns = { winStreak: 1, mostRounds: 2, mostWins: 3 } as const;
+type CareerName = keyof typeof careerColumns;
+
+/** Each career record's best `top` players: the column's highest, a tie by the lower id, only above 0. */
+function careerTops(json: string | null | undefined, top: number): Record<CareerName, { value: number; playerId: number }[]> {
+  const rows = JSON.parse(json ?? "[]") as number[][];
+  const best = (column: number) =>
+    rows
+      .filter((r) => (r[column] as number) > 0)
+      .sort((a, b) => (b[column] as number) - (a[column] as number) || (a[0] as number) - (b[0] as number))
+      .slice(0, Math.max(0, top))
+      .map((r) => ({ value: r[column] as number, playerId: r[0] as number }));
+  return { winStreak: best(careerColumns.winStreak), mostRounds: best(careerColumns.mostRounds), mostWins: best(careerColumns.mostWins) };
 }
 
 type RawRecord = { value: number; round: number | null; matchId: number; playedAt: string; playerId: number; name: string };
@@ -292,15 +309,14 @@ function toMatchRecords(json: string | null | undefined, withRound: boolean, top
   return distinctHolders(records, top);
 }
 
-function toCareerRecords(json: string | null | undefined, top: number): CareerRecord[] {
-  const records = rawRecords(json, (a, b) => b.value - a.value || a.playerId - b.playerId);
-  return records.slice(0, top).map((r) => ({ value: r.value, player: { id: r.playerId, name: r.name } }));
+function toCareerRecords(rows: readonly { value: number; playerId: number }[], names: ReadonlyMap<number, string>): CareerRecord[] {
+  return rows.filter((r) => names.has(r.playerId)).map((r) => ({ value: r.value, player: { id: r.playerId, name: names.get(r.playerId) as string } }));
 }
 
 /**
  * Everything the records page shows, for one region: the records (all time and since the month
  * started), the activity since `since` (a UTC date; bots aren't players) and the top hosts. Three
- * queries, in one batch. Only matches accepted in the region now count.
+ * queries in one batch, then the career holders' names. Only matches accepted in the region now count.
  */
 export async function readRecordsInput(
   db: D1Database,
@@ -324,9 +340,7 @@ export async function readRecordsInput(
            ${matchRecords("match_kills", null, false)} AS matchKills,
            ${matchRecords("match_wins", null, false)} AS matchWins,
            ${ratingRecords("''")} AS highestRating,
-           ${careerRecords("best_streak")} AS winStreak,
-           ${careerRecords("rounds")} AS mostRounds,
-           ${careerRecords("wins")} AS mostWins,
+           ${careerRows} AS careers,
            ${matchRecords("round_deflects", "round_deflects_round", true)} AS monthRoundDeflects,
            ${matchRecords("match_kills", null, true)} AS monthMatchKills,
            ${matchRecords("match_wins", null, true)} AS monthMatchWins,
@@ -371,15 +385,26 @@ export async function readRecordsInput(
   ]);
   const row = records!.results[0] as Record<string, string | null> & { players: number };
   const top = config.recordsTop;
+  const careers = careerTops(row.careers, top);
+  // The career holders' names, by key: one more query, only when there's a holder.
+  const holders = [...new Set(Object.values(careers).flatMap((rows) => rows.map((r) => r.playerId)))];
+  const names = new Map<number, string>();
+  if (holders.length) {
+    const { results } = await db
+      .prepare("SELECT id, name FROM players WHERE id IN (SELECT value FROM json_each(?1))")
+      .bind(JSON.stringify(holders))
+      .all<{ id: number; name: string }>();
+    for (const r of results) names.set(r.id, r.name);
+  }
   return {
     records: {
       roundDeflects: toMatchRecords(row.roundDeflects, true, top),
       matchKills: toMatchRecords(row.matchKills, false, top),
       matchWins: toMatchRecords(row.matchWins, false, top),
       highestRating: toMatchRecords(row.highestRating, false, top),
-      winStreak: toCareerRecords(row.winStreak, top),
-      mostRounds: toCareerRecords(row.mostRounds, top),
-      mostWins: toCareerRecords(row.mostWins, top),
+      winStreak: toCareerRecords(careers.winStreak, names),
+      mostRounds: toCareerRecords(careers.mostRounds, names),
+      mostWins: toCareerRecords(careers.mostWins, names),
     },
     month: {
       roundDeflects: toMatchRecords(row.monthRoundDeflects, true, top),

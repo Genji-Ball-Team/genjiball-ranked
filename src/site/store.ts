@@ -12,9 +12,6 @@ import type { PlayerRating } from "../rating/engine";
 
 const publicStatuses = "('accepted', 'void')";
 
-/** Alt accounts (`players.alt`): rated, but off the leaderboard and not counted in its places (index `players_alt`). */
-const notAlt = (idSql: string) => `${idSql} NOT IN (SELECT id FROM players WHERE alt = 1)`;
-
 /** The tourney lobby a match was played in (#31). */
 export interface TourneyRef {
   id: number;
@@ -211,6 +208,17 @@ export async function listRatingsOf(db: D1Database, ids: readonly number[], boar
 }
 
 /**
+ * A place on the board `?1`: 1 + the ratings `o` meeting `above`, less the alts among them (`players.alt`:
+ * rated, but off the leaderboard and not counted in its places). The alts
+ * are counted from their own few rows (`players_alt`, then each one's rating by key) and taken off:
+ * `NOT IN (the alts)` made D1 count a probe of that list for every row passed, doubling the rows
+ * read (145 on prod for 72 players above, 81 this way). Same count: an alt's rating is one row.
+ */
+const placeAmong = (above: string) => `((SELECT COUNT(*) FROM ratings o WHERE o.board = ?1 AND ${above})
+  - (SELECT COUNT(*) FROM players a INDEXED BY players_alt CROSS JOIN ratings o ON o.board = ?1 AND o.player_id = a.id
+     WHERE a.alt = 1 AND ${above}) + 1)`;
+
+/**
  * These players' ratings on one board with their place on its leaderboard, as `rankOf` counts it. Those not on it (alts too) are left out.
  * `o.display >= r.display` stays spelled out: without it SQLite scans the whole board for each player (the
  * correlated `OR` hides the range from it), with it it walks `ratings_board_display` from the top down to them.
@@ -219,8 +227,7 @@ export async function listRanked(db: D1Database, board: string, ids: readonly nu
   const { results } = await db
     .prepare(
       `SELECT ${ratingColumns},
-         (SELECT COUNT(*) + 1 FROM ratings o WHERE o.board = ?1 AND o.display >= r.display AND o.rounds >= ?3
-           AND (o.display > r.display OR o.player_id < r.player_id) AND ${notAlt("o.player_id")}) AS rank
+         ${placeAmong("o.display >= r.display AND o.rounds >= ?3 AND (o.display > r.display OR o.player_id < r.player_id)")} AS rank
        FROM ratings r JOIN players p ON p.id = r.player_id
        WHERE r.board = ?1 AND r.rounds >= ?3 AND p.alt = 0 AND r.player_id IN (SELECT value FROM json_each(?2))`,
     )
@@ -232,10 +239,7 @@ export async function listRanked(db: D1Database, board: string, ids: readonly nu
 /** The player's place on the leaderboard, in the order `listLeaderboard` uses: alts don't count. Not for an alt, which has none. */
 export async function rankOf(db: D1Database, board: string, rating: RatingRow, minRounds: number): Promise<number> {
   const row = await db
-    .prepare(
-      `SELECT COUNT(*) + 1 AS rank FROM ratings
-       WHERE board = ?1 AND rounds >= ?2 AND (display > ?3 OR (display = ?3 AND player_id < ?4)) AND ${notAlt("player_id")}`,
-    )
+    .prepare(`SELECT ${placeAmong("o.rounds >= ?2 AND (o.display > ?3 OR (o.display = ?3 AND o.player_id < ?4))")} AS rank`)
     .bind(board, minRounds, rating.display, rating.playerId)
     .first<{ rank: number }>();
   return row!.rank;
@@ -386,17 +390,30 @@ export interface MatchTotalRow {
   kills: number;
 }
 
-/** Every player's totals in these matches, from `match_players` alone: their places follow from it. */
+/**
+ * Every player's totals in these matches, from `match_players` alone: their places follow from it.
+ * By match, then player. Added up here rather than with GROUP BY: D1 counts the rows its sort goes
+ * through as read too (638 rows on prod for 20 matches, 349 this way).
+ */
 export async function listMatchTotals(db: D1Database, matchIds: number[]): Promise<MatchTotalRow[]> {
   if (!matchIds.length) return [];
   const { results } = await db
     .prepare(
-      `SELECT match_id AS matchId, player_id AS playerId, SUM(round_wins) AS roundWins, SUM(kills) AS kills
-       FROM match_players WHERE match_id IN (SELECT value FROM json_each(?1)) GROUP BY match_id, player_id`,
+      `SELECT match_id AS matchId, player_id AS playerId, round_wins AS roundWins, kills
+       FROM match_players WHERE match_id IN (SELECT value FROM json_each(?1))`,
     )
     .bind(JSON.stringify(matchIds))
     .all<MatchTotalRow>();
-  return results;
+  const totals = new Map<string, MatchTotalRow>();
+  for (const row of results) {
+    const key = `${row.matchId}:${row.playerId}`;
+    const total = totals.get(key);
+    if (total) {
+      total.roundWins += row.roundWins;
+      total.kills += row.kills;
+    } else totals.set(key, { ...row });
+  }
+  return [...totals.values()].sort((a, b) => a.matchId - b.matchId || a.playerId - b.playerId);
 }
 
 /** A match in the recent matches list. */
@@ -815,6 +832,10 @@ export interface RivalRow {
  * every opponent (`eliminations`: `kills` of theirs on another player, `deaths` by another player's
  * kill, so a fall or a self-kill is neither). Reads the player's `pair_stats` rows once (one per
  * opponent, through the primary key), and the names of the shown ones.
+ *
+ * Ranked here, not with window functions: D1 counts every row each window's sort passes on, so
+ * two `ROW_NUMBER()`s and the totals read each row about 4 times (4,038 rows on prod for a player
+ * with 923 opponents, 785,000 a day). Read once, it's 924, and the names a seek each.
  */
 export async function listRivals(
   db: D1Database,
@@ -824,39 +845,53 @@ export async function listRivals(
 ): Promise<{ mostEliminated: RivalRow[]; mostEliminatedBy: RivalRow[]; eliminations: { kills: number; deaths: number } }> {
   const { results } = await db
     .prepare(
-      `SELECT s.opponent_id AS id, p.name, s.kills, s.deaths, s.rounds, s.byKills, s.byDeaths, s.totalKills, s.totalDeaths
-       FROM (
-         SELECT opponent_id, kills, deaths, rounds,
-           ROW_NUMBER() OVER (ORDER BY kills DESC, opponent_id) AS byKills,
-           ROW_NUMBER() OVER (ORDER BY deaths DESC, opponent_id) AS byDeaths,
-           sum(kills) OVER () AS totalKills, sum(deaths) OVER () AS totalDeaths
-         FROM pair_stats WHERE region = ?1 AND player_id = ?2 AND (kills > 0 OR deaths > 0)
-       ) s JOIN players p ON p.id = s.opponent_id
-       WHERE (s.byKills <= ?3 AND s.kills > 0) OR (s.byDeaths <= ?3 AND s.deaths > 0)`,
+      `SELECT opponent_id AS id, kills, deaths, rounds
+       FROM pair_stats WHERE region = ?1 AND player_id = ?2 AND (kills > 0 OR deaths > 0)`,
     )
-    .bind(board, playerId, limit)
-    .all<{
-      id: number;
-      name: string;
-      kills: number;
-      deaths: number;
-      rounds: number;
-      byKills: number;
-      byDeaths: number;
-      totalKills: number;
-      totalDeaths: number;
-    }>();
-  const pick = (count: "kills" | "deaths", rank: "byKills" | "byDeaths") =>
-    results
-      .filter((r) => r[count] > 0 && r[rank] <= limit)
-      .sort((a, b) => a[rank] - b[rank])
-      .map((r) => ({ id: r.id, name: r.name, kills: r[count], rounds: r.rounds }));
-  // Every row carries the totals; with any kill or death, the opponent ranked first by it is shown.
-  const totals = results[0];
+    .bind(board, playerId)
+    .all<PairCounts>();
+  const rivals = rankRivals(results, limit);
+  const shown = [...new Set([...rivals.mostEliminated, ...rivals.mostEliminatedBy].map((r) => r.id))];
+  const names = new Map<number, string>();
+  if (shown.length) {
+    const { results: rows } = await db
+      .prepare("SELECT id, name FROM players WHERE id IN (SELECT value FROM json_each(?1))")
+      .bind(JSON.stringify(shown))
+      .all<{ id: number; name: string }>();
+    for (const row of rows) names.set(row.id, row.name);
+  }
+  const named = (rows: Omit<RivalRow, "name">[]): RivalRow[] =>
+    rows.filter((r) => names.has(r.id)).map((r) => ({ id: r.id, name: names.get(r.id) as string, kills: r.kills, rounds: r.rounds }));
+  return { mostEliminated: named(rivals.mostEliminated), mostEliminatedBy: named(rivals.mostEliminatedBy), eliminations: rivals.eliminations };
+}
+
+export interface PairCounts {
+  id: number;
+  kills: number;
+  deaths: number;
+  rounds: number;
+}
+
+/**
+ * The top `limit` opponents by kills (`mostEliminated`) and by deaths (`mostEliminatedBy`), most
+ * first, a tie by the lower id, only those with any; and the totals over every opponent.
+ */
+export function rankRivals(
+  pairs: readonly PairCounts[],
+  limit: number,
+): { mostEliminated: Omit<RivalRow, "name">[]; mostEliminatedBy: Omit<RivalRow, "name">[]; eliminations: { kills: number; deaths: number } } {
+  const top = (count: "kills" | "deaths") =>
+    pairs
+      .filter((p) => p[count] > 0)
+      .sort((a, b) => b[count] - a[count] || a.id - b.id)
+      .slice(0, Math.max(0, limit))
+      .map((p) => ({ id: p.id, kills: p[count], rounds: p.rounds }));
   return {
-    mostEliminated: pick("kills", "byKills"),
-    mostEliminatedBy: pick("deaths", "byDeaths"),
-    eliminations: { kills: totals?.totalKills ?? 0, deaths: totals?.totalDeaths ?? 0 },
+    mostEliminated: top("kills"),
+    mostEliminatedBy: top("deaths"),
+    // Nothing shown (a limit under 1): no totals either, as when they came with the shown rows.
+    eliminations:
+      limit < 1 ? { kills: 0, deaths: 0 } : { kills: pairs.reduce((n, p) => n + p.kills, 0), deaths: pairs.reduce((n, p) => n + p.deaths, 0) },
   };
 }
 
@@ -889,7 +924,12 @@ export interface PlayerStatsRow {
 /**
  * A player's round stats in the region (#16), for compare: totals over the rated rounds they finished
  * in accepted matches (not void, review or rejected, like the head-to-head and the records). Reads the
- * player's `round_players` rows through `round_players_player`, with each one's round and match.
+ * player's `round_players` rows through `round_players_player`, with each one's round.
+ *
+ * The matches are checked once each, not once a round: the player's accepted matches in the region
+ * are listed first from their `match_players` rows (a player's `round_players` rows follow their
+ * `match_players` rows, merges included), and a round's match is looked up in that list. A join to
+ * `matches` read a match row per round: 9,895 rows on prod for the busiest player, 7,155 this way.
  */
 export async function findPlayerStats(db: D1Database, board: string, playerId: number): Promise<PlayerStatsRow> {
   const row = await db
@@ -897,8 +937,11 @@ export async function findPlayerStats(db: D1Database, board: string, playerId: n
       `SELECT count(*) AS rounds, coalesce(sum(rp.kills), 0) AS kills, count(rp.deflects) AS deflectRounds,
          coalesce(sum(rp.deflects), 0) AS deflects,
          coalesce(sum(rp.deflects + (rp.killer_id IS NOT NULL)), 0) AS touches, avg(rp.position) AS averagePosition
-       FROM round_players rp JOIN rounds r ON r.id = rp.round_id JOIN matches m ON m.id = r.match_id
-       WHERE rp.player_id = ?2 AND rp.position IS NOT NULL AND r.rated = 1 AND m.status = 'accepted' AND m.region = ?1`,
+       FROM round_players rp JOIN rounds r ON r.id = rp.round_id
+       WHERE rp.player_id = ?2 AND rp.position IS NOT NULL AND r.rated = 1
+         AND r.match_id IN (
+           SELECT mp.match_id FROM match_players mp JOIN matches m ON m.id = mp.match_id
+           WHERE mp.player_id = ?2 AND m.status = 'accepted' AND m.region = ?1)`,
     )
     .bind(board, playerId)
     .first<PlayerStatsRow>();

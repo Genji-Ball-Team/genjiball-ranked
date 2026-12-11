@@ -74,11 +74,17 @@ export async function staleRegions(db: D1Database): Promise<string[]> {
   return results.map((row) => row.board);
 }
 
-/** The region's accepted matches that aren't rated, in play order (index `matches_unrated`). */
+/**
+ * The region's accepted matches that aren't rated, in play order.
+ *
+ * INDEXED BY: left to itself SQLite reads `matches_region_status_played` (region, status) and checks
+ * `rated_at` on every accepted match of the region (1,165 rows on prod to find none); the partial
+ * index `matches_unrated` holds only the unrated ones, already in (played_at, id) order.
+ */
 export async function readUnrated(db: D1Database, board: string): Promise<CandidateMatch[]> {
   const { results } = await db
     .prepare(
-      `SELECT ${candidateColumns} FROM matches
+      `SELECT ${candidateColumns} FROM matches INDEXED BY matches_unrated
        WHERE region = ? AND status = 'accepted' AND rated_at IS NULL ORDER BY played_at, id`,
     )
     .bind(board)
@@ -266,14 +272,22 @@ export async function readRatings(db: D1Database, board: string, playerIds: read
   return new Map(results.map(({ playerId, ...rating }) => [playerId, rating]));
 }
 
-/** The stored history of these matches. */
+/**
+ * The stored history of these matches.
+ *
+ * `+board` keeps SQLite off the primary key (board, ...): with `board = ?1` it walked the whole
+ * board's history for every call (about 11,800 rows read on prod for 11 matches, 1.6 million a day)
+ * instead of seeking each match through `rating_history_match` (42 rows). The ORDER BY is the
+ * primary key's order, the order the walk gave.
+ */
 export async function readHistory(db: D1Database, board: string, matchIds: readonly number[]): Promise<HistoryEntry[]> {
   if (!matchIds.length) return [];
   const { results } = await db
     .prepare(
       `SELECT player_id AS playerId, match_id AS matchId, played_at AS playedAt, mu, sigma, display, rounds, wins,
          streak, best_streak AS bestStreak, scale_base_mu AS scaleBaseMu
-       FROM rating_history WHERE board = ?1 AND match_id IN (SELECT value FROM json_each(?2))`,
+       FROM rating_history WHERE +board = ?1 AND match_id IN (SELECT value FROM json_each(?2))
+       ORDER BY player_id, played_at, match_id`,
     )
     .bind(board, JSON.stringify(matchIds))
     .all<HistoryEntry>();
