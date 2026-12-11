@@ -2,13 +2,8 @@ import { styleConfig } from "@genji-ball-team/style/oxlint";
 
 // `public/` holds the website's build (scripts/build-site.mjs) next to two static files, and
 // `.wrangler/` is wrangler's state and the scripts' bundles.
-const config = styleConfig({
-  // tsc checks this file with Node's types (scripts/tsconfig.json), but the type-aware lint reads it
-  // with the nearest tsconfig, the root one, whose Workers types have no `import.meta.dirname`.
-  // oxlint-disable-next-line typescript/no-unsafe-assignment
-  root: import.meta.dirname,
-  ignores: ["public/", ".wrangler/"],
-});
+// tsc checks this file with Node's types (scripts/tsconfig.json); the type-aware lint skips config files.
+const config = styleConfig({ root: import.meta.dirname, ignores: ["public/", ".wrangler/"] });
 
 config.overrides.push(
   // The Worker's entry point: Workers find its handlers on the module's default export.
