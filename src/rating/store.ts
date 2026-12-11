@@ -74,11 +74,17 @@ export async function staleRegions(db: D1Database): Promise<string[]> {
   return results.map((row) => row.board);
 }
 
-/** The region's accepted matches that aren't rated, in play order (index `matches_unrated`). */
+/**
+ * The region's accepted matches that aren't rated, in play order.
+ *
+ * INDEXED BY: left to itself SQLite reads `matches_region_status_played` (region, status) and checks
+ * `rated_at` on every accepted match of the region (1,165 rows on prod to find none); the partial
+ * index `matches_unrated` holds only the unrated ones, already in (played_at, id) order.
+ */
 export async function readUnrated(db: D1Database, board: string): Promise<CandidateMatch[]> {
   const { results } = await db
     .prepare(
-      `SELECT ${candidateColumns} FROM matches
+      `SELECT ${candidateColumns} FROM matches INDEXED BY matches_unrated
        WHERE region = ? AND status = 'accepted' AND rated_at IS NULL ORDER BY played_at, id`,
     )
     .bind(board)

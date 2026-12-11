@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { listPlayerDuelsBetween } from "../src/duels/store";
 import { defaults } from "../src/config";
-import { readHistory, readRatingsBefore } from "../src/rating/store";
+import { readHistory, readRatingsBefore, readUnrated } from "../src/rating/store";
 import { readRecordsInput } from "../src/records/store";
 import { listFormRounds, listMatchTotals, listRatedRegions, listRivals } from "../src/site/store";
 
@@ -222,6 +222,23 @@ describe("reads stay small", () => {
     expect(expected.length).toBeLessThan(ids.length * 8);
     // The rows once, and a seek a match: with the sort, about twice that.
     expect(counter.rows).toBeLessThan(ids.length * 8 * 1.5);
+  });
+
+  it("finds the unrated matches through their own index, not every accepted match", async () => {
+    // 400 accepted matches, all rated but 3.
+    await db().batch([
+      db().prepare("INSERT OR IGNORE INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', 'abc', 'trusted', 'eu')"),
+      db().prepare("INSERT OR IGNORE INTO uploads (id, host_id, content_hash, raw_log, raw_size, status) VALUES (1, 1, 'h', x'010203', 3, 'parsed')"),
+      db().prepare(
+        `INSERT INTO matches (id, upload_id, host_id, match_key, line_count, format, game_version, status, region, played_at, complete, rated_at)
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400)
+         SELECT i, 1, 1, 'k' || i, 1, 1, '1.3.3R', 'accepted', 'eu', '2026-01-01T00:00:' || printf('%02d', i % 7) || '.000Z', 1,
+           CASE WHEN i IN (48, 120, 300) THEN NULL ELSE '2026-01-02T00:00:00Z' END FROM n`,
+      ),
+    ]);
+    const { db: counted, counter } = counting();
+    expect((await readUnrated(counted, "eu")).map((m) => m.id)).toEqual([120, 48, 300]);
+    expect(counter.rows).toBeLessThan(20);
   });
 
   it("finds a player's duels among a page of their matches from that id range only", async () => {
