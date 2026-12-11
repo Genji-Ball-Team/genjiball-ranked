@@ -89,12 +89,29 @@ test("the server can validate a URL region absent from the cache", async () => {
   assert.deepEqual(page.redirects, ["/?region=ap"]);
 });
 
-test("a match's own region survives the server response", async () => {
-  const page = load({ query: "?region=eu" });
+test("a match's own region survives the server response, and isn't remembered", async () => {
+  const page = load({ query: "?region=eu", stored: { region: "eu" } });
   page.site.own = true;
-  page.site.use("na");
+  page.site.show("na");
   await page.finish();
   assert.equal(page.site.region, "na");
-  assert.equal(page.storage.get("region"), '"na"');
+  assert.equal(page.dataset.region, "na");
+  assert.equal(page.storage.get("region"), '"eu"');
   assert.deepEqual(page.redirects, []);
+});
+
+test("a match page without a saved region doesn't save its own", async () => {
+  const page = load();
+  page.site.own = true;
+  await page.finish();
+  page.site.show("na");
+  assert.equal(page.site.region, "na");
+  assert.equal(page.storage.get("region"), undefined);
+});
+
+test("choosing a region remembers it", async () => {
+  const page = load({ stored: { region: "eu" } });
+  await page.finish();
+  page.site.use("na");
+  assert.equal(page.storage.get("region"), '"na"');
 });

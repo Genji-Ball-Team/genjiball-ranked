@@ -1,5 +1,5 @@
-import { findRegion, notARegion, regionIds, type Config, type Region } from "../config";
-import { fail, notAllowed, pageNumber, positiveId } from "../http";
+import { regionIds, type Config, type Region } from "../config";
+import { askedRegion, fail, notAllowed, pageNumber, positiveId } from "../http";
 import { listLiveLobbies } from "../lobby/store";
 import { dayMs, isoSeconds, secondsBefore } from "../time";
 import { nameKey } from "../upload/plan";
@@ -119,7 +119,7 @@ export async function handleSite(
   const path = url.pathname.replace(/\/$/, "").split("/").slice(2);
   const route = path[0];
   const regional = ["leaderboard", "titles", "rank-tags", "tourneys", "players", "lobbies", "records", "head-to-head", "recent", "duels"].includes(route ?? "");
-  const asked = regional ? regionParam(url, config) : null;
+  const asked = regional ? askedRegion(request, config.regions) : null;
   if (asked instanceof Response) return asked;
   const region = asked!;
   const id = positiveId(path[1]);
@@ -151,7 +151,7 @@ export async function handleSite(
     },
     matches: async () => {
       // Every region's matches unless one is asked for.
-      const feedRegion = url.searchParams.has("region") ? regionParam(url, config) : null;
+      const feedRegion = askedRegion(request, config.regions, { missing: "none" });
       if (feedRegion instanceof Response) return feedRegion;
       const body = await feed(db, config, feedRegion, url.searchParams.get("after"), url.searchParams.get("limit"));
       if (!body) return fail(400, "bad_request", `after must be a cursor from this feed, 0 or latest; limit 1 to ${config.matchFeedLimit}`);
@@ -229,13 +229,6 @@ export async function handleSite(
 /** The body, or the 404 when there's none. */
 function found(body: object | null, notFound: string): Response {
   return body ? Response.json(body) : fail(404, "not_found", notFound);
-}
-
-/** `?region=`: one of `regions`, the first without it, or the 400 for one that isn't a region. */
-function regionParam(url: URL, config: SiteConfig): Region | Response {
-  const param = url.searchParams.get("region");
-  const region = param === null ? config.regions[0]! : findRegion(config.regions, param);
-  return region ?? fail(400, "bad_request", notARegion(config.regions, "region"));
 }
 
 /** A leaderboard page, of the players `filter` picks (src/site/boardFilter.ts), each at their place on the whole board. */
@@ -728,15 +721,15 @@ async function screenshot(db: D1Database, proofs: R2Bucket | undefined, key: str
   });
 }
 
-/**
- * How ranked works, for its page: the tiers, the titles and the numbers it explains, straight from
- * the config so the page never says something the server doesn't do.
- */
 /** What a new player's start (`ratingNewPlayerStart`, straight scale) shows as: the display curve eases it up from below the center. */
 function startDisplay(start: number, config: SiteConfig): number {
   return displayRating({ mu: config.ratingMu + (start - config.displayCenter) / config.displayScale }, config);
 }
 
+/**
+ * How ranked works, for its page: the tiers, the titles and the numbers it explains, straight from
+ * the config so the page never says something the server doesn't do.
+ */
 function rules(config: SiteConfig) {
   return {
     tiers: config.tiers.map((tier) => ({ label: tier.label, color: tier.color, threshold: tier.threshold, siteOnly: tier.siteOnly === true })),

@@ -208,6 +208,8 @@ async function leaderboardPage(): Promise<void> {
   );
 
   let asked = 0;
+  // The first board shown scrolls to #me and sets up "Jump to me", whichever request it answered.
+  let answered = false;
   async function show(search: string): Promise<void> {
     const query = new URLSearchParams(search);
     const page = Math.max(1, Number(query.get("page")) || 1);
@@ -241,7 +243,8 @@ async function leaderboardPage(): Promise<void> {
         players === null || !board.players.length ? 0 : Math.max(Math.ceil(players / board.pageSize), board.hasMore ? page + 1 : page);
       pager.page = page;
       pager.hidden = page === 1 && !board.hasMore;
-      if (mine === 1) {
+      if (!answered) {
+        answered = true;
         if (location.hash === "#me") document.getElementById("me")?.scrollIntoView({ block: "center" });
         void jumpToMe(board.pageSize);
       }

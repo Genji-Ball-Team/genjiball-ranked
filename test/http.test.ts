@@ -1,7 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { defaults, notARegion } from "../src/config";
-import { bearerToken, jsonObject, pageNumber, positiveId } from "../src/http";
+import { askedRegion, bearerToken, jsonObject, pageNumber, positiveId } from "../src/http";
 
 /** The request helpers every handler shares (src/http.ts), and the errors they answer. */
 
@@ -10,6 +10,33 @@ describe("request helpers", () => {
     expect(positiveId("42")).toBe(42);
     expect(positiveId("1234567890123456")).toBe(1234567890123456);
     for (const bad of [null, undefined, "", "0", "-1", "01", "1.5", "abc", "10000000000000000"]) expect(positiveId(bad)).toBeNull();
+  });
+
+  it("reads a request's region, from where the route reads it", async () => {
+    const { regions } = defaults;
+    const req = (query = "", headers: Record<string, string> = {}) => new Request(`https://example.com/api/x${query}`, { headers });
+    const id = (r: unknown) => (r instanceof Response ? r.status : (r as { id: string } | null)?.id ?? null);
+    const message = async (r: unknown) => ((await (r as Response).json()) as { message: string }).message;
+
+    // A public read: ?region=, the first region without one.
+    expect(id(askedRegion(req("?region=NA"), regions))).toBe("na");
+    expect(id(askedRegion(req(), regions))).toBe(regions[0]!.id);
+    expect(id(askedRegion(req("", { "X-Region": "na" }), regions))).toBe(regions[0]!.id);
+    for (const bad of ["?region=xx", "?region="]) {
+      const answer = askedRegion(req(bad), regions);
+      expect(id(answer)).toBe(400);
+      expect(await message(answer)).toBe(notARegion(regions, "region"));
+    }
+    // None: every region (or the host's own); required: a 400.
+    expect(askedRegion(req(), regions, { missing: "none" })).toBeNull();
+    const required = askedRegion(req(), regions, { missing: "required" });
+    expect(await message(required)).toBe("region is required");
+    // X-Region alone (an upload), or ?region= first and X-Region after (a host's tourney lobbies).
+    expect(id(askedRegion(req("?region=na"), regions, { from: "header", missing: "none" }))).toBeNull();
+    expect(id(askedRegion(req("", { "X-Region": "na" }), regions, { from: "header", missing: "none" }))).toBe("na");
+    expect(await message(askedRegion(req("", { "X-Region": "xx" }), regions, { from: "header", missing: "none" }))).toBe(notARegion(regions, "X-Region"));
+    expect(id(askedRegion(req("?region=eu", { "X-Region": "na" }), regions, { from: "either", missing: "none" }))).toBe("eu");
+    expect(id(askedRegion(req("", { "X-Region": "na" }), regions, { from: "either", missing: "none" }))).toBe("na");
   });
 
   it("reads page numbers and counts", () => {

@@ -151,7 +151,16 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
   }
 
   const users = JSON.stringify(items.map((i) => i.discordUserId));
-  const [, , mineRes, afterRes] = await db.batch([
+  const reads = [
+    db
+      .prepare(
+        `SELECT name, discord_user_id AS discordUserId, signed_up_at AS signedUpAt FROM tourney_signups
+         WHERE tourney_id = ?1 AND discord_user_id IN (SELECT value FROM json_each(?2))`,
+      )
+      .bind(tourneyId, users),
+    db.prepare(stateQuery).bind(tourneyId, config.tourneyLobbyCapacity),
+  ];
+  const writes = [
     db
       .prepare(
         `UPDATE tourney_signups
@@ -170,23 +179,28 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
          ON CONFLICT DO NOTHING`,
       )
       .bind(tourneyId, JSON.stringify(creates), discordIpHash, isoSeconds(now), config.tourneySignupsMax),
-    db
-      .prepare(
-        `SELECT name, discord_user_id AS discordUserId, signed_up_at AS signedUpAt FROM tourney_signups
-         WHERE tourney_id = ?1 AND discord_user_id IN (SELECT value FROM json_each(?2))`,
-      )
-      .bind(tourneyId, users),
-    db.prepare(stateQuery).bind(tourneyId, config.tourneyLobbyCapacity),
-  ]);
+  ];
+  // A user signed up meanwhile (another request), so a claim would give them a second row: the
+  // unique index fails the whole batch, nothing is written, and the writes are a `conflict`.
+  let clashed = false;
+  let mineRes: D1Result, afterRes: D1Result;
+  try {
+    [, , mineRes, afterRes] = (await db.batch([...writes, ...reads])) as [D1Result, D1Result, D1Result, D1Result];
+  } catch (error) {
+    if (!isUserSignedUp(error)) throw error;
+    clashed = true;
+    [mineRes, afterRes] = (await db.batch(reads)) as [D1Result, D1Result];
+  }
 
-  const after = afterRes!.results[0] as TourneyState & { count: number };
-  const mine = new Map((mineRes!.results as { name: string; discordUserId: string; signedUpAt: string }[]).map((r) => [r.discordUserId, r]));
+  const after = afterRes.results[0] as TourneyState & { count: number };
+  const mine = new Map((mineRes.results as { name: string; discordUserId: string; signedUpAt: string }[]).map((r) => [r.discordUserId, r]));
   const results = items.map((item) => {
     let status = planned.get(item.discordUserId)!;
     const row = mine.get(item.discordUserId);
     // A planned write that didn't land: the list changed between the read and the write, maybe
     // filling the tourney up to `tourneySignupsMax`.
-    if ((status === "created" || status === "linked") && !row) {
+    if ((status === "created" || status === "linked") && clashed) status = "conflict";
+    else if ((status === "created" || status === "linked") && !row) {
       status = status === "created" && after.stored >= config.tourneySignupsMax ? "too_many" : "conflict";
     }
     const signedUp = row && status !== "removed" ? { name: row.name, signedUpAt: row.signedUpAt } : null;
@@ -242,4 +256,9 @@ async function readItems(request: Request, config: BotSignupConfig): Promise<Ite
     items.push({ discordUserId, name: checked, nameKey: nameKey(checked) });
   }
   return items;
+}
+
+/** Whether a write failed because the Discord user already has a sign-up in the tourney (`tourney_signups_discord`). */
+export function isUserSignedUp(error: unknown): boolean {
+  return /UNIQUE constraint failed: tourney_signups\.tourney_id, tourney_signups\.discord_user_id/.test(String(error));
 }

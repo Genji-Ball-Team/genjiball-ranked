@@ -31,7 +31,7 @@ export const date = (iso: string): string =>
 export const shortDate = (iso: string, years = false): string =>
   new Date(iso).toLocaleDateString(undefined, years ? { year: "numeric", month: "short" } : { month: "short", day: "numeric" });
 
-export const dateTime =(iso: string): string =>
+export const dateTime = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** "3 days ago": how long ago something was, for beside a date. */
@@ -64,16 +64,6 @@ export function tierChip(tier: Tier | null | undefined): Html | "" {
   if (!tier) return "";
   const name = tierName(tier);
   return html`<gb-chip${name && html` tier="${name}"`}>${tier.label}</gb-chip>`;
-}
-
-/** A name with the part matching `query` (lower case) in a <mark>. */
-export function highlight(name: string, query: string): Html {
-  const lower = name.toLowerCase();
-  const at = query ? lower.indexOf(query) : -1;
-  // Lower case can change a name's length (rare letters): then nothing is marked.
-  if (at < 0 || lower.length !== name.length) return html`${name}`;
-  const end = at + query.length;
-  return html`${name.slice(0, at)}<mark>${name.slice(at, end)}</mark>${name.slice(end)}`;
 }
 
 /** "1st", "2nd", "3rd", "4th": a place in a round. */

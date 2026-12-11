@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { defaults } from "../src/config";
 import { sha256 } from "../src/bytes";
 import worker from "../src/index";
-import { isPrivate, isPublicRead, privateRoutes, publicReadRoutes } from "../src/public";
+import { edgeCacheKey, isPrivate, isPublicRead, privateRoutes, publicReadParams, publicReadRoutes } from "../src/public";
 import { countingDb } from "./helpers";
 
 /** CORS and caching for the public read routes (#10, src/public.ts). */
@@ -167,9 +167,10 @@ describe("public API: CORS and caching", () => {
 
 /** Public reads through Cloudflare's cache (`publicEdgeCache`, src/public.ts). Off for the other tests. */
 describe("public API: edge cache", () => {
-  // Each test asks for URLs of its own: the cache outlives a test.
+  // Each test asks for URLs of its own: the cache outlives a test. Only the parameters a route reads
+  // make a URL another key, so a page or id of its own.
   let n = 0;
-  const unique = (path: string) => `https://example.com/api/${path}${path.includes("?") ? "&" : "?"}edge=${++n}-${Date.now()}`;
+  const next = () => 100000 + (Date.now() % 100000) * 100 + ++n;
 
   async function read(url: string, headers: Record<string, string> = {}) {
     const counted = countingDb(env.DB);
@@ -180,7 +181,7 @@ describe("public API: edge cache", () => {
   }
 
   it("answers a second GET of a URL from the cache, with no D1 read, and a 304 from it", async () => {
-    const url = unique("leaderboard?region=eu");
+    const url = `https://example.com/api/leaderboard?region=eu&page=${next()}`;
     const first = await read(url);
     expect(first.res.status).toBe(200);
     expect(first.queries).toBeGreaterThan(0);
@@ -205,23 +206,46 @@ describe("public API: edge cache", () => {
   });
 
   it("never keeps an error or a no-store answer", async () => {
-    const missing = unique("players/987654?region=eu");
+    const missing = `https://example.com/api/players/${next()}?region=eu`;
     expect((await read(missing)).res.status).toBe(404);
     const again = await read(missing);
     expect(again.res.status).toBe(404);
     expect(again.queries).toBeGreaterThan(0);
 
-    const health = unique("health");
+    const health = "https://example.com/api/health";
     await read(health);
     expect((await read(health)).queries).toBe(1);
   });
 
-  it("leaves a HEAD to the Worker", async () => {
-    const url = unique("server");
+  it("answers a HEAD from the GET's copy", async () => {
+    const url = `https://example.com/api/tourneys?region=eu&page=${next()}`;
     await read(url);
     const counted = countingDb(env.DB);
     const ctx = createExecutionContext();
     const res = await worker.fetch(new Request(url, { method: "HEAD" }), { ...env, DB: counted.db, PUBLIC_EDGE_CACHE: "true" }, ctx);
+    await waitOnExecutionContext(ctx);
     expect(res.status).toBe(200);
+    expect(counted.queries()).toBe(0);
+  });
+
+  it("keys a URL by the parameters its route reads: others share the copy", async () => {
+    const page = next();
+    const url = `https://example.com/api/leaderboard?region=eu&page=${page}`;
+    await read(url);
+    // Another order, an unknown parameter, a repeated one (the handler reads the first).
+    for (const same of [`leaderboard?page=${page}&region=eu`, `leaderboard?region=eu&x=1&page=${page}`, `leaderboard?region=eu&page=${page}&region=na`])
+      expect((await read(`https://example.com/api/${same}`)).queries).toBe(0);
+    expect((await read(`https://example.com/api/leaderboard?region=na&page=${page}`)).queries).toBeGreaterThan(0);
+    expect((await read(`https://example.com/api/leaderboard?region=eu&page=${page}&min=1`)).queries).toBeGreaterThan(0);
+  });
+
+  it("builds the key from the route's parameters, in their order", () => {
+    const key = (path: string) => edgeCacheKey(new URL(`https://example.com${path}`));
+    expect(key("/api/leaderboard?x=1&max=9&region=eu&tier=master&region=na")).toBe("https://example.com/api/leaderboard?region=eu&tier=master&max=9");
+    expect(key("/api/players/12/matches?before=&utm=1")).toBe("https://example.com/api/players/12/matches?before=");
+    expect(key("/api/server?region=eu")).toBe("https://example.com/api/server");
+    expect(key("/api/leaderboard")).toBe("https://example.com/api/leaderboard");
+    // Every public route says what it reads.
+    expect(Object.keys(publicReadParams).sort()).toEqual([...publicReadRoutes].sort());
   });
 });

@@ -1,6 +1,6 @@
 import { sha256 } from "../bytes";
 import type { Config } from "../config";
-import { fail, notAllowed, positiveId, readJsonObject } from "../http";
+import { fail, hasControlCharacter, notAllowed, positiveId, readJsonObject } from "../http";
 import type { Logger } from "../log";
 import { hourMs, isoSeconds } from "../time";
 import { nameKey } from "../upload/plan";
@@ -107,8 +107,6 @@ export function checkName(name: unknown, config: Pick<Config, "playerNameMaxLeng
   const trimmed = name.trim();
   if (!trimmed) return { error: "name is required" };
   if ([...trimmed].length > config.playerNameMaxLength) return { error: `name is longer than ${config.playerNameMaxLength} characters` };
-  // Control characters aren't in game names, and would garble the lists.
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return { error: "name can't contain control characters" };
+  if (hasControlCharacter(trimmed)) return { error: "name can't contain control characters" };
   return trimmed;
 }

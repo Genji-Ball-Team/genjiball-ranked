@@ -21,6 +21,8 @@ const sql = `INSERT INTO admins (name, token_hash) VALUES ('${name.replaceAll("'
 console.log(`Admin token for ${name} (shown once, keep it secret):\n\n  ${token}\n`);
 const file = join(tmpdir(), `genjiball-admin-${hash.slice(0, 8)}.sql`);
 writeFileSync(file, `${sql};\n`);
-console.log("Add the admin to the database (--local for npm run dev, --remote for the deployed one), then delete the file:\n");
-console.log(`  npx wrangler d1 execute DB --remote --file "${file}"\n`);
+console.log("Add the admin to one database with the line for it, then delete the file:\n");
+console.log(`  Local (npm run dev):  npx wrangler d1 execute DB --local --file "${file}"`);
+console.log(`  test.genjiball.us:    npx wrangler d1 execute DB --env test --remote --file "${file}"`);
+console.log(`  genjiball.us:         npx wrangler d1 execute DB --remote --file "${file}"\n`);
 console.log(`Revoke it later with: UPDATE admins SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE name = '...'`);

@@ -31,5 +31,7 @@ const statements = totals ? rebuildTotalsStatements(from, to) : rebuildPairsStat
 
 const file = join(tmpdir(), `genjiball-head-to-head-${totals ? "totals" : "matches"}-${from}-${to}.sql`);
 writeFileSync(file, statements.map((s) => `${s};\n`).join(""));
-console.log("Run it (--local for npm run dev, --remote --env test for the test server, --remote for production):\n");
-console.log(`  npx wrangler d1 execute DB --remote --file "${file}"\n`);
+console.log("Run it on one database with the line for it:\n");
+console.log(`  Local (npm run dev):  npx wrangler d1 execute DB --local --file "${file}"`);
+console.log(`  test.genjiball.us:    npx wrangler d1 execute DB --env test --remote --file "${file}"`);
+console.log(`  genjiball.us:         npx wrangler d1 execute DB --remote --file "${file}"\n`);

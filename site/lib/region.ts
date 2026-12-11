@@ -18,6 +18,8 @@ export interface Site {
   link(id: string): string;
   /** Show region `id`, and the next page without one in its URL opens it. */
   use(id: string): void;
+  /** Show region `id` on this page only: a match or tourney in another region isn't remembered. */
+  show(id: string): void;
   /** `watcher()` runs each time the page shows a region, or the region list changes. */
   watch(watcher: () => void): void;
   /** Put the region in the URL, for a link that opens the same view when it's shared. */
@@ -71,9 +73,12 @@ export function createSite(): Site {
       return url.pathname + url.search;
     },
     use(id) {
+      store.set("region", id);
+      site.show(id);
+    },
+    show(id) {
       site.region = id;
       document.documentElement.dataset.region = id;
-      store.set("region", id);
       changed();
     },
     watch(watcher) {
@@ -103,14 +108,16 @@ export function createSite(): Site {
         return location.replace(site.link(region));
       }
       // Kept for the next page only once the server knows it, so a mistyped link isn't remembered.
+      // A match or tourney page's region is that one's, not a choice, so it isn't kept.
       if (known(site.region)) {
-        store.set("region", site.region);
+        if (!site.own) store.set("region", site.region);
         return changed();
       }
       // A region that's gone, or a mistyped link: the first region instead. A match or tourney page
       // shows its own region once it's loaded, so it stays.
+      if (site.own) return site.show(first);
       site.use(first);
-      if (!site.own) location.replace(site.link(site.region));
+      location.replace(site.link(site.region));
     })
     .catch(() => {});
   return site;

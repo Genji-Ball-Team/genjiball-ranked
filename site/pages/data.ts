@@ -3,6 +3,7 @@
 // leaderboard downloads as a CSV, read page by page from the same API the site uses.
 import "@genji-ball-team/ui/button.js";
 import { api, inRegion } from "../lib/api";
+import { csvCell } from "../lib/csv";
 import { byId, html, render, type Html } from "../lib/html";
 import { site } from "../lib/site";
 import type { Leaderboard } from "../lib/types";
@@ -171,11 +172,6 @@ const csvColumns = [
   "lastPlayedAt",
   "inactiveSince",
 ] as const;
-
-const csvCell = (value: string | number | null): string => {
-  const text = value === null ? "" : String(value);
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 async function downloadCsv(
   button: HTMLElement & { disabled: boolean },

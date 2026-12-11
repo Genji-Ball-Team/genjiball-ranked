@@ -355,31 +355,28 @@ async function comparePage(): Promise<void> {
     search.focus();
   });
 
-  // The name search, leaving out the players already shown. The ids of the last answer's rows, by name.
-  let found = new Map<string, number>();
+  // The name search, leaving out the players already shown. The ids of the last answer's rows, by
+  // row: `pick` hands back the row itself, and two players can share a name.
+  let found = new Map<SearchItem, number>();
   search.addEventListener("query", (event) => {
     const { query, signal, answer, fail } = (event as CustomEvent<SearchQuery>).detail;
     api<FoundPlayers>(`players?search=${encodeURIComponent(query)}&${inRegion()}`, { signal })
       .then((result) => {
         const rest = result.players.filter((p) => !ids.includes(p.id));
-        found = new Map(rest.map((p) => [p.name, p.id]));
-        answer(
-          rest.map(
-            (p): SearchItem => ({
-              name: p.name,
-              tier: tierName(p.tier),
-              note: p.matchedAlias ? `was ${p.matchedAlias}` : undefined,
-              detail: rating(p.rating),
-            }),
-          ),
+        found = new Map(
+          rest.map((p): [SearchItem, number] => [
+            { name: p.name, tier: tierName(p.tier), note: p.matchedAlias ? `was ${p.matchedAlias}` : undefined, detail: rating(p.rating) },
+            p.id,
+          ]),
         );
+        answer([...found.keys()]);
       })
       .catch(() => {
         if (!signal.aborted) fail();
       });
   });
   search.addEventListener("pick", (event) => {
-    const id = found.get((event as CustomEvent<SearchItem>).detail.name);
+    const id = found.get((event as CustomEvent<SearchItem>).detail);
     if (id === undefined || ids.length >= compareMax) return;
     ids = [...ids, id];
     search.value = "";

@@ -312,6 +312,27 @@ describe("parseLog: rounds", () => {
     expect(match.rounds.map((r) => r.number)).toEqual([2]);
     expect(match.problems.map((p) => p.message)).toEqual(["round 1 has no ROUND_END before round 2"]);
   });
+
+  it("keeps the first of two finished rounds with the same number", () => {
+    const match = parse(
+      log(
+        ...header,
+        ...players,
+        "ROUND_START|2|1|1,2",
+        "ELIM|3|1|2|1|2",
+        "ROUND_END|3|1|1|WIN",
+        "ROUND_START|4|1|1,2",
+        "ELIM|5|1|1|1|2",
+        "ROUND_END|5|1|2|WIN",
+      ),
+    ).matches[0]!;
+    expect(match.rounds.map((r) => r.number)).toEqual([1]);
+    expect(match.problems.map((p) => p.message)).toEqual([
+      "ROUND_START: round 1 was already played",
+      "ELIM: round 1 isn't in progress",
+      "ROUND_END: round 1 isn't in progress",
+    ]);
+  });
 });
 
 describe("parseLog: players", () => {
