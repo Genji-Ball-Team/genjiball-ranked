@@ -37,6 +37,49 @@ export const publicReadRoutes: readonly string[] = [
   "screenshots",
 ];
 
+/**
+ * The query parameters the public read routes read (src/site/handler.ts, src/site/boardFilter.ts),
+ * by first path segment, in the order the edge cache's key lists them. Any other parameter changes
+ * nothing in the answer, so it's left out of the key: `?x=1` doesn't cost a new set of D1 reads. A
+ * route that starts reading a parameter adds it here, or every value of it gets the first one's answer.
+ */
+export const publicReadParams: Readonly<Record<string, readonly string[]>> = {
+  health: [],
+  server: [],
+  leaderboard: ["region", "page", "tier", "active", "played", "rounds", "min", "max"],
+  titles: ["region"],
+  tiers: ["players"],
+  // `players?search=`, and a player's page, matches (`before`), history, stats and duels (`vs`).
+  players: ["region", "search", "before", "vs"],
+  // The feed (`after`, `limit`); a match by id reads none.
+  matches: ["region", "after", "limit"],
+  tourneys: ["region", "page"],
+  lobbies: ["region"],
+  "head-to-head": ["region", "a", "b"],
+  records: ["region"],
+  recent: ["region", "before", "limit", "player"],
+  duels: ["region", "before"],
+  rules: [],
+  "rank-tags": ["region"],
+  screenshots: [],
+};
+
+/**
+ * The edge cache's key for a public read: its path, and of its query only the parameters its route
+ * reads (`publicReadParams`), in that order, each with its first value as the handler reads it
+ * (`?region=` and no region are two keys, as they can be two answers).
+ */
+export function edgeCacheKey(url: URL): string {
+  const known = publicReadParams[url.pathname.split("/")[2] ?? ""] ?? [];
+  const query = new URLSearchParams();
+  for (const name of known) {
+    const value = url.searchParams.get(name);
+    if (value !== null) query.append(name, value);
+  }
+  const search = query.toString();
+  return `${url.origin}${url.pathname}${search ? `?${search}` : ""}`;
+}
+
 /** First path segments that need a token: never public, whatever `publicReadRoutes` says. */
 export const privateRoutes: readonly string[] = ["admin", "host", "upload", "bot"];
 
@@ -129,9 +172,10 @@ export async function withPublicHeaders(request: Request, response: Response, co
 }
 
 /**
- * A public read through Cloudflare's cache in this data centre (`publicEdgeCache`): the first `GET` of
- * a URL runs `answer`, and every visitor's `GET` of it until its `Cache-Control` lifetime ends gets
- * that copy, with no D1 read. Keyed by the URL alone: no public route reads a request header. Only a
+ * A public read through Cloudflare's cache in this data centre (`publicEdgeCache`): the first `GET` (or
+ * `HEAD`) of a URL runs `answer`, and every visitor's of it until its `Cache-Control` lifetime ends gets
+ * that copy, with no D1 read. Keyed by the URL alone, its query cut down to what the route reads
+ * (`edgeCacheKey`): no public route reads a request header. Only a
  * `200` that's `public` with a `max-age` is kept, never an error. A copy is answered with what's left
  * of its lifetime as its `max-age`, so a browser keeps it no longer than the first visitor's. (The
  * zone's Browser Cache TTL rewrites the `Cache-Control` of anything from the cache, and the edge sets
@@ -144,8 +188,8 @@ export async function withEdgeCache(
   config: PublicConfig,
   answer: () => Promise<Response>,
 ): Promise<Response> {
-  if (!config.publicEdgeCache || request.method !== "GET") return withPublicHeaders(request, await answer(), config);
-  const key = new Request(request.url, { method: "GET" });
+  if (!config.publicEdgeCache || !["GET", "HEAD"].includes(request.method)) return withPublicHeaders(request, await answer(), config);
+  const key = new Request(edgeCacheKey(new URL(request.url)), { method: "GET" });
   const cache = caches.default;
   const kept = await cache.match(key).catch(() => undefined);
   const copy = kept && fromEdge(kept);
