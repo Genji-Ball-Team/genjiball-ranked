@@ -723,7 +723,7 @@ describe("records: matches that stop counting", () => {
       expect(body.topHosts).toEqual([]);
       expect(body.activity.matches).toBe(0);
     } finally {
-      await db().prepare(MIGRATION_TRIGGER).run();
+      await db().prepare(migrationTrigger).run();
     }
   });
 
@@ -1065,7 +1065,7 @@ describe("records refresh", () => {
 });
 
 /** The trigger of migrations/0015_records.sql, to put back after a test drops it. */
-const MIGRATION_TRIGGER = `CREATE TRIGGER match_stats_leave AFTER UPDATE OF status, region ON matches
+const migrationTrigger = `CREATE TRIGGER match_stats_leave AFTER UPDATE OF status, region ON matches
 WHEN OLD.status = 'accepted' AND (NEW.status IS NOT 'accepted' OR NEW.region IS NOT OLD.region)
 BEGIN
   DELETE FROM match_stats WHERE match_id = NEW.id AND NEW.status IS NOT 'accepted';

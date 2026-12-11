@@ -42,15 +42,15 @@ import type { ComparedPlayer, CompareCard, MatchCard, PlayerCard } from "./types
 /** The ground: dark, `behind` drawn on it, then a lighter panel with the blade along its `edge`. */
 function panel(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   pts: [number, number][],
   edge: [number, number, number, number],
   width: number,
   behind?: () => void,
 ): void {
   ctx.fillStyle = rgba(c.bg);
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
   behind?.();
   shape(ctx, pts, rgba(c.panel));
   blade(ctx, ...edge, width);
@@ -58,13 +58,13 @@ function panel(
 
 function bar(
   ctx: CanvasRenderingContext2D,
-  H: number,
+  cardHeight: number,
   color: Rgb | null | undefined,
   width: number,
 ): void {
   if (!color) return;
   ctx.fillStyle = rgba(color);
-  ctx.fillRect(0, 0, width, H);
+  ctx.fillRect(0, 0, width, cardHeight);
 }
 
 /** "▲ 120 last 14 matches", right-aligned on `x`, as a block. */
@@ -161,8 +161,8 @@ function figureColumn(
 
 export function playerCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: PlayerCard,
   tall: boolean,
   on: Show<PlayerPart>,
@@ -173,25 +173,25 @@ export function playerCard(
   const ghostRank = on.has("rank") && d.rank ? `#${d.rank}` : null;
   if (!tall) {
     const pad = 64;
-    const right = figureColumn(ctx, d, on, W - pad, 300, 1, look?.light ?? null);
+    const right = figureColumn(ctx, d, on, cardWidth - pad, 300, 1, look?.light ?? null);
     // Nothing on the right: the panel takes most of the card.
     const edge = right.length ? 650 : 900;
     const max = edge - pad - 50;
     panel(
       ctx,
-      W,
-      H,
+      cardWidth,
+      cardHeight,
       [
         [0, 0],
         [edge + 140, 0],
-        [edge, H],
-        [0, H],
+        [edge, cardHeight],
+        [0, cardHeight],
       ],
-      [edge, H, edge + 140, 0],
+      [edge, cardHeight, edge + 140, 0],
       4,
-      () => ghostRank && ghost(ctx, ghostRank, W + 30, H + 110, 520),
+      () => ghostRank && ghost(ctx, ghostRank, cardWidth + 30, cardHeight + 110, 520),
     );
-    bar(ctx, H, look?.light ?? tier?.color, 12);
+    bar(ctx, cardHeight, look?.light ?? tier?.color, 12);
     header(ctx, pad, 74, 22, d.region);
     stack(
       [
@@ -214,28 +214,36 @@ export function playerCard(
       1.8,
     );
     stack(right, 110, 548, "center", 1.6);
-    footer(ctx, W, 592, 22, "right", W - pad);
+    footer(ctx, cardWidth, 592, 22, "right", cardWidth - pad);
     return;
   }
   const pad = 80;
-  const right = figureColumn(ctx, d, on, W - pad, W - pad * 2, 1.55, look?.light ?? null);
+  const right = figureColumn(
+    ctx,
+    d,
+    on,
+    cardWidth - pad,
+    cardWidth - pad * 2,
+    1.55,
+    look?.light ?? null,
+  );
   // The panel reaches lower when there's little under it.
   const low = right.length ? 0 : 420;
   panel(
     ctx,
-    W,
-    H,
+    cardWidth,
+    cardHeight,
     [
       [0, 0],
-      [W, 0],
-      [W, 1020 + low],
+      [cardWidth, 0],
+      [cardWidth, 1020 + low],
       [0, 1200 + low],
     ],
-    [0, 1200 + low, W, 1020 + low],
+    [0, 1200 + low, cardWidth, 1020 + low],
     6,
-    () => ghostRank && ghost(ctx, ghostRank, W + 40, H + 200, 900),
+    () => ghostRank && ghost(ctx, ghostRank, cardWidth + 40, cardHeight + 200, 900),
   );
-  bar(ctx, H, look?.light ?? tier?.color, 16);
+  bar(ctx, cardHeight, look?.light ?? tier?.color, 16);
   header(ctx, pad, 150, 34, d.region);
   stack(
     [
@@ -244,13 +252,13 @@ export function playerCard(
         ctx,
         d.name,
         pad,
-        { size: 200, weight: 800, narrow: true, max: W - pad * 2, fill: look?.name },
+        { size: 200, weight: 800, narrow: true, max: cardWidth - pad * 2, fill: look?.name },
         60,
         0.2,
       ),
       tier && chipBlock(ctx, tier, pad, 40, "left", 50),
-      inlineBlock(ctx, stats, pad, W - pad * 2, 84, 64, 110),
-      on.has("form") && formBlock(ctx, d.form, pad, W - pad * 2, 72, "left", 70, 10),
+      inlineBlock(ctx, stats, pad, cardWidth - pad * 2, 84, 64, 110),
+      on.has("form") && formBlock(ctx, d.form, pad, cardWidth - pad * 2, 72, "left", 70, 10),
     ],
     240,
     1000 + low,
@@ -258,13 +266,13 @@ export function playerCard(
     1.6,
   );
   stack(right, 1250, 1790, "center", 1.6);
-  footer(ctx, W, 1860, 30, "left", pad);
+  footer(ctx, cardWidth, 1860, 30, "left", pad);
 }
 
 export function matchCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: MatchCard,
   tall: boolean,
   on: Show<MatchPart>,
@@ -288,22 +296,24 @@ export function matchCard(
       table(ctx, d, on, { x, w, size: 34, rowH: 66, max: 6, prize });
     const hasTable = Boolean(standings(0, 300));
     // The more columns, the further left the blade, down to half the card.
-    const edge = hasTable ? Math.max(420, Math.min(650, W - pad - 182 - tableWidth(on, 30))) : 900;
+    const edge = hasTable
+      ? Math.max(420, Math.min(650, cardWidth - pad - 182 - tableWidth(on, 30)))
+      : 900;
     const max = edge - pad - 50;
     panel(
       ctx,
-      W,
-      H,
+      cardWidth,
+      cardHeight,
       [
         [0, 0],
         [edge + 140, 0],
-        [edge, H],
-        [0, H],
+        [edge, cardHeight],
+        [0, cardHeight],
       ],
-      [edge, H, edge + 140, 0],
+      [edge, cardHeight, edge + 140, 0],
       4,
     );
-    bar(ctx, H, prize, 12);
+    bar(ctx, cardHeight, prize, 12);
     header(ctx, pad, 74, 22, d.region);
     stack(
       [
@@ -340,14 +350,14 @@ export function matchCard(
       "center",
       1.6,
     );
-    stack([standings(edge + 182, W - edge - 182 - pad)], 110, 556, "center");
-    footer(ctx, W, 592, 22, "right", W - pad);
+    stack([standings(edge + 182, cardWidth - edge - 182 - pad)], 110, 556, "center");
+    footer(ctx, cardWidth, 592, 22, "right", cardWidth - pad);
     return;
   }
   const pad = 80;
   const standings = table(ctx, d, on, {
     x: pad,
-    w: W - pad * 2,
+    w: cardWidth - pad * 2,
     size: 50,
     rowH: 82,
     max: 7,
@@ -356,18 +366,18 @@ export function matchCard(
   const low = standings ? 0 : 520;
   panel(
     ctx,
-    W,
-    H,
+    cardWidth,
+    cardHeight,
     [
       [0, 0],
-      [W, 0],
-      [W, 900 + low],
+      [cardWidth, 0],
+      [cardWidth, 900 + low],
       [0, 1080 + low],
     ],
-    [0, 1080 + low, W, 900 + low],
+    [0, 1080 + low, cardWidth, 900 + low],
     6,
   );
-  bar(ctx, H, prize, 16);
+  bar(ctx, cardHeight, prize, 16);
   header(ctx, pad, 150, 34, d.region);
   stack(
     [
@@ -377,7 +387,7 @@ export function matchCard(
           ctx,
           facts,
           pad,
-          { size: 38, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 },
+          { size: 38, weight: 500, narrow: true, color: c.soft, max: cardWidth - pad * 2 },
           30,
         ),
       winner && cupLine(pad, 34, 110),
@@ -386,7 +396,7 @@ export function matchCard(
           ctx,
           winner,
           pad,
-          { size: 180, weight: 800, narrow: true, max: W - pad * 2, fill: nameFill },
+          { size: 180, weight: 800, narrow: true, max: cardWidth - pad * 2, fill: nameFill },
           60,
           0.2,
         ),
@@ -395,7 +405,7 @@ export function matchCard(
           ctx,
           winnerLine,
           pad,
-          { size: 46, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 },
+          { size: 46, weight: 500, narrow: true, color: c.soft, max: cardWidth - pad * 2 },
           50,
         ),
     ],
@@ -405,7 +415,7 @@ export function matchCard(
     1.6,
   );
   stack([standings], 1160, 1790, "center");
-  footer(ctx, W, 1860, 30, "left", pad);
+  footer(ctx, cardWidth, 1860, 30, "left", pad);
 }
 
 /** One player's side of a compare card, as blocks. `wide`: the rating beside the name, not under it. */
@@ -506,19 +516,19 @@ function side(
 
 export function compareCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: CompareCard,
   tall: boolean,
   on: Show<ComparePart>,
 ): void {
   const n = Math.max(1, d.players.length);
   ctx.fillStyle = rgba(c.bg);
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
   if (!tall) {
     const pad = 64;
     const slant = 70;
-    const zone = W / n;
+    const zone = cardWidth / n;
     // Every other side on the lighter panel, the blade between sides.
     for (let i = 0; i < n; i += 2) {
       const l = i * zone;
@@ -527,14 +537,14 @@ export function compareCard(
         ctx,
         [
           [i ? l + slant : 0, 0],
-          [i < n - 1 ? r + slant : W, 0],
-          [i < n - 1 ? r - slant : W, H],
-          [i ? l - slant : 0, H],
+          [i < n - 1 ? r + slant : cardWidth, 0],
+          [i < n - 1 ? r - slant : cardWidth, cardHeight],
+          [i ? l - slant : 0, cardHeight],
         ],
         rgba(c.panel),
       );
     }
-    for (let i = 1; i < n; i++) blade(ctx, i * zone - slant, H, i * zone + slant, 0, 4);
+    for (let i = 1; i < n; i++) blade(ctx, i * zone - slant, cardHeight, i * zone + slant, 0, 4);
     header(ctx, pad, 74, 22, d.region);
     const s = n > 2 ? 0.72 : 1;
     d.players.forEach((p, i) => {
@@ -542,13 +552,13 @@ export function compareCard(
       const right = (i + 1) * zone - (i < n - 1 ? slant + 40 : pad);
       stack(side(ctx, p, d.players, on, left, right - left, s), 130, 560, "center", 1.6);
     });
-    if (n === 2) vs(ctx, W / 2, H / 2 + 20, 34);
-    footer(ctx, W, 592, 22, "right", W - pad);
+    if (n === 2) vs(ctx, cardWidth / 2, cardHeight / 2 + 20, 34);
+    footer(ctx, cardWidth, 592, 22, "right", cardWidth - pad);
     return;
   }
   const pad = 80;
   const top = 240;
-  const zone = (H - top - 120) / n;
+  const zone = (cardHeight - top - 120) / n;
   const slant = 60;
   for (let i = 0; i < n; i += 2) {
     const t = top + i * zone;
@@ -557,27 +567,28 @@ export function compareCard(
       ctx,
       [
         [0, i ? t + slant : 0],
-        [W, i ? t - slant : 0],
-        [W, i < n - 1 ? b - slant : H],
-        [0, i < n - 1 ? b + slant : H],
+        [cardWidth, i ? t - slant : 0],
+        [cardWidth, i < n - 1 ? b - slant : cardHeight],
+        [0, i < n - 1 ? b + slant : cardHeight],
       ],
       rgba(c.panel),
     );
   }
-  for (let i = 1; i < n; i++) blade(ctx, 0, top + i * zone + slant, W, top + i * zone - slant, 6);
+  for (let i = 1; i < n; i++)
+    blade(ctx, 0, top + i * zone + slant, cardWidth, top + i * zone - slant, 6);
   header(ctx, pad, 150, 34, d.region);
   const s = n > 2 ? 1.2 : 1.5;
   d.players.forEach((p, i) =>
     stack(
-      side(ctx, p, d.players, on, pad, W - pad * 2, s, true),
+      side(ctx, p, d.players, on, pad, cardWidth - pad * 2, s, true),
       top + i * zone + slant + 40,
       top + (i + 1) * zone - slant - 20,
       "center",
       1.6,
     ),
   );
-  if (n === 2) vs(ctx, W - pad - 50, top + zone, 46);
-  footer(ctx, W, 1860, 30, "left", pad);
+  if (n === 2) vs(ctx, cardWidth - pad - 50, top + zone, 46);
+  footer(ctx, cardWidth, 1860, 30, "left", pad);
 }
 
 /** "VS" on a disc where the sides meet. */

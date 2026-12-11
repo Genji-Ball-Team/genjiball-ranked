@@ -82,14 +82,19 @@ function bits(
 
 export function playerCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: PlayerCard,
   tall: boolean,
   on: Show<PlayerPart>,
 ): void {
   const { look, seal } = on.has("title") ? crownOf(d) : { look: null, seal: null };
-  ground(ctx, W, H, look?.glow ?? (on.has("tier") ? (d.tier?.color ?? null) : null));
+  ground(
+    ctx,
+    cardWidth,
+    cardHeight,
+    look?.glow ?? (on.has("tier") ? (d.tier?.color ?? null) : null),
+  );
   const tier = on.has("tier") ? d.tier : null;
   const sealColor = look?.seal ?? c.fg;
   // The big number is the rating, or the rank when the rating's hidden.
@@ -111,13 +116,13 @@ export function playerCard(
   if (!tall) {
     const pad = 64;
     header(ctx, pad, 74, 26, d.region);
-    footer(ctx, W, 600, 20, "left", pad);
+    footer(ctx, cardWidth, 600, 20, "left", pad);
     const subW = sub.reduce((a, b) => a + measure(ctx, b.s, 28, b.weight, false) + 20, 0);
     const rightW = big ? Math.max(measure(ctx, big, 140, 700), subW) : 0;
     const busy = stats.length > 0 && series.length > 0 ? 0.8 : 1;
     // The name and the rating side by side, drawn bigger when there's room (`k`).
     const left = (k: number) => {
-      const max = W - pad * 2 - (rightW ? rightW * k + 70 : 0);
+      const max = cardWidth - pad * 2 - (rightW ? rightW * k + 70 : 0);
       return present([
         seal && label(ctx, seal, pad, 20 * k, sealColor),
         line(
@@ -134,15 +139,15 @@ export function playerCard(
     const right = (k: number) =>
       big
         ? present([
-            label(ctx, bigLabel, W - pad, 20 * k, c.muted, "right"),
+            label(ctx, bigLabel, cardWidth - pad, 20 * k, c.muted, "right"),
             line(
               ctx,
               big,
-              W - pad,
+              cardWidth - pad,
               { size: 140 * k, weight: 700, narrow: true, align: "right", color: bigColor },
               26 * k,
             ),
-            bits(ctx, sub, W - pad, 28 * k, "right", 26 * k),
+            bits(ctx, sub, cardWidth - pad, 28 * k, "right", 26 * k),
           ])
         : [];
     const h = Math.max(natural(left(1)), natural(right(1)));
@@ -159,8 +164,8 @@ export function playerCard(
     stack(
       [
         head,
-        figuresBlock(ctx, stats, pad, W - pad * 2, 54 * busy, 60),
-        chartBlock(ctx, series, pad, W - pad * 2, 100 * busy, 50),
+        figuresBlock(ctx, stats, pad, cardWidth - pad * 2, 54 * busy, 60),
+        chartBlock(ctx, series, pad, cardWidth - pad * 2, 100 * busy, 50),
       ],
       116,
       results.length ? 540 : 556,
@@ -170,14 +175,14 @@ export function playerCard(
     if (results.length) {
       const size = 30;
       const n = Math.min(results.length, 10);
-      form(ctx, results.slice(-n), W - pad - n * (size * 1.18) + size * 0.18, 578, size);
+      form(ctx, results.slice(-n), cardWidth - pad - n * (size * 1.18) + size * 0.18, 578, size);
     }
     return;
   }
   const pad = 80;
-  header(ctx, W / 2, 140, 34, d.region, "center");
-  footer(ctx, W, 1860, 30, "center");
-  const cx = W / 2;
+  header(ctx, cardWidth / 2, 140, 34, d.region, "center");
+  footer(ctx, cardWidth, 1860, 30, "center");
+  const cx = cardWidth / 2;
   const half = Math.ceil(stats.length / 2);
   const rows = stats.length > 2 ? [stats.slice(0, half), stats.slice(half)] : [stats];
   stack(
@@ -192,7 +197,7 @@ export function playerCard(
           weight: 700,
           narrow: true,
           align: "center",
-          max: W - pad * 2,
+          max: cardWidth - pad * 2,
           fill: look?.name,
         },
         60,
@@ -211,10 +216,10 @@ export function playerCard(
         ),
       bits(ctx, sub, cx, 48, "center", big ? 60 : 100),
       ...rows.map((list, i) =>
-        figuresBlock(ctx, list, pad + 40, W - pad * 2 - 40, 84, i ? 90 : 150),
+        figuresBlock(ctx, list, pad + 40, cardWidth - pad * 2 - 40, 84, i ? 90 : 150),
       ),
-      formBlock(ctx, results, cx, W - pad * 2, 72, "center", 110, 10),
-      chartBlock(ctx, series, pad, W - pad * 2, 200, 100, 1.4),
+      formBlock(ctx, results, cx, cardWidth - pad * 2, 72, "center", 110, 10),
+      chartBlock(ctx, series, pad, cardWidth - pad * 2, 200, 100, 1.4),
     ],
     230,
     1780,
@@ -225,13 +230,18 @@ export function playerCard(
 
 export function matchCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: MatchCard,
   tall: boolean,
   on: Show<MatchPart>,
 ): void {
-  ground(ctx, W, H, d.winners.length && d.tourney && on.has("tourney") ? c.gold : null);
+  ground(
+    ctx,
+    cardWidth,
+    cardHeight,
+    d.winners.length && d.tourney && on.has("tourney") ? c.gold : null,
+  );
   // A win is `up`; a tourney's winner has earned gold.
   const prize = d.tourney ? c.gold : c.up;
   const nameFill = [c.fg, d.tourney ? c.gold : c["god-cream"]];
@@ -256,11 +266,17 @@ export function matchCard(
   if (!tall) {
     const pad = 64;
     header(ctx, pad, 74, 26, d.region);
-    footer(ctx, W, 600, 20, "left", pad);
+    footer(ctx, cardWidth, 600, 20, "left", pad);
     const info = present([
       id && label(ctx, id, pad, 22, c.muted),
       facts &&
-        line(ctx, facts, pad, { size: 24, color: c.soft, max: standings ? 500 : W - pad * 2 }, 20),
+        line(
+          ctx,
+          facts,
+          pad,
+          { size: 24, color: c.soft, max: standings ? 500 : cardWidth - pad * 2 },
+          20,
+        ),
     ]);
     const win = (max: number, size: number) =>
       present([
@@ -277,7 +293,7 @@ export function matchCard(
         winnerLine && line(ctx, winnerLine, pad, { size: 28, color: c.soft, max }, 30),
       ]);
     if (!standings) {
-      const body = win(W - pad * 2, 130);
+      const body = win(cardWidth - pad * 2, 130);
       stack(
         [...info, ...body.map((b, i) => (i ? b : { ...b, gap: info.length ? 70 : 0 }))],
         120,
@@ -291,8 +307,8 @@ export function matchCard(
       ...info,
       ...win(500, 100).map((b, i) => (i ? b : { ...b, gap: info.length ? 64 : 0 })),
     ];
-    const x = leftBlocks.length ? 620 : namesOnly ? W / 2 - 220 : pad;
-    const w = leftBlocks.length ? W - x - pad : namesOnly ? 440 : W - pad * 2;
+    const x = leftBlocks.length ? 620 : namesOnly ? cardWidth / 2 - 220 : pad;
+    const w = leftBlocks.length ? cardWidth - x - pad : namesOnly ? 440 : cardWidth - pad * 2;
     stack(leftBlocks, 130, 560, "center", 1.6);
     stack(
       [fitTable(ctx, d, on, { x, w, size: 30, prize, look: "bands" }, 430)],
@@ -303,17 +319,29 @@ export function matchCard(
     return;
   }
   const pad = 80;
-  const cx = W / 2;
+  const cx = cardWidth / 2;
   header(ctx, cx, 140, 34, d.region, "center");
-  footer(ctx, W, 1860, 30, "center");
+  footer(ctx, cardWidth, 1860, 30, "center");
   const tourney = on.has("tourney") ? d.tourney : null;
   const idOnly = on.has("id") ? `Match #${d.id}` : "";
   const head = present([
     idOnly && label(ctx, idOnly, cx, 34, c.muted, "center"),
     tourney &&
-      line(ctx, tourney, cx, { size: 40, weight: 600, align: "center", max: W - pad * 2 }, 30),
+      line(
+        ctx,
+        tourney,
+        cx,
+        { size: 40, weight: 600, align: "center", max: cardWidth - pad * 2 },
+        30,
+      ),
     facts &&
-      line(ctx, facts, cx, { size: 32, color: c.soft, align: "center", max: W - pad * 2 }, 30),
+      line(
+        ctx,
+        facts,
+        cx,
+        { size: 32, color: c.soft, align: "center", max: cardWidth - pad * 2 },
+        30,
+      ),
   ]);
   const win = present([
     (winner || winnerLine) && cupRow(cx, 100, "center", head.length ? 110 : 0),
@@ -323,12 +351,25 @@ export function matchCard(
         ctx,
         winner,
         cx,
-        { size: 150, weight: 700, narrow: true, align: "center", max: W - pad * 2, fill: nameFill },
+        {
+          size: 150,
+          weight: 700,
+          narrow: true,
+          align: "center",
+          max: cardWidth - pad * 2,
+          fill: nameFill,
+        },
         60,
         standings ? 0 : 0.3,
       ),
     winnerLine &&
-      line(ctx, winnerLine, cx, { size: 40, color: c.soft, align: "center", max: W - pad * 2 }, 44),
+      line(
+        ctx,
+        winnerLine,
+        cx,
+        { size: 40, color: c.soft, align: "center", max: cardWidth - pad * 2 },
+        44,
+      ),
   ]);
   const top = [...head, ...win];
   const room = 1790 - 230 - (top.length ? natural(top) + 100 : 0);
@@ -338,7 +379,7 @@ export function matchCard(
     on,
     {
       x: namesOnly ? cx - 300 : pad,
-      w: namesOnly ? 600 : W - pad * 2,
+      w: namesOnly ? 600 : cardWidth - pad * 2,
       size: 46,
       prize,
       look: "bands",
@@ -351,13 +392,13 @@ export function matchCard(
 
 export function compareCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: CompareCard,
   tall: boolean,
   on: Show<ComparePart>,
 ): void {
-  ground(ctx, W, H, null);
+  ground(ctx, cardWidth, cardHeight, null);
   // One line a player, told apart by stroke as well as shade: solid, dashed, dotted.
   const strokes: Pick<Series, "color" | "dash">[] = [
     { color: c.fg },
@@ -369,7 +410,7 @@ export function compareCard(
   const n = d.players.length;
   const s = tall ? 1.45 : 1;
   const gap = 32 * s;
-  const colW = (W - pad * 2 - gap * (n - 1)) / n;
+  const colW = (cardWidth - pad * 2 - gap * (n - 1)) / n;
   const rows = compareRows(on);
   const series = on.has("chart")
     ? d.players.flatMap((p, i) => (p.points.length > 1 ? [{ points: p.points, ...stroke(i) }] : []))
@@ -390,13 +431,13 @@ export function compareCard(
   const step = (tall ? 54 : 38) * s * (on.has("rating") ? 1 : 1.15) * (busy < 1 ? 0.78 : 1);
   header(
     ctx,
-    tall ? W / 2 : pad,
+    tall ? cardWidth / 2 : pad,
     tall ? 140 : 74,
     tall ? 34 : 26,
     d.region,
     tall ? "center" : "left",
   );
-  footer(ctx, W, tall ? 1860 : 600, tall ? 30 : 20, tall ? "center" : "left", pad);
+  footer(ctx, cardWidth, tall ? 1860 : 600, tall ? 30 : 20, tall ? "center" : "left", pad);
   const kind = n === 2 ? "Head to head" : n > 2 ? "Compare" : "Player";
   const columns = block(0, 0, () => undefined);
   // Every column has the same parts, so one height fits all.
@@ -462,7 +503,7 @@ export function compareCard(
     );
   stack(
     [
-      label(ctx, kind, tall ? W / 2 : pad, 20 * s, c.muted, tall ? "center" : "left"),
+      label(ctx, kind, tall ? cardWidth / 2 : pad, 20 * s, c.muted, tall ? "center" : "left"),
       columns,
       tall &&
         series.length > 0 &&
@@ -471,7 +512,7 @@ export function compareCard(
         ctx,
         series,
         pad,
-        W - pad * 2,
+        cardWidth - pad * 2,
         tall ? 320 : 80,
         tall ? 40 : 30,
         tall ? 0.3 : 1.2,

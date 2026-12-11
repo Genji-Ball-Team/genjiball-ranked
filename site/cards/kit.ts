@@ -234,32 +234,39 @@ export function cup(
 /** The card's ground: dark, a glow in the title's or tier's light, faint slices across it at the logo's angle, the brand's green strip on top. */
 export function ground(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   glow: Rgb | null,
 ): void {
   ctx.fillStyle = rgba(c.bg);
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
   if (glow) {
-    const reach = Math.max(W, H) * 0.75;
-    const g = ctx.createRadialGradient(W * 0.88, H * 0.08, 0, W * 0.88, H * 0.08, reach);
+    const reach = Math.max(cardWidth, cardHeight) * 0.75;
+    const g = ctx.createRadialGradient(
+      cardWidth * 0.88,
+      cardHeight * 0.08,
+      0,
+      cardWidth * 0.88,
+      cardHeight * 0.08,
+      reach,
+    );
     g.addColorStop(0, rgba(glow, 0.2));
     g.addColorStop(1, rgba(glow, 0));
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, cardWidth, cardHeight);
   }
   ctx.save();
   ctx.strokeStyle = rgba(c.fg, 0.028);
   ctx.lineWidth = 2;
-  for (let x = -H * 1.4; x < W; x += 54) {
+  for (let x = -cardHeight * 1.4; x < cardWidth; x += 54) {
     ctx.beginPath();
-    ctx.moveTo(x, H);
-    ctx.lineTo(x + H * 1.43, 0);
+    ctx.moveTo(x, cardHeight);
+    ctx.lineTo(x + cardHeight * 1.43, 0);
     ctx.stroke();
   }
   ctx.restore();
   ctx.fillStyle = rgba(c.green);
-  ctx.fillRect(0, 0, W, 10);
+  ctx.fillRect(0, 0, cardWidth, 10);
 }
 
 export function header(
@@ -290,13 +297,13 @@ export function header(
 
 export function footer(
   ctx: CanvasRenderingContext2D,
-  W: number,
+  cardWidth: number,
   y: number,
   size: number,
   align: CanvasTextAlign = "left",
   x = 0,
 ): void {
-  text(ctx, "genjiball.us", align === "center" ? W / 2 : x, y, {
+  text(ctx, "genjiball.us", align === "center" ? cardWidth / 2 : x, y, {
     size,
     weight: 600,
     color: c.muted,

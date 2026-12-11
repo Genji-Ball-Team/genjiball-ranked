@@ -43,15 +43,27 @@ const present = (list: (Block | null | false | undefined | "")[]): Block[] =>
   list.filter((b): b is Block => Boolean(b));
 
 /** The ground, with a glow in `color` low on the right, where the line ends. */
-function ground(ctx: CanvasRenderingContext2D, W: number, H: number, color: Rgb | null): void {
+function ground(
+  ctx: CanvasRenderingContext2D,
+  cardWidth: number,
+  cardHeight: number,
+  color: Rgb | null,
+): void {
   ctx.fillStyle = rgba(c.bg);
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
   if (!color) return;
-  const g = ctx.createRadialGradient(W * 0.85, H, 0, W * 0.85, H, Math.max(W, H) * 0.75);
+  const g = ctx.createRadialGradient(
+    cardWidth * 0.85,
+    cardHeight,
+    0,
+    cardWidth * 0.85,
+    cardHeight,
+    Math.max(cardWidth, cardHeight) * 0.75,
+  );
   g.addColorStop(0, rgba(color, 0.16));
   g.addColorStop(1, rgba(color, 0));
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
 }
 
 /** The line, from the left edge to `end`, shaded down to the card's bottom; `threshold` a dashed line across. */
@@ -61,7 +73,7 @@ function climb(
   top: number,
   bottom: number,
   end: number,
-  W: number,
+  cardWidth: number,
   threshold: number | null,
 ): void {
   const color = trend(points);
@@ -78,7 +90,7 @@ function climb(
     ctx.setLineDash([width * 2, width * 1.6]);
     ctx.beginPath();
     ctx.moveTo(0, py(threshold));
-    ctx.lineTo(W, py(threshold));
+    ctx.lineTo(cardWidth, py(threshold));
     ctx.stroke();
     ctx.restore();
   }
@@ -228,8 +240,8 @@ function bigNumber(
 
 export function playerCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: PlayerCard,
   tall: boolean,
   on: Show<PlayerPart>,
@@ -240,8 +252,8 @@ export function playerCard(
   const moved = change(d.points);
   ground(
     ctx,
-    W,
-    H,
+    cardWidth,
+    cardHeight,
     (chart || on.has("change")) && moved ? moved.color : (look?.glow ?? tier?.color ?? null),
   );
   const stats = playerStats(d, on);
@@ -252,14 +264,14 @@ export function playerCard(
     const pad = 64;
     const top = 116;
     header(ctx, pad, 74, 22, d.region);
-    footer(ctx, W, 74, 22, "right", W - pad);
+    footer(ctx, cardWidth, 74, 22, "right", cardWidth - pad);
     const right = present([
-      ...bigNumber(ctx, d, on, W - pad, 150, "right", look?.light ?? null, 360),
-      on.has("change") && changeBlock(ctx, d.points, W - pad, 32, 26, "right"),
+      ...bigNumber(ctx, d, on, cardWidth - pad, 150, "right", look?.light ?? null, 360),
+      on.has("change") && changeBlock(ctx, d.points, cardWidth - pad, 32, 26, "right"),
     ]);
-    const max = W - pad * 2 - (right.length ? 400 : 0);
+    const max = cardWidth - pad * 2 - (right.length ? 400 : 0);
     // Without the line, the figures go across the bottom.
-    const figures = !chart && figuresBlock(ctx, stats, pad, W - pad * 2, 56);
+    const figures = !chart && figuresBlock(ctx, stats, pad, cardWidth - pad * 2, 56);
     const left = present([
       seal && label(ctx, seal, pad, 18, look?.seal ?? c.fg),
       line(
@@ -275,41 +287,45 @@ export function playerCard(
       on.has("form") && formBlock(ctx, d.form, pad, max, 34, "left", 30, 16),
     ]);
     const need = Math.max(natural(left), natural(right));
-    const bottom = chart ? clamp(top + need + 50, 330, 420) : figures ? H - 180 : H - 50;
-    if (chart) climb(ctx, d.points, bottom, H, W - pad, W, threshold);
+    const bottom = chart
+      ? clamp(top + need + 50, 330, 420)
+      : figures
+        ? cardHeight - 180
+        : cardHeight - 50;
+    if (chart) climb(ctx, d.points, bottom, cardHeight, cardWidth - pad, cardWidth, threshold);
     stack(left, top, chart ? bottom - 30 : bottom, "center", 1.8);
     stack(right, top, chart ? bottom - 30 : bottom, "center", 1.6);
     if (figures) {
       ctx.fillStyle = rgba(c.line);
-      ctx.fillRect(pad, H - 160, W - pad * 2, 2);
-      stack([figures], H - 140, H - 50);
+      ctx.fillRect(pad, cardHeight - 160, cardWidth - pad * 2, 2);
+      stack([figures], cardHeight - 140, cardHeight - 50);
     }
     return;
   }
   const pad = 80;
   const top = 230;
   header(ctx, pad, 150, 34, d.region);
-  footer(ctx, W, 150, 30, "right", W - pad);
+  footer(ctx, cardWidth, 150, 30, "right", cardWidth - pad);
   const blocks = present([
     seal && label(ctx, seal, pad, 28, look?.seal ?? c.fg),
     line(
       ctx,
       d.name,
       pad,
-      { size: 190, weight: 800, narrow: true, max: W - pad * 2, fill: look?.name },
+      { size: 190, weight: 800, narrow: true, max: cardWidth - pad * 2, fill: look?.name },
       50,
       0.2,
     ),
-    tagRow(ctx, tier, rankNote, pad, 40, 48, 50, W - pad),
-    ...bigNumber(ctx, d, on, pad, 280, "left", look?.light ?? null, W - pad * 2).map((b, i) =>
-      i ? b : { ...b, gap: 130 },
+    tagRow(ctx, tier, rankNote, pad, 40, 48, 50, cardWidth - pad),
+    ...bigNumber(ctx, d, on, pad, 280, "left", look?.light ?? null, cardWidth - pad * 2).map(
+      (b, i) => (i ? b : { ...b, gap: 130 }),
     ),
     on.has("change") && changeBlock(ctx, d.points, pad, 56, 50),
-    inlineBlock(ctx, stats, pad, W - pad * 2, 80, 64, 110),
-    on.has("form") && formBlock(ctx, d.form, pad, W - pad * 2, 70, "left", 90, 12),
+    inlineBlock(ctx, stats, pad, cardWidth - pad * 2, 80, 64, 110),
+    on.has("form") && formBlock(ctx, d.form, pad, cardWidth - pad * 2, 70, "left", 90, 12),
   ]);
-  const bottom = chart ? clamp(top + natural(blocks) + 90, 820, 1320) : H - 120;
-  if (chart) climb(ctx, d.points, bottom, H, W - pad, W, threshold);
+  const bottom = chart ? clamp(top + natural(blocks) + 90, 820, 1320) : cardHeight - 120;
+  if (chart) climb(ctx, d.points, bottom, cardHeight, cardWidth - pad, cardWidth, threshold);
   stack(blocks, top, chart ? bottom - 60 : bottom, "center", 1.6);
 }
 
@@ -450,13 +466,13 @@ function standings(
 
 export function matchCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: MatchCard,
   tall: boolean,
   on: Show<MatchPart>,
 ): void {
-  ground(ctx, W, H, d.tourney && on.has("tourney") ? c.gold : null);
+  ground(ctx, cardWidth, cardHeight, d.tourney && on.has("tourney") ? c.gold : null);
   const prize = d.tourney ? c.gold : c.up;
   const winner = on.has("winner") ? d.winners.join(" & ") : "";
   const winnerLine = on.has("winnerLine") ? d.winnerLine : "";
@@ -470,14 +486,14 @@ export function matchCard(
     const pad = 64;
     const top = 116;
     header(ctx, pad, 74, 22, d.region);
-    footer(ctx, W, 74, 22, "right", W - pad);
+    footer(ctx, cardWidth, 74, 22, "right", cardWidth - pad);
     const right = present([
-      id && label(ctx, id, W - pad, 20, c.muted, "right"),
+      id && label(ctx, id, cardWidth - pad, 20, c.muted, "right"),
       tourney &&
         line(
           ctx,
           tourney,
-          W - pad,
+          cardWidth - pad,
           { size: 28, weight: 600, narrow: true, align: "right", max: 420 },
           24,
         ),
@@ -485,12 +501,12 @@ export function matchCard(
         line(
           ctx,
           facts,
-          W - pad,
+          cardWidth - pad,
           { size: 24, weight: 500, narrow: true, color: c.soft, align: "right", max: 420 },
           22,
         ),
     ]);
-    const max = W - pad * 2 - (right.length ? 460 : 0);
+    const max = cardWidth - pad * 2 - (right.length ? 460 : 0);
     const left = present([
       winner && label(ctx, winLabel, pad, 20, prize),
       winner &&
@@ -506,26 +522,32 @@ export function matchCard(
         line(ctx, winnerLine, pad, { size: 30, weight: 500, narrow: true, color: c.soft, max }, 26),
     ]);
     const need = Math.max(natural(left), natural(right));
-    const split = body ? clamp(top + need + 40, 210, 290) : H - 50;
+    const split = body ? clamp(top + need + 40, 210, 290) : cardHeight - 50;
     stack(left, top, body ? split - 30 : split, "center", 1.6);
     stack(right, top, body ? split - 30 : split, "center", 1.6);
-    if (body) standings(ctx, d, on, pad, split, H - 40, W - pad * 2, 26, 8, prize);
+    if (body) standings(ctx, d, on, pad, split, cardHeight - 40, cardWidth - pad * 2, 26, 8, prize);
     return;
   }
   const pad = 80;
   const top = 230;
   header(ctx, pad, 150, 34, d.region);
-  footer(ctx, W, 150, 30, "right", W - pad);
+  footer(ctx, cardWidth, 150, 30, "right", cardWidth - pad);
   const blocks = present([
     id && label(ctx, id, pad, 30, c.muted),
     tourney &&
-      line(ctx, tourney, pad, { size: 44, weight: 600, narrow: true, max: W - pad * 2 }, 36),
+      line(
+        ctx,
+        tourney,
+        pad,
+        { size: 44, weight: 600, narrow: true, max: cardWidth - pad * 2 },
+        36,
+      ),
     facts &&
       line(
         ctx,
         facts,
         pad,
-        { size: 38, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 },
+        { size: 38, weight: 500, narrow: true, color: c.soft, max: cardWidth - pad * 2 },
         tourney ? 26 : 36,
       ),
     winner && label(ctx, winLabel, pad, 32, prize, "left", id || tourney || facts ? 130 : 0),
@@ -534,7 +556,7 @@ export function matchCard(
         ctx,
         winner,
         pad,
-        { size: 170, weight: 800, narrow: true, max: W - pad * 2, fill: nameFill },
+        { size: 170, weight: 800, narrow: true, max: cardWidth - pad * 2, fill: nameFill },
         46,
         0.3,
       ),
@@ -543,37 +565,37 @@ export function matchCard(
         ctx,
         winnerLine,
         pad,
-        { size: 44, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 },
+        { size: 44, weight: 500, narrow: true, color: c.soft, max: cardWidth - pad * 2 },
         winner ? 40 : 130,
       ),
   ]);
   // A table goes under the rest; the bars take the bottom of the card.
   const bars = body && on.has("changes");
   if (body && !bars) {
-    const room = H - 120 - top - natural(blocks) - 110;
+    const room = cardHeight - 120 - top - natural(blocks) - 110;
     const t = fitTable(
       ctx,
       d,
       on,
-      { x: pad, w: W - pad * 2, size: 40, prize, look: "rules", head: true },
+      { x: pad, w: cardWidth - pad * 2, size: 40, prize, look: "rules", head: true },
       room,
     );
     if (t) blocks.push({ ...t, gap: blocks.length ? 110 : 0 });
   }
-  const split = bars ? clamp(top + natural(blocks) + 120, 560, 1000) : H - 120;
+  const split = bars ? clamp(top + natural(blocks) + 120, 560, 1000) : cardHeight - 120;
   stack(blocks, top, bars ? split - 60 : split, "center", 1.6);
-  if (bars) standings(ctx, d, on, pad, split, H - 80, W - pad * 2, 40, 6, prize);
+  if (bars) standings(ctx, d, on, pad, split, cardHeight - 80, cardWidth - pad * 2, 40, 6, prize);
 }
 
 export function compareCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: CompareCard,
   tall: boolean,
   on: Show<ComparePart>,
 ): void {
-  ground(ctx, W, H, null);
+  ground(ctx, cardWidth, cardHeight, null);
   const strokes: Pick<Series, "color" | "dash">[] = [
     { color: c.fg },
     { color: c.soft, dash: "dashed" },
@@ -625,9 +647,9 @@ export function compareCard(
   if (!tall) {
     const top = 120;
     header(ctx, pad, 74, 22, d.region);
-    footer(ctx, W, 74, 22, "right", W - pad);
+    footer(ctx, cardWidth, 74, 22, "right", cardWidth - pad);
     const gap = 40;
-    const colW = (W - pad * 2 - gap * (n - 1)) / n;
+    const colW = (cardWidth - pad * 2 - gap * (n - 1)) / n;
     const columns = d.players.map((p, i) => {
       const x = pad + i * (colW + gap);
       return present([
@@ -651,16 +673,24 @@ export function compareCard(
       ]);
     });
     const need = Math.max(...columns.map(natural));
-    const split = series.length ? clamp(top + need + 40, 280, 420) : H - 50;
+    const split = series.length ? clamp(top + need + 40, 280, 420) : cardHeight - 50;
     for (const col of columns)
       stack(col, top, series.length ? split - 20 : split, series.length ? "start" : "center", 1.6);
     if (series.length)
-      lines(ctx, series, pad, split + 20, W - pad * 2, H - 40 - split - 20, series.length === 1);
+      lines(
+        ctx,
+        series,
+        pad,
+        split + 20,
+        cardWidth - pad * 2,
+        cardHeight - 40 - split - 20,
+        series.length === 1,
+      );
     return;
   }
   const top = 230;
   header(ctx, pad, 150, 34, d.region);
-  footer(ctx, W, 150, 30, "right", W - pad);
+  footer(ctx, cardWidth, 150, 30, "right", cardWidth - pad);
   const blocks = d.players.flatMap((p, i) => {
     const tier = on.has("tier") ? p.tier : null;
     const nameH = 84 * 0.72;
@@ -670,7 +700,7 @@ export function compareCard(
         const off = 160 * k;
         key(i, pad, 120, 1.4, 0).draw(y - nameH * k * 0.5 - 5 * k, k);
         const rw = on.has("rating")
-          ? text(ctx, p.rating ?? "–", W - pad, y, {
+          ? text(ctx, p.rating ?? "–", cardWidth - pad, y, {
               size: 84 * k,
               weight: 700,
               narrow: true,
@@ -682,7 +712,7 @@ export function compareCard(
           size: 84 * k,
           weight: 800,
           narrow: true,
-          max: W - pad * 2 - off - rw - 40 * k,
+          max: cardWidth - pad * 2 - off - rw - 40 * k,
         });
       }),
       tier && chipBlock(ctx, tier, pad + 160, 26, "left", 26),
@@ -690,7 +720,7 @@ export function compareCard(
         ctx,
         rows.map((row) => [row[0], row[1](p)]),
         pad + 160,
-        W - pad * 2 - 160,
+        cardWidth - pad * 2 - 160,
         56,
         56,
         40,
@@ -698,10 +728,18 @@ export function compareCard(
     ]);
   });
   const need = natural(blocks);
-  const split = series.length ? clamp(top + need + 120, 700, 1300) : H - 120;
+  const split = series.length ? clamp(top + need + 120, 700, 1300) : cardHeight - 120;
   stack(blocks, top, series.length ? split - 60 : split, "center", 1.6);
   if (series.length) {
     caps(ctx, "Rating over time", pad, split + 30, 28, c.muted);
-    lines(ctx, series, pad, split + 100, W - pad * 2, H - 120 - split - 100, series.length === 1);
+    lines(
+      ctx,
+      series,
+      pad,
+      split + 100,
+      cardWidth - pad * 2,
+      cardHeight - 120 - split - 100,
+      series.length === 1,
+    );
   }
 }

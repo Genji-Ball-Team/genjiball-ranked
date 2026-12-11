@@ -31,9 +31,9 @@ import type { CompareCard, MatchCard, PlayerCard } from "./types";
 const present = (list: (Block | null | false | undefined | "")[]): Block[] =>
   list.filter((b): b is Block => Boolean(b));
 
-function ground(ctx: CanvasRenderingContext2D, W: number, H: number): void {
+function ground(ctx: CanvasRenderingContext2D, cardWidth: number, cardHeight: number): void {
   ctx.fillStyle = rgba(c.bg);
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
 }
 
 const rule = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, color = c.border) => {
@@ -48,7 +48,7 @@ const upright = (ctx: CanvasRenderingContext2D, x: number, y: number, h: number)
 /** The top line: the brand on the left, the site (or `right`) on the right, a rule under. */
 function top(
   ctx: CanvasRenderingContext2D,
-  W: number,
+  cardWidth: number,
   pad: number,
   y: number,
   size: number,
@@ -56,8 +56,8 @@ function top(
   right = "genjiball.us",
 ): void {
   header(ctx, pad, y, size, region);
-  caps(ctx, right, W - pad, y, size * 0.85, c.muted, "right");
-  rule(ctx, pad, y + size * 1.1, W - pad * 2);
+  caps(ctx, right, cardWidth - pad, y, size * 0.85, c.muted, "right");
+  rule(ctx, pad, y + size * 1.1, cardWidth - pad * 2);
 }
 
 /** The name with the tier chip after it on the same line, as a block. */
@@ -248,14 +248,14 @@ function formRows(
 
 export function playerCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: PlayerCard,
   tall: boolean,
   on: Show<PlayerPart>,
 ): void {
   const { look, seal } = on.has("title") ? crownOf(d) : { look: null, seal: null };
-  ground(ctx, W, H);
+  ground(ctx, cardWidth, cardHeight);
   const list = playerFigures(d, on);
   const moved = change(d.points);
   const colors = new Map(
@@ -270,55 +270,58 @@ export function playerCard(
   const form = on.has("form") ? d.form : [];
   if (!tall) {
     const pad = 64;
-    top(ctx, W, pad, 74, 22, d.region);
+    top(ctx, cardWidth, pad, 74, 22, d.region);
     // The form goes beside the line when both are picked, so neither gets squeezed.
     const both = series.length > 0 && form.length > 0;
     const blocks = present([
       seal && label(ctx, seal, pad, 18, look?.seal ?? c.fg),
-      title(ctx, d, on, pad, 150, W - pad * 2, 22, 28),
-      cells(ctx, list, pad, W - pad * 2, 150, 64, 40, colors),
+      title(ctx, d, on, pad, 150, cardWidth - pad * 2, 22, 28),
+      cells(ctx, list, pad, cardWidth - pad * 2, 150, 64, 40, colors),
       both
         ? block(110, 34, (t, k) => {
-            sheetLine(ctx, series, pad, (W - pad * 2) * 0.48, 110, 16, 0, "Rating")?.draw(t, k);
+            sheetLine(ctx, series, pad, (cardWidth - pad * 2) * 0.48, 110, 16, 0, "Rating")?.draw(
+              t,
+              k,
+            );
             formRows(
               ctx,
               form,
-              pad + (W - pad * 2) * 0.54,
-              (W - pad * 2) * 0.46,
+              pad + (cardWidth - pad * 2) * 0.54,
+              (cardWidth - pad * 2) * 0.46,
               30,
               16,
               0,
               12,
             )?.draw(t + (110 * k - 60) / 2, 1);
           })
-        : sheetLine(ctx, series, pad, W - pad * 2, 110, 16, 34, "Rating"),
-      !both && formRows(ctx, form, pad, W - pad * 2, 30, 16, 34, 20),
+        : sheetLine(ctx, series, pad, cardWidth - pad * 2, 110, 16, 34, "Rating"),
+      !both && formRows(ctx, form, pad, cardWidth - pad * 2, 30, 16, 34, 20),
     ]);
-    stack(blocks, 124, H - 40, "center", 1.8);
+    stack(blocks, 124, cardHeight - 40, "center", 1.8);
     return;
   }
   const pad = 80;
-  top(ctx, W, pad, 150, 34, d.region);
+  top(ctx, cardWidth, pad, 150, 34, d.region);
   const rowH = Math.min(150, 860 / Math.max(1, list.length));
   const blocks = present([
     seal && label(ctx, seal, pad, 28, look?.seal ?? c.fg),
-    title(ctx, d, on, pad, 190, W - pad * 2, 32, 50),
-    ruledRows(ctx, list, pad, W - pad * 2, rowH, 96, 70, colors, look?.light ?? null),
-    sheetLine(ctx, series, pad, W - pad * 2, 260, 28, 70, "Rating line"),
-    formRows(ctx, form, pad, W - pad * 2, 78, 28, 70, 10),
+    title(ctx, d, on, pad, 190, cardWidth - pad * 2, 32, 50),
+    ruledRows(ctx, list, pad, cardWidth - pad * 2, rowH, 96, 70, colors, look?.light ?? null),
+    sheetLine(ctx, series, pad, cardWidth - pad * 2, 260, 28, 70, "Rating line"),
+    formRows(ctx, form, pad, cardWidth - pad * 2, 78, 28, 70, 10),
   ]);
-  stack(blocks, 250, H - 70, "center", 1.6);
+  stack(blocks, 250, cardHeight - 70, "center", 1.6);
 }
 
 export function matchCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: MatchCard,
   tall: boolean,
   on: Show<MatchPart>,
 ): void {
-  ground(ctx, W, H);
+  ground(ctx, cardWidth, cardHeight);
   const prize = d.tourney ? c.gold : c.up;
   const winner = on.has("winner") ? d.winners.join(" & ") : "";
   const facts = matchFacts(d, on);
@@ -327,10 +330,10 @@ export function matchCard(
   const winnerLine = on.has("winnerLine") ? d.winnerLine : "";
   const pad = tall ? 80 : 64;
   const s = tall ? 1.5 : 1;
-  const w = W - pad * 2;
+  const w = cardWidth - pad * 2;
   top(
     ctx,
-    W,
+    cardWidth,
     pad,
     tall ? 150 : 74,
     22 * s,
@@ -359,7 +362,7 @@ export function matchCard(
               fill: nameFill,
             });
             if (where)
-              text(ctx, where, W - pad, y, {
+              text(ctx, where, cardWidth - pad, y, {
                 size: 24,
                 weight: 500,
                 narrow: true,
@@ -406,11 +409,11 @@ export function matchCard(
       d,
       on,
       { x: pad, w, size: 28, prize, look: "rules", head: "auto" },
-      H - 40 - 130 - natural(blocks) - 40,
+      cardHeight - 40 - 130 - natural(blocks) - 40,
       blocks.length ? 40 : 0,
     );
     if (t) blocks.push(t);
-    stack(blocks, 130, H - 40, t ? "start" : "center", t ? 1.3 : 1.8);
+    stack(blocks, 130, cardHeight - 40, t ? "start" : "center", t ? 1.3 : 1.8);
     return;
   }
   if (winner) {
@@ -424,11 +427,11 @@ export function matchCard(
     d,
     on,
     { x: pad, w, size: 44, prize, look: "rules", head: "auto" },
-    H - 120 - 300 - natural(blocks) - 90,
+    cardHeight - 120 - 300 - natural(blocks) - 90,
     blocks.length ? 90 : 0,
   );
   if (t) blocks.push(t);
-  stack(blocks, 300, H - 120, t ? "start" : "center", t ? 1.5 : 1.8);
+  stack(blocks, 300, cardHeight - 120, t ? "start" : "center", t ? 1.5 : 1.8);
   caps(ctx, "genjiball.us", pad, 1860, 30, c.muted);
 
   function line(
@@ -457,18 +460,18 @@ export function matchCard(
 
 export function compareCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: CompareCard,
   tall: boolean,
   on: Show<ComparePart>,
 ): void {
-  ground(ctx, W, H);
+  ground(ctx, cardWidth, cardHeight);
   const pad = tall ? 80 : 64;
   const s = tall ? 1.5 : 1;
   top(
     ctx,
-    W,
+    cardWidth,
     pad,
     tall ? 150 : 74,
     22 * s,
@@ -479,7 +482,7 @@ export function compareCard(
   const rows = compareRows(on, true);
   // Without rows the names need no label column.
   const labelW = rows.length ? (tall ? (n > 2 ? 200 : 260) : 300) : 0;
-  const colW = (W - pad * 2 - labelW) / n;
+  const colW = (cardWidth - pad * 2 - labelW) / n;
   const colX = (i: number) => pad + labelW + (i + 1) * colW - 8;
   const strokes: Pick<Series, "color" | "dash">[] = [
     { color: c.fg },
@@ -536,7 +539,7 @@ export function compareCard(
           const r = rowH * k;
           rows.forEach((row, j) => {
             const y = t + j * r;
-            rule(ctx, pad, y, W - pad * 2, j ? c.line : c.border);
+            rule(ctx, pad, y, cardWidth - pad * 2, j ? c.line : c.border);
             caps(ctx, row[0], pad, y + r * 0.62, 18 * s * Math.min(k, 1.2), c.muted);
             d.players.forEach((p, i) => {
               const best = leads(d.players, p, row);
@@ -549,7 +552,7 @@ export function compareCard(
               });
             });
           });
-          rule(ctx, pad, t + rows.length * r, W - pad * 2);
+          rule(ctx, pad, t + rows.length * r, cardWidth - pad * 2);
         },
         0.3,
       )
@@ -559,11 +562,17 @@ export function compareCard(
         tall ? 420 : 150,
         40 * s,
         (t, k) => {
-          lines(ctx, series, pad, t, W - pad * 2, (tall ? 420 : 150) * k, false);
+          lines(ctx, series, pad, t, cardWidth - pad * 2, (tall ? 420 : 150) * k, false);
         },
         1,
       )
     : null;
-  stack(present([names, table, chart]), tall ? 280 : 130, tall ? H - 120 : H - 40, "center", 1.6);
+  stack(
+    present([names, table, chart]),
+    tall ? 280 : 130,
+    tall ? cardHeight - 120 : cardHeight - 40,
+    "center",
+    1.6,
+  );
   if (tall) caps(ctx, "genjiball.us", pad, 1860, 30, c.muted);
 }

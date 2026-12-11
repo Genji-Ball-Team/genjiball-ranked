@@ -39,16 +39,28 @@ import type { ComparePart, MatchPart, PlayerPart, Show } from "./parts";
 import type { CompareCard, MatchCard, MatchRow, PlayerCard } from "./types";
 
 /** The ground: dark, a cone of light from the top centre in `color`. */
-function ground(ctx: CanvasRenderingContext2D, W: number, H: number, color: Rgb | null): void {
+function ground(
+  ctx: CanvasRenderingContext2D,
+  cardWidth: number,
+  cardHeight: number,
+  color: Rgb | null,
+): void {
   ctx.fillStyle = rgba(c.bg);
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
   const light = color ?? c.soft;
-  const g = ctx.createRadialGradient(W / 2, -H * 0.1, 0, W / 2, -H * 0.1, H * 1.05);
+  const g = ctx.createRadialGradient(
+    cardWidth / 2,
+    -cardHeight * 0.1,
+    0,
+    cardWidth / 2,
+    -cardHeight * 0.1,
+    cardHeight * 1.05,
+  );
   g.addColorStop(0, rgba(light, color ? 0.26 : 0.12));
   g.addColorStop(0.55, rgba(light, color ? 0.06 : 0.03));
   g.addColorStop(1, rgba(light, 0));
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
 }
 
 function measure(
@@ -143,8 +155,8 @@ function bits(
 
 export function playerCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: PlayerCard,
   tall: boolean,
   on: Show<PlayerPart>,
@@ -153,7 +165,7 @@ export function playerCard(
   const look = on.has("title") ? crown.look : null;
   const seal = look ? crown.seal : null;
   const tier = on.has("tier") ? d.tier : null;
-  ground(ctx, W, H, look?.glow ?? tier?.color ?? null);
+  ground(ctx, cardWidth, cardHeight, look?.glow ?? tier?.color ?? null);
   const moved = on.has("change") ? change(d.points) : null;
   const stats = playerStats(d, on);
   const series = on.has("chart") ? playerSeries(d) : [];
@@ -165,13 +177,13 @@ export function playerCard(
       ? `#${d.rank}`
       : "";
   const rank = on.has("rank") && (on.has("rating") || !d.rank) ? rankLine(d) : "";
-  const cx = W / 2;
+  const cx = cardWidth / 2;
   const name = (size: number, gap: number) =>
     line(
       ctx,
       d.name,
       cx,
-      { size, weight: 800, narrow: true, align: "center", max: W - 160, fill: look?.name },
+      { size, weight: 800, narrow: true, align: "center", max: cardWidth - 160, fill: look?.name },
       gap,
       0.2,
     );
@@ -197,7 +209,7 @@ export function playerCard(
         const size = 30 * k;
         const shown = results.slice(-10);
         const formW = shown.length * size * 1.18 - size * 0.18;
-        const chartW = Math.min(560, W - 240 - formW - 50);
+        const chartW = Math.min(560, cardWidth - 240 - formW - 50);
         const left = cx - (chartW + 50 + formW) / 2;
         chartBlock(ctx, series, left, chartW, 80 * k, 0, 0)?.draw(top, 1);
         formBlock(ctx, shown, left + chartW + 50, formW, 30 * k, "left", 0, 10)?.draw(
@@ -221,16 +233,16 @@ export function playerCard(
           30,
           big ? 30 : 28,
         ),
-        rowBlock(ctx, stats, cx, W - 240, 40, 72, 64),
+        rowBlock(ctx, stats, cx, cardWidth - 240, 40, 72, 64),
         lineAndForm || chartBlock(ctx, series, cx - 340, 680, 90, 40),
-        !busy && formBlock(ctx, results, cx, W - 320, 36, "center", 36, 16),
+        !busy && formBlock(ctx, results, cx, cardWidth - 320, 36, "center", 36, 16),
       ],
       104,
       570,
       "center",
       1.8,
     );
-    footer(ctx, W, 600, 18, "right", W - 48);
+    footer(ctx, cardWidth, 600, 18, "right", cardWidth - 48);
     return;
   }
   header(ctx, cx, 150, 34, d.region, "center");
@@ -257,16 +269,16 @@ export function playerCard(
           { size: 42, weight: 700, narrow: true, color: moved.color, align: "center" },
           40,
         ),
-      rowBlock(ctx, stats, cx, W - 160, 84, 90, 150),
-      chartBlock(ctx, series, 140, W - 280, 280, 120),
-      formBlock(ctx, results, cx, W - 240, 72, "center", 110, 10),
+      rowBlock(ctx, stats, cx, cardWidth - 160, 84, 90, 150),
+      chartBlock(ctx, series, 140, cardWidth - 280, 280, 120),
+      formBlock(ctx, results, cx, cardWidth - 240, 72, "center", 110, 10),
     ],
     230,
     1790,
     "center",
     1.8,
   );
-  footer(ctx, W, 1860, 30, "center");
+  footer(ctx, cardWidth, 1860, 30, "center");
 }
 
 /**
@@ -365,22 +377,22 @@ function podium(
 
 export function matchCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: MatchCard,
   tall: boolean,
   on: Show<MatchPart>,
 ): void {
   const prize = d.tourney && on.has("tourney") ? c.gold : c.up;
-  ground(ctx, W, H, prize === c.gold ? c.gold : null);
-  const cx = W / 2;
+  ground(ctx, cardWidth, cardHeight, prize === c.gold ? c.gold : null);
+  const cx = cardWidth / 2;
   const winner = on.has("winner") ? d.winners.join(" & ") : "";
   const winnerLine = winner && on.has("winnerLine") ? d.winnerLine : "";
   const id = matchId(d, on);
   const facts = matchFacts(d, on);
   const podiumOn = on.has("standings") && d.rows.length > 0;
   const nameFill: Rgb[] = [c.fg, prize === c.gold ? c.gold : c["god-cream"]];
-  const max = W - 160;
+  const max = cardWidth - 160;
   const soft = (s: string, size: number, gap: number) =>
     line(ctx, s, cx, { size, weight: 500, narrow: true, color: c.soft, align: "center", max }, gap);
   // Over the podium: the match, and the winner's rounds (the name is on the top step).
@@ -426,9 +438,9 @@ export function matchCard(
     header(ctx, cx, 64, 20, d.region, "center");
     if (podiumOn) {
       const end = stack(above(24, 18), 100, 260, "start");
-      podium(ctx, d, on, cx, end + 30, H, 280, 40, 250, prize);
+      podium(ctx, d, on, cx, end + 30, cardHeight, 280, 40, 250, prize);
     } else stack(alone(64, 20, 120, 30, 1), 100, 570, "center", 1.6);
-    footer(ctx, W, 600, 18, "right", W - 48);
+    footer(ctx, cardWidth, 600, 18, "right", cardWidth - 48);
     return;
   }
   header(ctx, cx, 150, 34, d.region, "center");
@@ -438,7 +450,7 @@ export function matchCard(
       ctx,
       { ...d, rows: d.rows.slice(3) },
       on,
-      { x: 140, w: W - 280, size: 44, prize, look: "rules" },
+      { x: 140, w: cardWidth - 280, size: 44, prize, look: "rules" },
       520,
     );
     let floor = 1760;
@@ -449,7 +461,7 @@ export function matchCard(
     const end = stack(above(38, 30), 240, 600, "start");
     podium(ctx, d, on, cx, end + 80, floor, 310, 60, 760, prize);
   } else stack(alone(130, 34, 180, 46, 1.6), 240, 1790, "center", 1.6);
-  footer(ctx, W, 1860, 30, "center");
+  footer(ctx, cardWidth, 1860, 30, "center");
 }
 
 /** How the compared players' lines differ, as on the site's compare chart. */
@@ -488,14 +500,14 @@ function key(
 
 export function compareCard(
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   d: CompareCard,
   tall: boolean,
   on: Show<ComparePart>,
 ): void {
-  ground(ctx, W, H, null);
-  const cx = W / 2;
+  ground(ctx, cardWidth, cardHeight, null);
+  const cx = cardWidth / 2;
   const s = tall ? 1.5 : 1;
   const n = Math.max(1, d.players.length);
   const stroke = strokes();
@@ -506,7 +518,7 @@ export function compareCard(
   const pad = tall ? 70 : 64;
   const side = tall ? 280 : 300;
   const labelW = fight || !rows.length ? 0 : tall ? 210 : 190;
-  const colW = fight ? 2 * (side - 50 * s) : (W - pad * 2 - labelW) / n;
+  const colW = fight ? 2 * (side - 50 * s) : (cardWidth - pad * 2 - labelW) / n;
   const xs = d.players.map((_, i) =>
     fight ? cx + (i ? side : -side) : pad + labelW + colW * (i + 0.5),
   );
@@ -623,12 +635,19 @@ export function compareCard(
       names,
       ratings,
       table,
-      chartBlock(ctx, series, pad, W - pad * 2, tall ? 300 : 100, 50 * s, 1.2),
+      chartBlock(ctx, series, pad, cardWidth - pad * 2, tall ? 300 : 100, 50 * s, 1.2),
     ],
     tall ? 240 : 100,
     tall ? 1790 : 570,
     "center",
     1.8,
   );
-  footer(ctx, W, tall ? 1860 : 600, tall ? 30 : 18, tall ? "center" : "right", tall ? 0 : W - 48);
+  footer(
+    ctx,
+    cardWidth,
+    tall ? 1860 : 600,
+    tall ? 30 : 18,
+    tall ? "center" : "right",
+    tall ? 0 : cardWidth - 48,
+  );
 }
