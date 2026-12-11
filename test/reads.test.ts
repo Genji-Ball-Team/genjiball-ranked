@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { listPlayerDuelsBetween } from "../src/duels/store";
-import { readRatingsBefore } from "../src/rating/store";
+import { readHistory, readRatingsBefore } from "../src/rating/store";
 import { listFormRounds, listRatedRegions } from "../src/site/store";
 
 /**
@@ -79,6 +79,29 @@ describe("reads stay small", () => {
     expect(before.size).toBe(3);
     expect(before.get(1)?.rounds).toBe(20);
     expect(counter.rows).toBeLessThan(200);
+  });
+
+  it("reads a few matches' history through the match, not the whole board", async () => {
+    // 300 players with a history row each in 40 matches: a walk of the board's history reads 12,000.
+    await db().batch([
+      db().prepare("INSERT OR IGNORE INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', 'abc', 'trusted', 'eu')"),
+      db().prepare("INSERT OR IGNORE INTO uploads (id, host_id, content_hash, raw_log, raw_size, status) VALUES (1, 1, 'h', x'010203', 3, 'parsed')"),
+      db().prepare(
+        `INSERT INTO matches (id, upload_id, host_id, match_key, line_count, format, game_version, status, region, played_at, complete)
+         WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40)
+         SELECT i, 1, 1, 'k' || i, 1, 1, '1.3.3R', 'accepted', 'eu', '2026-01-' || printf('%02d', i) || 'T00:00:00.000Z', 1 FROM n`,
+      ),
+      db().prepare(
+        `INSERT INTO rating_history (board, player_id, match_id, played_at, mu, sigma, display, rounds, wins)
+         WITH RECURSIVE p(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM p WHERE i < 300), m(j) AS (SELECT 1 UNION ALL SELECT j + 1 FROM m WHERE j < 40)
+         SELECT 'eu', i, j, '2026-01-' || printf('%02d', j) || 'T00:00:00.000Z', 25, 8, 1000 + (i * 7 + j) % 50, j, 0 FROM p, m`,
+      ),
+    ]);
+    const { db: counted, counter } = counting();
+    const history = await readHistory(counted, "eu", [21, 22]);
+    // The primary key's order: by player, then when.
+    expect(history.map((h) => [h.playerId, h.matchId])).toEqual(Array.from({ length: 300 }, (_, i) => [[i + 1, 21], [i + 1, 22]]).flat());
+    expect(counter.rows).toBeLessThan(1500);
   });
 
   it("finds a player's duels among a page of their matches from that id range only", async () => {
