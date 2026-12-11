@@ -815,6 +815,10 @@ export interface RivalRow {
  * every opponent (`eliminations`: `kills` of theirs on another player, `deaths` by another player's
  * kill, so a fall or a self-kill is neither). Reads the player's `pair_stats` rows once (one per
  * opponent, through the primary key), and the names of the shown ones.
+ *
+ * Ranked here, not with window functions: D1 counts every row each window's sort passes on, so
+ * two `ROW_NUMBER()`s and the totals read each row about 4 times (4,038 rows on prod for a player
+ * with 923 opponents, 785,000 a day). Read once, it's 924, and the names a seek each.
  */
 export async function listRivals(
   db: D1Database,
@@ -824,39 +828,53 @@ export async function listRivals(
 ): Promise<{ mostEliminated: RivalRow[]; mostEliminatedBy: RivalRow[]; eliminations: { kills: number; deaths: number } }> {
   const { results } = await db
     .prepare(
-      `SELECT s.opponent_id AS id, p.name, s.kills, s.deaths, s.rounds, s.byKills, s.byDeaths, s.totalKills, s.totalDeaths
-       FROM (
-         SELECT opponent_id, kills, deaths, rounds,
-           ROW_NUMBER() OVER (ORDER BY kills DESC, opponent_id) AS byKills,
-           ROW_NUMBER() OVER (ORDER BY deaths DESC, opponent_id) AS byDeaths,
-           sum(kills) OVER () AS totalKills, sum(deaths) OVER () AS totalDeaths
-         FROM pair_stats WHERE region = ?1 AND player_id = ?2 AND (kills > 0 OR deaths > 0)
-       ) s JOIN players p ON p.id = s.opponent_id
-       WHERE (s.byKills <= ?3 AND s.kills > 0) OR (s.byDeaths <= ?3 AND s.deaths > 0)`,
+      `SELECT opponent_id AS id, kills, deaths, rounds
+       FROM pair_stats WHERE region = ?1 AND player_id = ?2 AND (kills > 0 OR deaths > 0)`,
     )
-    .bind(board, playerId, limit)
-    .all<{
-      id: number;
-      name: string;
-      kills: number;
-      deaths: number;
-      rounds: number;
-      byKills: number;
-      byDeaths: number;
-      totalKills: number;
-      totalDeaths: number;
-    }>();
-  const pick = (count: "kills" | "deaths", rank: "byKills" | "byDeaths") =>
-    results
-      .filter((r) => r[count] > 0 && r[rank] <= limit)
-      .sort((a, b) => a[rank] - b[rank])
-      .map((r) => ({ id: r.id, name: r.name, kills: r[count], rounds: r.rounds }));
-  // Every row carries the totals; with any kill or death, the opponent ranked first by it is shown.
-  const totals = results[0];
+    .bind(board, playerId)
+    .all<PairCounts>();
+  const rivals = rankRivals(results, limit);
+  const shown = [...new Set([...rivals.mostEliminated, ...rivals.mostEliminatedBy].map((r) => r.id))];
+  const names = new Map<number, string>();
+  if (shown.length) {
+    const { results: rows } = await db
+      .prepare("SELECT id, name FROM players WHERE id IN (SELECT value FROM json_each(?1))")
+      .bind(JSON.stringify(shown))
+      .all<{ id: number; name: string }>();
+    for (const row of rows) names.set(row.id, row.name);
+  }
+  const named = (rows: Omit<RivalRow, "name">[]): RivalRow[] =>
+    rows.filter((r) => names.has(r.id)).map((r) => ({ id: r.id, name: names.get(r.id) as string, kills: r.kills, rounds: r.rounds }));
+  return { mostEliminated: named(rivals.mostEliminated), mostEliminatedBy: named(rivals.mostEliminatedBy), eliminations: rivals.eliminations };
+}
+
+export interface PairCounts {
+  id: number;
+  kills: number;
+  deaths: number;
+  rounds: number;
+}
+
+/**
+ * The top `limit` opponents by kills (`mostEliminated`) and by deaths (`mostEliminatedBy`), most
+ * first, a tie by the lower id, only those with any; and the totals over every opponent.
+ */
+export function rankRivals(
+  pairs: readonly PairCounts[],
+  limit: number,
+): { mostEliminated: Omit<RivalRow, "name">[]; mostEliminatedBy: Omit<RivalRow, "name">[]; eliminations: { kills: number; deaths: number } } {
+  const top = (count: "kills" | "deaths") =>
+    pairs
+      .filter((p) => p[count] > 0)
+      .sort((a, b) => b[count] - a[count] || a.id - b.id)
+      .slice(0, Math.max(0, limit))
+      .map((p) => ({ id: p.id, kills: p[count], rounds: p.rounds }));
   return {
-    mostEliminated: pick("kills", "byKills"),
-    mostEliminatedBy: pick("deaths", "byDeaths"),
-    eliminations: { kills: totals?.totalKills ?? 0, deaths: totals?.totalDeaths ?? 0 },
+    mostEliminated: top("kills"),
+    mostEliminatedBy: top("deaths"),
+    // Nothing shown (a limit under 1): no totals either, as when they came with the shown rows.
+    eliminations:
+      limit < 1 ? { kills: 0, deaths: 0 } : { kills: pairs.reduce((n, p) => n + p.kills, 0), deaths: pairs.reduce((n, p) => n + p.deaths, 0) },
   };
 }
 

@@ -81,7 +81,7 @@ Events hold log ids, never player ids, so a merge doesn't touch them. Nothing is
 
 **Head-to-head cost.** Re-deriving the pairs costs what a longer copy does, per match of the merged player (the matches that move): about 280 rows written and 2,700 read for 8 players ([below](#match-stats-and-head-to-head)). For 20 matches, about 5,600 rows written on top of the 1,100 above; a merged player with a few hundred matches is a large part of a day's writes.
 
-**Queries per request.** A merge reads the admin, the two players and the shared-round check (3), then writes its batch (13): 16 queries. An undo reads the admin and merge (2), then writes its batch (12): 14 queries. Both answer `ratingsStale: true`; all rating computation runs in the cron, keeping round replay out of the free plan's 10 ms request CPU budget. A merged player page follows the whole merge chain in one recursive query, then reads the canonical page (at most 7 queries with its head-to-head rivals, independent of chain length).
+**Queries per request.** A merge reads the admin, the two players and the shared-round check (3), then writes its batch (13): 16 queries. An undo reads the admin and merge (2), then writes its batch (12): 14 queries. Both answer `ratingsStale: true`; all rating computation runs in the cron, keeping round replay out of the free plan's 10 ms request CPU budget. A merged player page follows the whole merge chain in one recursive query, then reads the canonical page (at most 8 queries with its head-to-head rivals and their names, independent of chain length).
 
 ## The match feed
 
@@ -130,7 +130,7 @@ Head-to-head records (#18) are kept as totals, because counting them at read tim
 | Region move | Up to 168: out of the old region's totals (up to 112) and into the new (56) | About 250 |
 | Rebuild of a range | About 280 a match, as a longer copy | About 2,700 a match |
 | Totals of a player range (`--totals`) | Twice their `pair_stats` rows (about 50 per regular player) | All of `match_pairs` (56 a match) and `pair_stats`, whatever the range |
-| Player page | | One `pair_stats` row per opponent met in the region (about 300 for a regular after a year), plus the shown names |
+| Player page | | One `pair_stats` row per opponent met in the region (about 300 for a regular after a year), read once and ranked in the Worker, plus the shown names by key |
 | `/api/head-to-head` | | One `pair_stats` row and the two players |
 
 So a rebuild has to run in chunks: at 280 rows a match, the 100,000 rows written a day allow about 350 matches, and about 175 on a busy day of uploads (49,000 rows, [below](#a-busy-week)). The 193 legacy matches fit in one run; past that, run a range of about 150 matches a day. A `--totals` run reads all of `match_pairs` and `pair_stats` whatever its range, since neither is indexed by player (an index would cost writes on every upload): about 150,000 rows at 2,000 matches. So use ranges as big as the day's writes allow: 500 players write about 50,000 rows.

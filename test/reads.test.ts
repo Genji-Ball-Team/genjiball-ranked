@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { listPlayerDuelsBetween } from "../src/duels/store";
 import { readHistory, readRatingsBefore } from "../src/rating/store";
-import { listFormRounds, listRatedRegions } from "../src/site/store";
+import { listFormRounds, listRatedRegions, listRivals } from "../src/site/store";
 
 /**
  * The free plan reads 5 million rows a day (docs/database.md), so a query that should seek a few rows
@@ -35,7 +35,7 @@ function counting() {
 }
 
 beforeEach(async () => {
-  await db().batch(["rating_history", "ratings", "round_players", "rounds", "match_players", "matches", "uploads", "players"].map((t) => db().prepare(`DELETE FROM ${t}`)));
+  await db().batch(["pair_stats", "rating_history", "ratings", "round_players", "rounds", "match_players", "matches", "uploads", "players"].map((t) => db().prepare(`DELETE FROM ${t}`)));
   await db().batch([
     // Players 1 to 3000, each rated on both boards and with a history row in a match they all share.
     db().prepare(`INSERT INTO players (id, name) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000) SELECT i, 'P' || i FROM n`),
@@ -102,6 +102,46 @@ describe("reads stay small", () => {
     // The primary key's order: by player, then when.
     expect(history.map((h) => [h.playerId, h.matchId])).toEqual(Array.from({ length: 300 }, (_, i) => [[i + 1, 21], [i + 1, 22]]).flat());
     expect(counter.rows).toBeLessThan(1500);
+  });
+
+  it("ranks a player's rivals from one read of their pairs, as the window functions did", async () => {
+    // Player 1 against 400 opponents, with ties, zeros and opponents only killed or only killing.
+    await db().prepare(
+      `INSERT INTO pair_stats (region, player_id, opponent_id, rounds, ahead, kills, deaths)
+       WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 401)
+       SELECT 'eu', 1, i, i % 9, 0, (i * 7) % 13, (i * 5) % 11 FROM n`,
+    ).run();
+    // The query it replaces, for the expected answer.
+    const { results } = await db()
+      .prepare(
+        `SELECT s.opponent_id AS id, p.name, s.kills, s.deaths, s.rounds, s.byKills, s.byDeaths, s.totalKills, s.totalDeaths
+         FROM (
+           SELECT opponent_id, kills, deaths, rounds,
+             ROW_NUMBER() OVER (ORDER BY kills DESC, opponent_id) AS byKills,
+             ROW_NUMBER() OVER (ORDER BY deaths DESC, opponent_id) AS byDeaths,
+             sum(kills) OVER () AS totalKills, sum(deaths) OVER () AS totalDeaths
+           FROM pair_stats WHERE region = ?1 AND player_id = ?2 AND (kills > 0 OR deaths > 0)
+         ) s JOIN players p ON p.id = s.opponent_id
+         WHERE (s.byKills <= ?3 AND s.kills > 0) OR (s.byDeaths <= ?3 AND s.deaths > 0)`,
+      )
+      .bind("eu", 1, 5)
+      .all<{ id: number; name: string; kills: number; deaths: number; rounds: number; byKills: number; byDeaths: number; totalKills: number; totalDeaths: number }>();
+    const pick = (count: "kills" | "deaths", rank: "byKills" | "byDeaths") =>
+      results
+        .filter((r) => r[count] > 0 && r[rank] <= 5)
+        .sort((a, b) => a[rank] - b[rank])
+        .map((r) => ({ id: r.id, name: r.name, kills: r[count], rounds: r.rounds }));
+    const { db: counted, counter } = counting();
+    const rivals = await listRivals(counted, "eu", 1, 5);
+    expect(rivals).toEqual({
+      mostEliminated: pick("kills", "byKills"),
+      mostEliminatedBy: pick("deaths", "byDeaths"),
+      eliminations: { kills: results[0]?.totalKills, deaths: results[0]?.totalDeaths },
+    });
+    expect(rivals.mostEliminated).toHaveLength(5);
+    // About 400 pairs and the shown names: the window functions read each pair about 4 times.
+    expect(counter.rows).toBeLessThan(450);
+    expect(await listRivals(db(), "eu", 2, 5)).toEqual({ mostEliminated: [], mostEliminatedBy: [], eliminations: { kills: 0, deaths: 0 } });
   });
 
   it("finds a player's duels among a page of their matches from that id range only", async () => {
