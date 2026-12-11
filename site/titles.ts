@@ -31,7 +31,8 @@ export function titleFx(title: TitleName, where: "row" | "profile"): string {
     return bits(
       4,
       "mist",
-      () => `left:${between(-5, 80)}%;--w:${between(150, 220)}px;--t:${between(6, 9)}s;--dx:${between(-30, 20)}px;animation-delay:${between(0, 4)}s`,
+      () =>
+        `left:${between(-5, 80)}%;--w:${between(150, 220)}px;--t:${between(6, 9)}s;--dx:${between(-30, 20)}px;animation-delay:${between(0, 4)}s`,
     );
   }
   const motes = bits(
@@ -42,7 +43,12 @@ export function titleFx(title: TitleName, where: "row" | "profile"): string {
   );
   const sparks =
     where === "row"
-      ? bits(6, "spark", () => `left:${between(3, 95)}%;top:${between(5, 80)}%;--t:${between(1.6, 3)}s;animation-delay:${between(0, 3)}s`)
+      ? bits(
+          6,
+          "spark",
+          () =>
+            `left:${between(3, 95)}%;top:${between(5, 80)}%;--t:${between(1.6, 3)}s;animation-delay:${between(0, 3)}s`,
+        )
       : "";
   return motes + sparks;
 }

@@ -10,7 +10,8 @@ import type { Rules, TitleName } from "../lib/types";
 import { start } from "../shell";
 import { titleChip } from "../titles";
 
-const stat = (label: string, value: string): Html => html`<gb-stat label="${label}">${value}</gb-stat>`;
+const stat = (label: string, value: string): Html =>
+  html`<gb-stat label="${label}">${value}</gb-stat>`;
 
 function tiers(r: Rules): Html {
   const ladder = [...r.tiers].reverse();
@@ -18,10 +19,12 @@ function tiers(r: Rules): Html {
     <h2>Tiers</h2>
     <ol class="tier-ladder">
       ${r.titles.map(
-        (t) => html`<li>${titleChip(t.label as TitleName)}<span class="muted">${t.max === 1 ? "One" : num(t.max)} per region, won in the 1v1 tourney</span></li>`,
+        (t) =>
+          html`<li>${titleChip(t.label as TitleName)}<span class="muted">${t.max === 1 ? "One" : num(t.max)} per region, won in the 1v1 tourney</span></li>`,
       )}
       ${ladder.map(
-        (t) => html`<li>${tierChip(t)}<span class="num">${num(t.threshold)}+</span>${t.siteOnly && html`<span class="muted">No rank tag in game</span>`}</li>`,
+        (t) =>
+          html`<li>${tierChip(t)}<span class="num">${num(t.threshold)}+</span>${t.siteOnly && html`<span class="muted">No rank tag in game</span>`}</li>`,
       )}
     </ol>
     <p class="note">You get a tier after ${count(r.minRankedRounds, "rated round")}. A title goes with your tier, not in place of it.</p>
@@ -30,7 +33,9 @@ function tiers(r: Rules): Html {
 
 /** The start, then each region that starts elsewhere: "914 · NA 1000". */
 function newPlayerStart(r: Rules): string {
-  const others = Object.entries(r.newPlayerRatingByRegion ?? {}).map(([region, start]) => `${region.toUpperCase()} ${num(start)}`);
+  const others = Object.entries(r.newPlayerRatingByRegion ?? {}).map(
+    ([region, start]) => `${region.toUpperCase()} ${num(start)}`,
+  );
   return [num(r.newPlayerRating), ...others].join(" · ");
 }
 
@@ -78,7 +83,12 @@ function unrated(): Html {
 
 function tourneys(t: Rules["tournament"]): Html {
   const loss = (band: Rules["tournament"]["maxLoss"][number], i: number) =>
-    stat(band.below === null ? `Most lost from ${num(t.maxLoss[i - 1]?.below ?? 0)}` : `Most lost under ${num(band.below)}`, `−${num(band.maxLoss)}`);
+    stat(
+      band.below === null
+        ? `Most lost from ${num(t.maxLoss[i - 1]?.below ?? 0)}`
+        : `Most lost under ${num(band.below)}`,
+      `−${num(band.maxLoss)}`,
+    );
   return html`<section>
     <h2>Tourneys</h2>
     <p class="lede">Tourney matches count on the same leaderboard. Their rounds are rated like any match, then the final standings count once more: rounds won and kills.</p>

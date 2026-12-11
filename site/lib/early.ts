@@ -2,14 +2,16 @@
 // still loading, rather than once it runs. `api()` (lib/api.ts) takes the answer for the same path;
 // a path no page asks for (the region changed once /api/server answered) is only a wasted read.
 
-import { boardQuery } from "./boardFilter";
+import { boardQuery } from "./board-filter";
 
 /** At most this many players: the chart tells three lines apart by stroke, and a fourth would be one too many. */
 export const compareMax = 3;
 
 /** The players a compare page's `?ids=` names: valid ids, each once, `compareMax` at most. */
 export function comparedIds(search: string): number[] {
-  const ids = (new URLSearchParams(search).get("ids") ?? "").split(",").filter((s) => /^[1-9]\d{0,15}$/.test(s));
+  const ids = (new URLSearchParams(search).get("ids") ?? "")
+    .split(",")
+    .filter((s) => /^[1-9]\d{0,15}$/.test(s));
   return [...new Set(ids)].slice(0, compareMax).map(Number);
 }
 
@@ -39,7 +41,9 @@ export function earlyPaths(pathname: string, search: string, region: string): st
     case "/leaderboard":
       return [`leaderboard?${r}&page=${page}${boardQuery(query)}`, `titles?${r}`, lobbies];
     case "/player":
-      return id ? [`players/${id}?${r}`, `players/${id}/history?${r}`, `titles?${r}`, lobbies] : [lobbies];
+      return id
+        ? [`players/${id}?${r}`, `players/${id}/history?${r}`, `titles?${r}`, lobbies]
+        : [lobbies];
     case "/match":
       return id ? [`matches/${id}`, lobbies] : [lobbies];
     case "/matches": {
@@ -56,7 +60,11 @@ export function earlyPaths(pathname: string, search: string, region: string): st
       return ["rules", lobbies];
     case "/compare":
       return [
-        ...comparedIds(search).flatMap((p) => [`players/${p}?${r}`, `players/${p}/history?${r}`, `players/${p}/stats?${r}`]),
+        ...comparedIds(search).flatMap((p) => [
+          `players/${p}?${r}`,
+          `players/${p}/history?${r}`,
+          `players/${p}/stats?${r}`,
+        ]),
         lobbies,
       ];
     case "/live":

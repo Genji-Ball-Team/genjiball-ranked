@@ -1,6 +1,6 @@
 import type { Config } from "../config";
 import type { ParsedMatch } from "../parser/types";
-import { dropsHost, unionRounds, withHostAfk, type HostAfk } from "./hostAfk";
+import { dropsHost, unionRounds, withHostAfk, type HostAfk } from "./host-afk";
 
 /**
  * What an upload does to the database, decided before anything is written. Pure: the endpoint
@@ -109,7 +109,10 @@ export const tourneyReasons = {
   roundLimit: "tourney_round_limit",
 } as const;
 
-export type PlanConfig = Pick<Config, "minMatchPlayers" | "untrustedHostUploads" | "hostAfkMaxRounds">;
+export type PlanConfig = Pick<
+  Config,
+  "minMatchPlayers" | "untrustedHostUploads" | "hostAfkMaxRounds"
+>;
 
 export interface PlanOptions {
   /** `X-Host-Afk`: the host's AFK rounds by `matchKey`. */
@@ -184,7 +187,14 @@ export function planUpload(
     const action = next.action;
     // An admin's rejection survives a longer copy of the match.
     if (copy.status === "rejected" && copy.rejection?.code === adminRejection) {
-      return { ...next, action, status: "rejected", rejection: copy.rejection, reviewReasons: [], lobbyId: null };
+      return {
+        ...next,
+        action,
+        status: "rejected",
+        rejection: copy.rejection,
+        reviewReasons: [],
+        lobbyId: null,
+      };
     }
     // So does a void. The new copy's own verdict is kept with it, for an un-void (docs/api.md).
     const status = copy.status === "void" ? "void" : next.status;
@@ -223,13 +233,19 @@ function tourneyCheck(
   } else {
     const region = copy?.region ?? context.region;
     if (lobby.tourneyStatus === "cancelled") reasons.push(tourneyReasons.cancelled);
-    if (context.hostId !== null && lobby.hostId !== context.hostId) reasons.push(tourneyReasons.wrongHost);
+    if (context.hostId !== null && lobby.hostId !== context.hostId)
+      reasons.push(tourneyReasons.wrongHost);
     if (region !== null && lobby.region !== region) reasons.push(tourneyReasons.wrongRegion);
     if (lobby.matchId !== null) reasons.push(tourneyReasons.lobbyTaken);
     if (tourney.roundLimit !== lobby.roundLimit) reasons.push(tourneyReasons.roundLimit);
   }
   if (lobby && !reasons.length) return { ...judged, lobbyId: lobby.id };
-  return { status: "review", rejection: null, reviewReasons: [...judged.reviewReasons, ...reasons], lobbyId: null };
+  return {
+    status: "review",
+    rejection: null,
+    reviewReasons: [...judged.reviewReasons, ...reasons],
+    lobbyId: null,
+  };
 }
 
 /**
@@ -239,7 +255,8 @@ function tourneyCheck(
 function oneMatchPerLobby(plans: MatchPlan[]): MatchPlan[] {
   const claimed = new Set<number>();
   return plans.map((plan) => {
-    const writes = plan.action === "insert" || plan.action === "replace" || plan.action === "refresh";
+    const writes =
+      plan.action === "insert" || plan.action === "replace" || plan.action === "refresh";
     if (plan.lobbyId === null) return plan;
     if (!writes) return { ...plan, lobbyId: null };
     if (!claimed.has(plan.lobbyId)) {
@@ -247,7 +264,12 @@ function oneMatchPerLobby(plans: MatchPlan[]): MatchPlan[] {
       return plan;
     }
     const status = plan.status === "accepted" ? "review" : plan.status;
-    return { ...plan, status, reviewReasons: [...plan.reviewReasons, tourneyReasons.lobbyTaken], lobbyId: null };
+    return {
+      ...plan,
+      status,
+      reviewReasons: [...plan.reviewReasons, tourneyReasons.lobbyTaken],
+      lobbyId: null,
+    };
   });
 }
 
@@ -278,18 +300,26 @@ function judge(
     reviewReasons: [],
   });
 
-  if (!match.matchKey) return reject("no_match_key", "GBR has no matchKey, so copies of the match can't be told apart");
+  if (!match.matchKey)
+    return reject(
+      "no_match_key",
+      "GBR has no matchKey, so copies of the match can't be told apart",
+    );
   if (match.rejection) return reject(match.rejection.code, match.rejection.message);
 
   const players = ratedPlayers(match);
   if (players < config.minMatchPlayers) {
-    const message = players === 0 ? "No rated rounds" : `${players} players in rated rounds, the minimum is ${config.minMatchPlayers}`;
+    const message =
+      players === 0
+        ? "No rated rounds"
+        : `${players} players in rated rounds, the minimum is ${config.minMatchPlayers}`;
     return reject("too_few_players", message);
   }
 
   const reviewReasons: string[] = [...match.review];
   if (trust !== "trusted") {
-    if (config.untrustedHostUploads === "reject") return reject("untrusted_host", "Uploads from untrusted hosts are rejected");
+    if (config.untrustedHostUploads === "reject")
+      return reject("untrusted_host", "Uploads from untrusted hosts are rejected");
     reviewReasons.push("untrusted_host");
   }
   return { status: reviewReasons.length ? "review" : "accepted", rejection: null, reviewReasons };
@@ -318,7 +348,9 @@ export function nameKey(name: string): string {
  * `store.ts`. Player fields are log ids, as in the log; names map to players through `aliases`.
  */
 export function matchRows(plans: readonly MatchPlan[], playedAt: string) {
-  const written = plans.filter((plan) => plan.action === "insert" || plan.action === "replace" || plan.action === "refresh");
+  const written = plans.filter(
+    (plan) => plan.action === "insert" || plan.action === "replace" || plan.action === "refresh",
+  );
   // `seen`: the name is in a match this upload brings. A `refresh` rewrites a match already stored,
   // so its names don't count as seen again (`last_seen_at`).
   const names = new Map<string, { name: string; seen: boolean }>();
@@ -402,7 +434,10 @@ export function matchRows(plans: readonly MatchPlan[], playedAt: string) {
           killerId: elim?.killerId ?? null,
           kills: stats.roundKills.get(roundKey(round.number, logId)) ?? 0,
           // Legacy logs have no DEFLECT lines: unknown, not 0.
-          deflects: match.format === 0 ? null : (stats.roundDeflects.get(roundKey(round.number, logId)) ?? 0),
+          deflects:
+            match.format === 0
+              ? null
+              : (stats.roundDeflects.get(roundKey(round.number, logId)) ?? 0),
         });
       }
     }
@@ -410,8 +445,22 @@ export function matchRows(plans: readonly MatchPlan[], playedAt: string) {
     // KILL and DEFLECT lines are kept apart by the parser, each in file order, and `time` only
     // grows through a match, so merging them by time gives the file order back.
     const merged: Omit<EventRow, "matchKey" | "seq">[] = [
-      ...match.kills.map((k) => ({ type: "KILL" as const, time: k.time, round: k.round, actor: k.attackerId, target: k.victimId, speed: null })),
-      ...match.deflects.map((d) => ({ type: "DEFLECT" as const, time: d.time, round: d.round, actor: d.id, target: d.targetId, speed: d.speed })),
+      ...match.kills.map((k) => ({
+        type: "KILL" as const,
+        time: k.time,
+        round: k.round,
+        actor: k.attackerId,
+        target: k.victimId,
+        speed: null,
+      })),
+      ...match.deflects.map((d) => ({
+        type: "DEFLECT" as const,
+        time: d.time,
+        round: d.round,
+        actor: d.id,
+        target: d.targetId,
+        speed: d.speed,
+      })),
     ].sort((a, b) => a.time - b.time);
     merged.forEach((event, seq) => events.push({ matchKey, seq, ...event }));
   }
@@ -445,7 +494,9 @@ const roundKey = (round: number, logId: number) => `${round}:${logId}`;
  */
 export function matchStats(match: ParsedMatch) {
   const elimRound = new Map<string, number>();
-  if (match.format !== 0) for (const round of match.rounds) for (const e of round.elims) elimRound.set(`${e.id}@${e.time}`, round.number);
+  if (match.format !== 0)
+    for (const round of match.rounds)
+      for (const e of round.elims) elimRound.set(`${e.id}@${e.time}`, round.number);
   const kills = new Map<number, number>();
   const roundKills = new Map<string, number>();
   const roundDeflects = new Map<string, number>();
@@ -453,7 +504,8 @@ export function matchStats(match: ParsedMatch) {
   for (const k of match.kills) {
     if (k.attackerId === null || k.attackerId === k.victimId) continue;
     add(kills, k.attackerId);
-    const round = k.round ?? (k.victimId === null ? undefined : elimRound.get(`${k.victimId}@${k.time}`));
+    const round =
+      k.round ?? (k.victimId === null ? undefined : elimRound.get(`${k.victimId}@${k.time}`));
     if (round !== undefined) add(roundKills, roundKey(round, k.attackerId));
   }
   for (const d of match.deflects) add(roundDeflects, roundKey(d.round, d.id));

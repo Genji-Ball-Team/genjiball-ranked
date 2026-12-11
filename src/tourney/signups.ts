@@ -4,7 +4,8 @@ import { fail, hasControlCharacter, notAllowed, positiveId, readJsonObject } fro
 import type { Logger } from "../log";
 import { hourMs, isoSeconds } from "../time";
 import { nameKey } from "../upload/plan";
-import { insertSignup, readSignupState, type SignupState } from "./signupStore";
+import { insertSignup, readSignupState, type SignupState } from "./signup-store";
+import { required } from "../defined";
 
 /**
  * `POST /api/tourneys/:id/signups` (#31): a player types their in-game name to say they're coming.
@@ -36,7 +37,13 @@ export function signupSummary(status: string, count: number, capacity: number) {
   return { open: status === "scheduled", count, full: capacity > 0 && count >= capacity };
 }
 
-export async function handleSignup(request: Request, db: D1Database, config: SignupConfig, log: Logger, now = new Date()): Promise<Response> {
+export async function handleSignup(
+  request: Request,
+  db: D1Database,
+  config: SignupConfig,
+  log: Logger,
+  now = new Date(),
+): Promise<Response> {
   if (request.method !== "POST") return notAllowed("POST");
   const tourneyId = positiveId(new URL(request.url).pathname.split("/")[3]);
   if (tourneyId === null) return fail(404, "not_found", "No such tourney");
@@ -46,7 +53,8 @@ export async function handleSignup(request: Request, db: D1Database, config: Sig
   const key = nameKey(name);
   const ipHash = await sha256(request.headers.get("CF-Connecting-IP") ?? "unknown");
   const since = isoSeconds(new Date(now.getTime() - hourMs));
-  const read = () => readSignupState(db, tourneyId, key, ipHash, since, config.tourneyLobbyCapacity);
+  const read = () =>
+    readSignupState(db, tourneyId, key, ipHash, since, config.tourneyLobbyCapacity);
 
   let state = await read();
   const refused = refusal(state, config);
@@ -64,12 +72,17 @@ export async function handleSignup(request: Request, db: D1Database, config: Sig
   });
   if (signedUpAt) {
     log.info("tourney sign-up", { tourney: tourneyId, name });
-    return answer(201, name, signedUpAt, true, { ...state!, count: state!.count + 1 });
+    return answer(201, name, signedUpAt, true, {
+      ...required(state),
+      count: required(state).count + 1,
+    });
   }
   // Something changed between the read and the write: the same name, the tourney started, the cap,
   // the IP's other sign-ups.
   state = await read();
-  return refusal(state, config) ?? fail(409, "conflict", "The sign-ups changed meanwhile. Try again");
+  return (
+    refusal(state, config) ?? fail(409, "conflict", "The sign-ups changed meanwhile. Try again")
+  );
 }
 
 /**
@@ -78,35 +91,67 @@ export async function handleSignup(request: Request, db: D1Database, config: Sig
  */
 function refusal(state: SignupState | null, config: SignupConfig): Response | null {
   if (!state) return fail(404, "not_found", "No such tourney");
-  if (state.existing?.removed) return fail(409, "removed", "An admin removed this name from the sign-ups");
-  if (state.existing) return answer(200, state.existing.name, state.existing.signedUpAt, false, state);
-  if (state.status !== "scheduled") return fail(409, "closed", "Sign-ups are closed: the tourney has started, ended or been cancelled");
+  if (state.existing?.removed)
+    return fail(409, "removed", "An admin removed this name from the sign-ups");
+  if (state.existing)
+    return answer(200, state.existing.name, state.existing.signedUpAt, false, state);
+  if (state.status !== "scheduled")
+    return fail(
+      409,
+      "closed",
+      "Sign-ups are closed: the tourney has started, ended or been cancelled",
+    );
   if (state.recent >= config.tourneySignupsPerHour) {
-    return fail(429, "rate_limited", `At most ${config.tourneySignupsPerHour} sign-ups an hour`, { "Retry-After": "3600" });
+    return fail(429, "rate_limited", `At most ${config.tourneySignupsPerHour} sign-ups an hour`, {
+      "Retry-After": "3600",
+    });
   }
-  if (state.stored >= config.tourneySignupsMax) return fail(409, "too_many", `This tourney has ${config.tourneySignupsMax} sign-ups: ask on the Discord`);
+  if (state.stored >= config.tourneySignupsMax)
+    return fail(
+      409,
+      "too_many",
+      `This tourney has ${config.tourneySignupsMax} sign-ups: ask on the Discord`,
+    );
   return null;
 }
 
-function answer(status: number, name: string, signedUpAt: string, created: boolean, state: SignupState): Response {
+function answer(
+  status: number,
+  name: string,
+  signedUpAt: string,
+  created: boolean,
+  state: SignupState,
+): Response {
   return Response.json(
-    { signup: { name, signedUpAt }, created, capacity: state.capacity, signups: signupSummary(state.status, state.count, state.capacity) },
+    {
+      signup: { name, signedUpAt },
+      created,
+      capacity: state.capacity,
+      signups: signupSummary(state.status, state.count, state.capacity),
+    },
     { status },
   );
 }
 
 /** The trimmed name from the body, or what's wrong with it. */
-async function readName(request: Request, config: SignupConfig): Promise<string | { error: string }> {
+async function readName(
+  request: Request,
+  config: SignupConfig,
+): Promise<string | { error: string }> {
   const body = await readJsonObject(request, config.tourneySignupBodyMaxBytes, "{ name }");
   return typeof body === "string" ? { error: body } : checkName(body.name, config);
 }
 
-/** The trimmed in-game name, or what's wrong with it. Also checks the Discord bot's (`./botSignups.ts`). */
-export function checkName(name: unknown, config: Pick<Config, "playerNameMaxLength">): string | { error: string } {
+/** The trimmed in-game name, or what's wrong with it. Also checks the Discord bot's (`./bot-signups.ts`). */
+export function checkName(
+  name: unknown,
+  config: Pick<Config, "playerNameMaxLength">,
+): string | { error: string } {
   if (typeof name !== "string") return { error: "name must be a string: your in-game name" };
   const trimmed = name.trim();
   if (!trimmed) return { error: "name is required" };
-  if ([...trimmed].length > config.playerNameMaxLength) return { error: `name is longer than ${config.playerNameMaxLength} characters` };
+  if ([...trimmed].length > config.playerNameMaxLength)
+    return { error: `name is longer than ${config.playerNameMaxLength} characters` };
   if (hasControlCharacter(trimmed)) return { error: "name can't contain control characters" };
   return trimmed;
 }

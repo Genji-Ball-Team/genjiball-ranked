@@ -1,7 +1,13 @@
 import type { Config } from "../config";
 import type { Logger } from "../log";
 import { dayMs, isoSeconds } from "../time";
-import { expireScreenshots, forgetScreenshots, listOlderThan, listOverCaps, pendingScreenshots } from "./store";
+import {
+  expireScreenshots,
+  forgetScreenshots,
+  listOlderThan,
+  listOverCaps,
+  pendingScreenshots,
+} from "./store";
 
 /**
  * Keeps the verify screenshots inside their storage caps: at most `screenshotsKept` of them and
@@ -9,17 +15,41 @@ import { expireScreenshots, forgetScreenshots, listOlderThan, listOverCaps, pend
  * oldest go first. An expired screenshot leaves its lobby's result and verified mark as they were.
  */
 
-export type ExpiryConfig = Pick<Config, "screenshotsKept" | "screenshotStorageMaxBytes" | "screenshotKeepDays" | "screenshotExpiryBatch" | "screenshotUploadGraceSeconds">;
+export type ExpiryConfig = Pick<
+  Config,
+  | "screenshotsKept"
+  | "screenshotStorageMaxBytes"
+  | "screenshotKeepDays"
+  | "screenshotExpiryBatch"
+  | "screenshotUploadGraceSeconds"
+>;
 
 /** After an upload, the only time storage grows: applies every cap. Returns the keys deleted. */
-export async function expireOverCaps(db: D1Database, proofs: R2Bucket, config: ExpiryConfig, now: Date, log: Logger): Promise<string[]> {
+export async function expireOverCaps(
+  db: D1Database,
+  proofs: R2Bucket,
+  config: ExpiryConfig,
+  now: Date,
+  log: Logger,
+): Promise<string[]> {
   await flushScreenshotDeletions(db, proofs, config, log, now);
-  const keys = await listOverCaps(db, config.screenshotsKept, config.screenshotStorageMaxBytes, cutoff(config, now));
+  const keys = await listOverCaps(
+    db,
+    config.screenshotsKept,
+    config.screenshotStorageMaxBytes,
+    cutoff(config, now),
+  );
   return remove(db, proofs, keys, config, now, log);
 }
 
 /** On the cron: deletes screenshots past `screenshotKeepDays`, through an index. Nothing to do when it's 0. */
-export async function expireOld(db: D1Database, proofs: R2Bucket, config: ExpiryConfig, now: Date, log: Logger): Promise<string[]> {
+export async function expireOld(
+  db: D1Database,
+  proofs: R2Bucket,
+  config: ExpiryConfig,
+  now: Date,
+  log: Logger,
+): Promise<string[]> {
   await flushScreenshotDeletions(db, proofs, config, log, now);
   if (config.screenshotKeepDays <= 0) return [];
   const keys = await listOlderThan(db, cutoff(config, now), config.screenshotExpiryBatch);
@@ -33,7 +63,13 @@ function cutoff(config: ExpiryConfig, now: Date): string {
 }
 
 /** Retries a bounded batch of pending deletes, retaining every failed key for the next run. */
-export async function flushScreenshotDeletions(db: D1Database, proofs: R2Bucket, config: ExpiryConfig, log: Logger, now = new Date()): Promise<void> {
+export async function flushScreenshotDeletions(
+  db: D1Database,
+  proofs: R2Bucket,
+  config: ExpiryConfig,
+  log: Logger,
+  now = new Date(),
+): Promise<void> {
   const keys = await pendingScreenshots(db, config.screenshotExpiryBatch, isoSeconds(now));
   if (!keys.length) return;
   try {
@@ -49,7 +85,14 @@ export async function flushScreenshotDeletions(db: D1Database, proofs: R2Bucket,
 }
 
 /** Queue and detach in one D1 batch, then delete R2 objects. Failures stay queued and counted. */
-async function remove(db: D1Database, proofs: R2Bucket, keys: string[], config: ExpiryConfig, now: Date, log: Logger): Promise<string[]> {
+async function remove(
+  db: D1Database,
+  proofs: R2Bucket,
+  keys: string[],
+  config: ExpiryConfig,
+  now: Date,
+  log: Logger,
+): Promise<string[]> {
   if (!keys.length) return keys;
   await expireScreenshots(db, keys, isoSeconds(now));
   await flushScreenshotDeletions(db, proofs, config, log, now);

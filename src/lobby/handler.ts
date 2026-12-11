@@ -35,7 +35,13 @@ export type LobbyConfig = Pick<
   | "lobbyBodyMaxBytes"
 >;
 
-export async function handleHostLobby(request: Request, db: D1Database, config: LobbyConfig, log: Logger, now = new Date()): Promise<Response> {
+export async function handleHostLobby(
+  request: Request,
+  db: D1Database,
+  config: LobbyConfig,
+  log: Logger,
+  now = new Date(),
+): Promise<Response> {
   if (request.method !== "PUT" && request.method !== "DELETE") {
     return notAllowed("PUT, DELETE", "Use PUT for a heartbeat, DELETE to close the lobby");
   }
@@ -63,16 +69,30 @@ export async function handleHostLobby(request: Request, db: D1Database, config: 
   });
   if (!lobby) {
     log.debug("lobby heartbeat too soon", { host: host.id });
-    return fail(429, "rate_limited", `At most one heartbeat every ${config.lobbyHeartbeatMinSeconds} seconds`, {
-      "Retry-After": String(config.lobbyHeartbeatMinSeconds),
-    });
+    return fail(
+      429,
+      "rate_limited",
+      `At most one heartbeat every ${config.lobbyHeartbeatMinSeconds} seconds`,
+      {
+        "Retry-After": String(config.lobbyHeartbeatMinSeconds),
+      },
+    );
   }
   log.debug("lobby heartbeat", { host: host.id, rowsWritten, ...lobby });
-  return Response.json({ lobby, heartbeatSeconds: config.lobbyHeartbeatSeconds, ttlSeconds: config.lobbyTtlSeconds });
+  return Response.json({
+    lobby,
+    heartbeatSeconds: config.lobbyHeartbeatSeconds,
+    ttlSeconds: config.lobbyTtlSeconds,
+  });
 }
 
 /** On the cron: deletes the lobbies whose heartbeats stopped or that were closed, once past the TTL. */
-export async function clearStaleLobbies(db: D1Database, config: Pick<Config, "lobbyTtlSeconds">, now: Date, log: Logger): Promise<void> {
+export async function clearStaleLobbies(
+  db: D1Database,
+  config: Pick<Config, "lobbyTtlSeconds">,
+  now: Date,
+  log: Logger,
+): Promise<void> {
   const deleted = await deleteStaleLobbies(db, secondsBefore(now, config.lobbyTtlSeconds));
   if (deleted) log.debug("stale lobbies deleted", { deleted });
 }
@@ -82,18 +102,28 @@ async function readHeartbeat(
   request: Request,
   config: LobbyConfig,
 ): Promise<{ players: number; name: string | null; names: string[] | null } | string> {
-  const body = await readJsonObject(request, config.lobbyBodyMaxBytes, "{ players, name?, names? }");
+  const body = await readJsonObject(
+    request,
+    config.lobbyBodyMaxBytes,
+    "{ players, name?, names? }",
+  );
   if (typeof body === "string") return body;
   const { players, name, names } = body;
-  if (!Number.isInteger(players) || (players as number) < 0 || (players as number) > config.lobbyPlayersMax) {
+  if (
+    !Number.isInteger(players) ||
+    (players as number) < 0 ||
+    (players as number) > config.lobbyPlayersMax
+  ) {
     return `players must be a whole number from 0 to ${config.lobbyPlayersMax}`;
   }
-  if (name !== undefined && name !== null && typeof name !== "string") return "name must be a string";
+  if (name !== undefined && name !== null && typeof name !== "string")
+    return "name must be a string";
   const trimmed = name?.trim() || null;
   if (trimmed !== null && [...trimmed].length > config.lobbyNameMaxLength) {
     return `name is longer than ${config.lobbyNameMaxLength} characters`;
   }
-  if (trimmed !== null && hasControlCharacter(trimmed)) return "name can't contain control characters";
+  if (trimmed !== null && hasControlCharacter(trimmed))
+    return "name can't contain control characters";
   const list = readNames(names, players as number, config);
   if (typeof list === "string") return list;
   return { players: players as number, name: trimmed, names: list };
@@ -105,7 +135,8 @@ async function readHeartbeat(
  */
 function readNames(names: unknown, players: number, config: LobbyConfig): string[] | null | string {
   if (names === undefined || names === null) return null;
-  if (!Array.isArray(names) || names.length !== players) return "names must list one name for each of the players";
+  if (!Array.isArray(names) || names.length !== players)
+    return "names must list one name for each of the players";
   const trimmed: string[] = [];
   for (const name of names) {
     if (typeof name !== "string" || !name.trim()) return "each of names must be a name";

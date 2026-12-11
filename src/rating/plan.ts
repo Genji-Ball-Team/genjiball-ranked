@@ -46,14 +46,18 @@ export interface RatingWrites {
 
 export function planRerate(input: RerateInput, config: RatingConfig): RatingWrites {
   const ratings: Ratings = new Map([...input.start].map(([id, rating]) => [id, { ...rating }]));
-  const computed = [...input.matches].sort(compareMatches).flatMap((match) => rateMatch(ratings, match, config));
+  const computed = [...input.matches]
+    .sort(compareMatches)
+    .flatMap((match) => rateMatch(ratings, match, config));
 
   const key = (entry: HistoryEntry) => `${entry.playerId}:${entry.matchId}`;
   const stored = new Map(input.history.map((entry) => [key(entry), entry]));
   const computedByKey = new Map(computed.map((entry) => [key(entry), entry]));
 
   const historyUpsert = computed.filter((entry) => !sameEntry(stored.get(key(entry)), entry));
-  const historyRemove = input.history.filter((entry) => computedByKey.get(key(entry))?.playedAt !== entry.playedAt);
+  const historyRemove = input.history.filter(
+    (entry) => computedByKey.get(key(entry))?.playedAt !== entry.playedAt,
+  );
 
   const players = new Set([...computed, ...input.history].map((entry) => entry.playerId));
   const ratingsUpsert: RatingWrites["ratingsUpsert"] = [];

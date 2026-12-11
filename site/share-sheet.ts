@@ -30,10 +30,15 @@ const formats: Record<Format, { w: number; h: number; label: string; hint: strin
 };
 const formatKey = "share-format";
 const styleKey = "share-style";
-const isFormat = (value: string | null): value is Format => value !== null && Object.hasOwn(formats, value);
+const isFormat = (value: string | null): value is Format =>
+  value !== null && Object.hasOwn(formats, value);
 
 /** A setting picked last time. Browser storage can throw (private windows, blocked cookies). */
-function kept<T extends string>(key: string, is: (value: string | null) => value is T, fallback: T): T {
+function kept<T extends string>(
+  key: string,
+  is: (value: string | null) => value is T,
+  fallback: T,
+): T {
   try {
     const value = localStorage.getItem(key);
     return is(value) ? value : fallback;
@@ -62,7 +67,9 @@ function keptParts(kind: Kind): string[] {
     const { on, seen } = raw ? (JSON.parse(raw) as { on?: unknown; seen?: unknown }) : {};
     if (!Array.isArray(on) || !Array.isArray(seen)) return defaults(kind);
     const first = defaults(kind);
-    return Object.keys(parts[kind]).filter((key) => (seen.includes(key) ? on.includes(key) : first.includes(key)));
+    return Object.keys(parts[kind]).filter((key) =>
+      seen.includes(key) ? on.includes(key) : first.includes(key),
+    );
   } catch {
     return defaults(kind);
   }
@@ -74,13 +81,26 @@ function keepParts(kind: Kind, on: readonly string[]): void {
 /** Every name on the card, so the font's other subset (latin-ext) loads for names that need it. */
 function words(card: ShareCard): string {
   const names =
-    card.kind === "player" ? [card.name] : card.kind === "match" ? [...card.winners, ...card.rows.map((r) => r.name)] : card.players.map((p) => p.name);
+    card.kind === "player"
+      ? [card.name]
+      : card.kind === "match"
+        ? [...card.winners, ...card.rows.map((r) => r.name)]
+        : card.players.map((p) => p.name);
   return [card.region, ...names].join(" ");
 }
 
-async function draw(card: ShareCard, format: Format, style: StyleName, picked: readonly string[]): Promise<Blob> {
+async function draw(
+  card: ShareCard,
+  format: Format,
+  style: StyleName,
+  picked: readonly string[],
+): Promise<Blob> {
   const { w, h } = formats[format];
-  await Promise.all([400, 500, 600, 700, 800].map((weight) => document.fonts.load(`${weight} 40px Saira`, words(card)))).catch(() => undefined);
+  await Promise.all(
+    [400, 500, 600, 700, 800].map((weight) =>
+      document.fonts.load(`${weight} 40px Saira`, words(card)),
+    ),
+  ).catch(() => undefined);
   // Read now, so the card has the colours the page has.
   refreshPalette();
   const canvas = document.createElement("canvas");
@@ -89,7 +109,9 @@ async function draw(card: ShareCard, format: Format, style: StyleName, picked: r
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("no canvas");
   drawCard(ctx, style, card, format === "story", picked);
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no image"))), "image/png"));
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("no image"))), "image/png"),
+  );
 }
 
 /** The images drawn for the current card, by style, size and parts: switching back is instant, and the previews reuse them. */
@@ -123,11 +145,14 @@ type Action = (typeof actionNames)[number];
 const linkActions: readonly Action[] = ["link", "x", "reddit", "bluesky"];
 
 // Letters and digits of any script stay; the rest (spaces, slashes) become one dash.
-const fileName = (card: ShareCard) => `genjiball-${card.file.replace(/[^\p{L}\p{N}]+/gu, "-")}-${format}.png`;
+const fileName = (card: ShareCard) =>
+  `genjiball-${card.file.replace(/[^\p{L}\p{N}]+/gu, "-")}-${format}.png`;
 
 function canShareFiles(): boolean {
   try {
-    return Boolean(navigator.canShare?.({ files: [new File([""], "x.png", { type: "image/png" })] }));
+    return Boolean(
+      navigator.canShare?.({ files: [new File([""], "x.png", { type: "image/png" })] }),
+    );
   } catch {
     return false;
   }
@@ -145,7 +170,9 @@ function say(message: string, kind: ToastKind = "success"): void {
 
 function build(): GbDialog {
   const native = canShareFiles();
-  const copyImage = Boolean((navigator.clipboard as Clipboard | undefined)?.write && window.ClipboardItem);
+  const copyImage = Boolean(
+    (navigator.clipboard as Clipboard | undefined)?.write && window.ClipboardItem,
+  );
   const button = (act: Action, label: string, primary = false) =>
     html`<gb-button data-act="${act}"${primary && html` variant="primary"`} disabled>${label}</gb-button>`;
   const dialog = document.createElement("gb-dialog") as GbDialog;
@@ -154,11 +181,13 @@ function build(): GbDialog {
   render(
     dialog,
     html`<gb-segmented label="Image size" value="${format}">${Object.entries(formats).map(
-        ([key, f]) => html`<button type="button" value="${key}" title="${f.hint}">${f.label}</button>`,
-      )}</gb-segmented>
+      ([key, f]) =>
+        html`<button type="button" value="${key}" title="${f.hint}">${f.label}</button>`,
+    )}</gb-segmented>
       <figure class="share-preview" aria-busy="true"><img alt=""></figure>
       <div class="share-styles" role="group" aria-label="Style">${Object.entries(styles).map(
-        ([key, s]) => html`<button type="button" value="${key}" aria-pressed="${key === style}"><img alt=""><span>${s.label}</span></button>`,
+        ([key, s]) =>
+          html`<button type="button" value="${key}" aria-pressed="${key === style}"><img alt=""><span>${s.label}</span></button>`,
       )}</div>
       <div class="share-show"><span aria-hidden="true">Show</span><gb-chip-select label="Show on the card"></gb-chip-select></div>
       <div class="share-actions">
@@ -187,18 +216,23 @@ function build(): GbDialog {
     void redraw();
   });
   dialog.addEventListener("click", (event) => {
-    const picked = (event.target as Element).closest<HTMLButtonElement>(".share-styles button")?.value;
+    const picked = (event.target as Element).closest<HTMLButtonElement>(
+      ".share-styles button",
+    )?.value;
     if (isStyle(picked) && picked !== style) {
       style = picked;
       keep(styleKey, style);
-      for (const b of dialog.querySelectorAll<HTMLButtonElement>(".share-styles button")) b.setAttribute("aria-pressed", String(b.value === style));
+      for (const b of dialog.querySelectorAll<HTMLButtonElement>(".share-styles button"))
+        b.setAttribute("aria-pressed", String(b.value === style));
       void redraw();
       return;
     }
     const act = (event.target as Element).closest<GbButton>("gb-button[data-act]")?.dataset.act;
     if (act && actionNames.includes(act as Action) && !(event.target as GbButton).disabled) {
-      actions[act as Action]().catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) say("That didn't work here. Try Download instead.", "error");
+      // Through a promise, so a sync action that throws is caught like an async one.
+      new Promise<void>((resolve) => resolve(actions[act as Action]())).catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === "AbortError"))
+          say("That didn't work here. Try Download instead.", "error");
       });
     }
   });
@@ -207,20 +241,25 @@ function build(): GbDialog {
 }
 
 const open = (url: string): void => void window.open(url, "_blank", "noopener");
-const post = (url: string, params: Record<string, string>): string => `${url}?${new URLSearchParams(params)}`;
+const post = (url: string, params: Record<string, string>): string =>
+  `${url}?${new URLSearchParams(params)}`;
 
-const actions: Record<Action, () => Promise<void>> = {
+const actions: Record<Action, () => Promise<void> | void> = {
   async native() {
     if (!current || !blob) return;
     const file = new File([blob], fileName(current), { type: "image/png" });
-    await navigator.share({ files: [file], title: current.title, text: `${current.text} ${current.url}` });
+    await navigator.share({
+      files: [file],
+      title: current.title,
+      text: `${current.text} ${current.url}`,
+    });
   },
   async copy() {
     if (!blob) return;
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
     say("Image copied. Paste it in Discord or anywhere else.");
   },
-  async download() {
+  download() {
     if (!current || !blob) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -234,14 +273,16 @@ const actions: Record<Action, () => Promise<void>> = {
     await navigator.clipboard.writeText(current.url);
     say("Link copied. It shows a preview in Discord and X.");
   },
-  async x() {
+  x() {
     if (current) open(post("https://x.com/intent/post", { text: current.text, url: current.url }));
   },
-  async reddit() {
-    if (current) open(post("https://www.reddit.com/submit", { url: current.url, title: current.title }));
+  reddit() {
+    if (current)
+      open(post("https://www.reddit.com/submit", { url: current.url, title: current.title }));
   },
-  async bluesky() {
-    if (current) open(post("https://bsky.app/intent/compose", { text: `${current.text} ${current.url}` }));
+  bluesky() {
+    if (current)
+      open(post("https://bsky.app/intent/compose", { text: `${current.text} ${current.url}` }));
   },
 };
 
@@ -253,7 +294,10 @@ function showParts(card: ShareCard): void {
   const signature = list.map((p) => p.key).join(",");
   if (select.dataset.parts !== signature) {
     select.dataset.parts = signature;
-    render(select, html`${list.map((p) => html`<button type="button" value="${p.key}">${p.label}</button>`)}`);
+    render(
+      select,
+      html`${list.map((p) => html`<button type="button" value="${p.key}">${p.label}</button>`)}`,
+    );
   }
   select.values = keptParts(card.kind);
 }

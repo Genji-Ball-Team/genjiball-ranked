@@ -24,11 +24,21 @@ import {
   setMatchState,
   setTournament,
 } from "./store";
-import { BadRequest, body, changedMeanwhile, regionField, rerate, text, type AdminConfig, type Context } from "./request";
+import {
+  BadRequest,
+  body,
+  changedMeanwhile,
+  regionField,
+  rerate,
+  text,
+  type AdminConfig,
+  type Context,
+} from "./request";
 import { handleDuelAdmin } from "./duels";
 import { handlePlayerAdmin } from "./players";
 import { handleTourneyAdmin } from "./tourneys";
 import { dryRunParse, recomputeRegion } from "./debug";
+import { defined } from "../defined";
 
 /**
  * `/api/admin/*`: hosts, the review queue, voiding matches, the action log (#7, docs/api.md), the
@@ -41,17 +51,27 @@ import { dryRunParse, recomputeRegion } from "./debug";
 const statuses: readonly MatchStatus[] = ["accepted", "review", "rejected", "void"];
 const settableTrust: readonly HostTrust[] = ["trusted", "untrusted"];
 
-export async function handleAdmin(request: Request, database: D1Database, proofs: R2Bucket, config: AdminConfig, log: Logger): Promise<Response> {
+export async function handleAdmin(
+  request: Request,
+  database: D1Database,
+  proofs: R2Bucket,
+  config: AdminConfig,
+  log: Logger,
+): Promise<Response> {
   // Every query counts from here: the rating after a change gets what's left (`rerate`).
   const queries = queryBudget(database, config.queriesPerRequest);
   const db = queries.db;
   const token = bearerToken(request);
-  if (!token) return fail(401, "unauthorized", "Send your admin token as Authorization: Bearer <token>");
+  if (!token)
+    return fail(401, "unauthorized", "Send your admin token as Authorization: Bearer <token>");
   const admin = await findAdmin(db, await sha256(token));
   if (!admin) return fail(401, "unauthorized", "Unknown or revoked admin token");
 
   const ctx: Context = { db, queries, proofs, config, log, admin, now: new Date() };
-  const path = new URL(request.url).pathname.replace(/^\/api\/admin\/?/, "").replace(/\/$/, "").split("/");
+  const path = new URL(request.url).pathname
+    .replace(/^\/api\/admin\/?/, "")
+    .replace(/\/$/, "")
+    .split("/");
   const method = request.method;
   const id = positiveId(path[1]);
 
@@ -61,7 +81,8 @@ export async function handleAdmin(request: Request, database: D1Database, proofs
     }
     if (path[0] === "hosts") {
       if (path.length === 1) {
-        if (method === "GET") return Response.json({ hosts: await listHosts(db, config.adminListLimit) });
+        if (method === "GET")
+          return Response.json({ hosts: await listHosts(db, config.adminListLimit) });
         if (method === "POST") return await addHost(ctx, await body(request));
         return notAllowed("GET, POST");
       }
@@ -80,10 +101,18 @@ export async function handleAdmin(request: Request, database: D1Database, proofs
         if (method !== "GET") return notAllowed("GET");
         const params = new URL(request.url).searchParams;
         const status = params.get("status") ?? "review";
-        if (!(statuses as string[]).includes(status)) return fail(400, "bad_request", `status must be one of ${statuses.join(", ")}`);
+        if (!(statuses as string[]).includes(status))
+          return fail(400, "bad_request", `status must be one of ${statuses.join(", ")}`);
         const region = askedRegion(request, config.regions, { missing: "none" });
         if (region instanceof Response) return region;
-        return Response.json({ matches: await listMatches(db, status as MatchStatus, region?.id ?? null, config.adminListLimit) });
+        return Response.json({
+          matches: await listMatches(
+            db,
+            status as MatchStatus,
+            region?.id ?? null,
+            config.adminListLimit,
+          ),
+        });
       }
       if (id !== null && path.length === 2) {
         if (method !== "GET") return notAllowed("GET");
@@ -98,7 +127,11 @@ export async function handleAdmin(request: Request, database: D1Database, proofs
         if (method !== "POST") return notAllowed("POST");
         return await changeTournament(ctx, id, await body(request));
       }
-      if (id !== null && path.length === 3 && (matchActions as string[]).includes(path[2]!)) {
+      if (
+        id !== null &&
+        path.length === 3 &&
+        (matchActions as string[]).includes(defined(path[2]))
+      ) {
         if (method !== "POST") return notAllowed("POST");
         return await changeMatch(ctx, id, path[2] as MatchAction, await body(request));
       }
@@ -125,7 +158,9 @@ export async function handleAdmin(request: Request, database: D1Database, proofs
       if (answer) return answer;
     }
     if (path.length === 1 && path[0] === "actions") {
-      return method === "GET" ? Response.json({ actions: await listActions(db, config.adminListLimit) }) : notAllowed("GET");
+      return method === "GET"
+        ? Response.json({ actions: await listActions(db, config.adminListLimit) })
+        : notAllowed("GET");
     }
   } catch (error) {
     if (error instanceof BadRequest) return fail(400, "bad_request", error.message);
@@ -142,8 +177,12 @@ async function addHost(ctx: Context, data: Record<string, unknown>): Promise<Res
   const name = text(data.name, ctx.config, "name");
   if (!name) throw new BadRequest("name is required");
   const trust = data.trust ?? "untrusted";
-  if (!(settableTrust as unknown[]).includes(trust)) throw new BadRequest(`trust must be one of ${settableTrust.join(", ")}`);
-  const region = data.region === undefined || data.region === null ? null : regionField(data.region, ctx.config, "region");
+  if (!(settableTrust as unknown[]).includes(trust))
+    throw new BadRequest(`trust must be one of ${settableTrust.join(", ")}`);
+  const region =
+    data.region === undefined || data.region === null
+      ? null
+      : regionField(data.region, ctx.config, "region");
 
   const token = newToken(ctx.config.hostTokenBytes);
   const at = isoSeconds(ctx.now);
@@ -161,7 +200,11 @@ async function addHost(ctx: Context, data: Record<string, unknown>): Promise<Res
  * `POST /api/admin/hosts/:id/region` with `{ region }` (`null`: no home region). Only changes where
  * the host's next uploads go: stored matches keep their region.
  */
-async function changeRegion(ctx: Context, hostId: number, data: Record<string, unknown>): Promise<Response> {
+async function changeRegion(
+  ctx: Context,
+  hostId: number,
+  data: Record<string, unknown>,
+): Promise<Response> {
   if (data.region === undefined) throw new BadRequest("region is required (null for none)");
   const region = data.region === null ? null : regionField(data.region, ctx.config, "region");
   const host = await findHostById(ctx.db, hostId);
@@ -173,7 +216,12 @@ async function changeRegion(ctx: Context, hostId: number, data: Record<string, u
     detail: { from: host.region, to: region },
     at: isoSeconds(ctx.now),
   });
-  ctx.log.info("admin: host region", { admin: ctx.admin.id, host: hostId, from: host.region, to: region });
+  ctx.log.info("admin: host region", {
+    admin: ctx.admin.id,
+    host: hostId,
+    from: host.region,
+    to: region,
+  });
   return Response.json({ host: { ...host, region } });
 }
 
@@ -209,7 +257,12 @@ async function changeTrust(ctx: Context, hostId: number, to: unknown): Promise<R
  * queries go (`rerate`, like the cron): a match that now counts is rated if it's the newest, and a
  * short stale tail is recomputed straight away. The cron finishes a longer one.
  */
-async function changeMatch(ctx: Context, matchId: number, action: MatchAction, data: Record<string, unknown>): Promise<Response> {
+async function changeMatch(
+  ctx: Context,
+  matchId: number,
+  action: MatchAction,
+  data: Record<string, unknown>,
+): Promise<Response> {
   const reason = text(data.reason, ctx.config, "reason");
   const match = await findMatch(ctx.db, matchId);
   if (!match) return fail(404, "not_found", "No such match");
@@ -218,7 +271,8 @@ async function changeMatch(ctx: Context, matchId: number, action: MatchAction, d
 
   const at = isoSeconds(ctx.now);
   // A rated match that stops counting: the ratings are stale from it.
-  const extra = transition.to.status === "void" ? [staleFromMatchesStatement(ctx.db, [matchId], at, true)] : [];
+  const extra =
+    transition.to.status === "void" ? [staleFromMatchesStatement(ctx.db, [matchId], at, true)] : [];
   try {
     await setMatchState(
       ctx.db,
@@ -239,7 +293,13 @@ async function changeMatch(ctx: Context, matchId: number, action: MatchAction, d
     if (isStale(error)) return changedMeanwhile();
     throw error;
   }
-  ctx.log.info("admin: match", { admin: ctx.admin.id, match: matchId, action, from: match.status, to: transition.to.status });
+  ctx.log.info("admin: match", {
+    admin: ctx.admin.id,
+    match: matchId,
+    action,
+    from: match.status,
+    to: transition.to.status,
+  });
 
   const rated = match.status === "accepted" || transition.to.status === "accepted";
   const ratingsStale = await rerate(ctx, rated ? [match.region] : [], { match: matchId });
@@ -252,13 +312,21 @@ async function changeMatch(ctx: Context, matchId: number, action: MatchAction, d
  * the new one, then the ratings are brought up to date as far as one run goes, like a void. A match
  * in a tourney lobby stays: unlink it first (the tourney is in one region).
  */
-async function changeMatchRegion(ctx: Context, matchId: number, data: Record<string, unknown>): Promise<Response> {
+async function changeMatchRegion(
+  ctx: Context,
+  matchId: number,
+  data: Record<string, unknown>,
+): Promise<Response> {
   const region = regionField(data.region, ctx.config, "region");
   const match = await findMatch(ctx.db, matchId);
   if (!match) return fail(404, "not_found", "No such match");
   if (match.region === region) return fail(409, "conflict", `The match is already in ${region}`);
   if (await linkedLobby(ctx.db, matchId)) {
-    return fail(409, "conflict", "Unlink the match from its tourney lobby before moving it to another region");
+    return fail(
+      409,
+      "conflict",
+      "Unlink the match from its tourney lobby before moving it to another region",
+    );
   }
 
   try {
@@ -274,9 +342,18 @@ async function changeMatchRegion(ctx: Context, matchId: number, data: Record<str
     if (isStale(error)) return changedMeanwhile();
     throw error;
   }
-  ctx.log.info("admin: match region", { admin: ctx.admin.id, match: matchId, from: match.region, to: region });
+  ctx.log.info("admin: match region", {
+    admin: ctx.admin.id,
+    match: matchId,
+    from: match.region,
+    to: region,
+  });
 
-  const ratingsStale = await rerate(ctx, match.status === "accepted" ? [match.region, region] : [], { match: matchId });
+  const ratingsStale = await rerate(
+    ctx,
+    match.status === "accepted" ? [match.region, region] : [],
+    { match: matchId },
+  );
   return Response.json({ match: { ...match, region, rated: false }, ratingsStale });
 }
 
@@ -285,16 +362,29 @@ async function changeMatchRegion(ctx: Context, matchId: number, data: Record<str
  * tournament. Its standings are rated too, with its own caps (docs/rating.md, "Tournaments"). A
  * rated match makes the ratings stale from it, like a void.
  */
-async function changeTournament(ctx: Context, matchId: number, data: Record<string, unknown>): Promise<Response> {
-  if (typeof data.tournament !== "boolean") throw new BadRequest("tournament must be true or false");
+async function changeTournament(
+  ctx: Context,
+  matchId: number,
+  data: Record<string, unknown>,
+): Promise<Response> {
+  if (typeof data.tournament !== "boolean")
+    throw new BadRequest("tournament must be true or false");
   const match = await findMatch(ctx.db, matchId);
   if (!match) return fail(404, "not_found", "No such match");
   if (match.duel) return fail(409, "conflict", "A duel can't be a tournament");
   if (match.tournament === data.tournament) {
-    return fail(409, "conflict", `The match is ${match.tournament ? "already" : "not"} a tournament`);
+    return fail(
+      409,
+      "conflict",
+      `The match is ${match.tournament ? "already" : "not"} a tournament`,
+    );
   }
   if (!data.tournament && (await linkedLobby(ctx.db, matchId))) {
-    return fail(409, "conflict", "Unlink the match from its tourney lobby before removing its tournament flag");
+    return fail(
+      409,
+      "conflict",
+      "Unlink the match from its tourney lobby before removing its tournament flag",
+    );
   }
 
   const at = isoSeconds(ctx.now);
@@ -303,16 +393,29 @@ async function changeTournament(ctx: Context, matchId: number, data: Record<stri
       ctx.db,
       matchId,
       data.tournament,
-      { adminId: ctx.admin.id, action: "match_tournament", matchId, hostId: match.hostId, detail: { tournament: data.tournament }, at },
+      {
+        adminId: ctx.admin.id,
+        action: "match_tournament",
+        matchId,
+        hostId: match.hostId,
+        detail: { tournament: data.tournament },
+        at,
+      },
       [staleFromMatchesStatement(ctx.db, [matchId], at, true), ratingVersionStatement(ctx.db)],
     );
   } catch (error) {
     if (isStale(error)) return changedMeanwhile();
     throw error;
   }
-  ctx.log.info("admin: tournament", { admin: ctx.admin.id, match: matchId, tournament: data.tournament });
+  ctx.log.info("admin: tournament", {
+    admin: ctx.admin.id,
+    match: matchId,
+    tournament: data.tournament,
+  });
 
-  const ratingsStale = await rerate(ctx, match.status === "accepted" ? [match.region] : [], { match: matchId });
+  const ratingsStale = await rerate(ctx, match.status === "accepted" ? [match.region] : [], {
+    match: matchId,
+  });
   return Response.json({ match: { ...match, tournament: data.tournament }, ratingsStale });
 }
 
@@ -345,7 +448,13 @@ async function importLegacy(ctx: Context, request: Request): Promise<Response> {
     legacy: true,
     queriesBefore: ctx.queries.used(),
     extra: (db) => [
-      actionStatement(db, { adminId: ctx.admin.id, action: "legacy_import", hostId, detail: { file: fileName }, at: isoSeconds(ctx.now) }),
+      actionStatement(db, {
+        adminId: ctx.admin.id,
+        action: "legacy_import",
+        hostId,
+        detail: { file: fileName },
+        at: isoSeconds(ctx.now),
+      }),
     ],
   });
 }

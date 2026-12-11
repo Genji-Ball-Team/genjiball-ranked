@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { defaults } from "../src/config";
 import { parseLog } from "../src/parser/parse";
-import { dropsHost, hostPlayerIds, parseHostAfkHeader, unionRounds, withHostAfk } from "../src/upload/hostAfk";
+import {
+  dropsHost,
+  hostPlayerIds,
+  parseHostAfkHeader,
+  unionRounds,
+  withHostAfk,
+} from "../src/upload/host-afk";
 import { planUpload, type StoredCopy } from "../src/upload/plan";
 import example from "./fixtures/ranked-log-example.txt?raw";
+import { required } from "../src/defined";
 
-const parse = (text: string) => parseLog(text, { acceptedFormats: defaults.acceptedLogFormats }).matches[0]!;
+const parse = (text: string) =>
+  required(parseLog(text, { acceptedFormats: defaults.acceptedLogFormats }).matches[0]);
 const header = (value: string | null) => parseHostAfkHeader(value, defaults);
 
 describe("X-Host-Afk header", () => {
@@ -26,10 +34,21 @@ describe("X-Host-Afk header", () => {
   });
 
   it("refuses a malformed header with a message", () => {
-    for (const bad of ["3,4,5", "000000000001:x", "000000000001:0", "000000000001:-1", "000000000001:1.5", ":3", "a b:3", "000000000001:3:4"]) {
+    for (const bad of [
+      "3,4,5",
+      "000000000001:x",
+      "000000000001:0",
+      "000000000001:-1",
+      "000000000001:1.5",
+      ":3",
+      "a b:3",
+      "000000000001:3:4",
+    ]) {
       expect(typeof header(bad), bad).toBe("string");
     }
-    expect(header("000000000001:x")).toBe('X-Host-Afk: "x" isn\'t a round number (match 000000000001)');
+    expect(header("000000000001:x")).toBe(
+      'X-Host-Afk: "x" isn\'t a round number (match 000000000001)',
+    );
   });
 
   it("bounds the rounds a match and the matches", () => {
@@ -40,7 +59,9 @@ describe("X-Host-Afk header", () => {
     );
     const keys = (n: number) => Array.from({ length: n }, (_, i) => `${i}:1`).join(";");
     expect(header(keys(defaults.hostMatchKeysMax))).toBeInstanceOf(Map);
-    expect(header(keys(defaults.hostMatchKeysMax + 1))).toBe(`X-Host-Afk: at most ${defaults.hostMatchKeysMax} matches`);
+    expect(header(keys(defaults.hostMatchKeysMax + 1))).toBe(
+      `X-Host-Afk: at most ${defaults.hostMatchKeysMax} matches`,
+    );
   });
 
   it("unions rounds, keeping the lowest past the limit", () => {
@@ -62,7 +83,7 @@ describe("withHostAfk: the spec example, Sparrow (1) hosting", () => {
     // Stats and the parse itself don't change.
     expect(afk.rounds.map((r) => r.winnerId)).toEqual([1, 6, 1]);
     expect(afk.kills).toBe(match.kills);
-    expect(match.rounds[0]!.finishingOrder).toEqual([1, 5, 3, 4]);
+    expect(required(match.rounds[0]).finishingOrder).toEqual([1, 5, 3, 4]);
   });
 
   it("changes nothing for rounds the match doesn't have, or a log with no host", () => {
@@ -138,10 +159,12 @@ describe("withHostAfk: the spec example, Sparrow (1) hosting", () => {
       "ROUND_END|3|1|1|WIN",
       "MATCH_END|4|TIME",
     ];
-    const [plan] = planUpload([parse(lines.join("\n"))], [], "trusted", defaults, { hostAfk: new Map([["000000000001", [1]]]) });
-    expect(plan!.match.rounds[0]!.finishingOrder).toEqual([2]);
-    expect(plan!.status).toBe("rejected");
-    expect(plan!.rejection?.code).toBe("too_few_players");
+    const [plan] = planUpload([parse(lines.join("\n"))], [], "trusted", defaults, {
+      hostAfk: new Map([["000000000001", [1]]]),
+    });
+    expect(required(required(plan).match.rounds[0]).finishingOrder).toEqual([2]);
+    expect(required(plan).status).toBe("rejected");
+    expect(required(plan).rejection?.code).toBe("too_few_players");
   });
 });
 
@@ -159,7 +182,8 @@ describe("planUpload with host AFK rounds", () => {
     hostAfk,
   });
   const afk = (rounds: number[]) => ({ hostAfk: new Map([[match.matchKey, rounds]]) });
-  const plan = (stored: StoredCopy[], options = {}) => planUpload([match], stored, "trusted", defaults, options)[0]!;
+  const plan = (stored: StoredCopy[], options = {}) =>
+    required(planUpload([match], stored, "trusted", defaults, options)[0]);
 
   it("keeps the union of the stored rounds and the header's", () => {
     expect(plan([], afk([2]))).toMatchObject({ action: "insert", hostAfk: [2] });
@@ -168,19 +192,47 @@ describe("planUpload with host AFK rounds", () => {
   });
 
   it("refreshes a stored copy as long as this file from this file, when new rounds drop the host", () => {
-    expect(plan([copy(match.lineCount, [1])], afk([1, 2]))).toMatchObject({ action: "refresh", uploadHash: "stored-hash", hostAfk: [1, 2] });
-    expect(plan([copy(match.lineCount, [1])], afk([1]))).toMatchObject({ action: "repoint", hostAfk: [1] });
-    expect(plan([copy(match.lineCount, [1])], afk([9]))).toMatchObject({ action: "repoint", hostAfk: [1] });
-    expect(plan([copy(match.lineCount, [1])], { ...afk([1, 2]), duplicate: true })).toMatchObject({ action: "refresh" });
-    expect(plan([copy(match.lineCount, [])], { ...afk([]), duplicate: true })).toMatchObject({ action: "skip" });
+    expect(plan([copy(match.lineCount, [1])], afk([1, 2]))).toMatchObject({
+      action: "refresh",
+      uploadHash: "stored-hash",
+      hostAfk: [1, 2],
+    });
+    expect(plan([copy(match.lineCount, [1])], afk([1]))).toMatchObject({
+      action: "repoint",
+      hostAfk: [1],
+    });
+    expect(plan([copy(match.lineCount, [1])], afk([9]))).toMatchObject({
+      action: "repoint",
+      hostAfk: [1],
+    });
+    expect(plan([copy(match.lineCount, [1])], { ...afk([1, 2]), duplicate: true })).toMatchObject({
+      action: "refresh",
+    });
+    expect(plan([copy(match.lineCount, [])], { ...afk([]), duplicate: true })).toMatchObject({
+      action: "skip",
+    });
   });
 
   it("asks for the stored log of a longer copy, then refreshes from it", () => {
-    expect(plan([copy(99, [])], afk([1]))).toMatchObject({ action: "skip", needsStoredCopy: true, hostAfk: [] });
-    expect(plan([copy(99, [1])], afk([1]))).toMatchObject({ action: "skip", needsStoredCopy: false });
+    expect(plan([copy(99, [])], afk([1]))).toMatchObject({
+      action: "skip",
+      needsStoredCopy: true,
+      hostAfk: [],
+    });
+    expect(plan([copy(99, [1])], afk([1]))).toMatchObject({
+      action: "skip",
+      needsStoredCopy: false,
+    });
     const longer = { ...match, lineCount: 99 };
     const storedMatches = new Map([[match.matchKey, longer]]);
-    expect(plan([copy(99, [])], { ...afk([1]), storedMatches })).toMatchObject({ action: "refresh", lineCount: 99, hostAfk: [1] });
-    expect(plan([copy(99, [])], { ...afk([9]), storedMatches })).toMatchObject({ action: "skip", needsStoredCopy: false });
+    expect(plan([copy(99, [])], { ...afk([1]), storedMatches })).toMatchObject({
+      action: "refresh",
+      lineCount: 99,
+      hostAfk: [1],
+    });
+    expect(plan([copy(99, [])], { ...afk([9]), storedMatches })).toMatchObject({
+      action: "skip",
+      needsStoredCopy: false,
+    });
   });
 });

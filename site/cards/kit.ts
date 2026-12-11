@@ -32,22 +32,43 @@ export const refreshPalette = (): void => {
   c = readPalette();
 };
 
-export const rgba = ([r, g, b]: Rgb, a = 1): string => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
+export const rgba = ([r, g, b]: Rgb, a = 1): string =>
+  `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
 /** Dark or light text on a colour, whichever reads better. */
 export const onColor = (color: Rgb): Rgb =>
-  contrastRatio(toUnit(color), toUnit(c.bg)) > contrastRatio(toUnit(color), toUnit(c.fg)) ? c.bg : c.fg;
+  contrastRatio(toUnit(color), toUnit(c.bg)) > contrastRatio(toUnit(color), toUnit(c.fg))
+    ? c.bg
+    : c.fg;
 
 /** A title's look on the card: God is white light, Demigod dark red. */
-export const titleLooks: Record<TitleName, () => { seal: Rgb; light: Rgb; name: Rgb[]; glow: Rgb }> = {
-  God: () => ({ seal: c["god-cream"], light: c.god, name: [c.god, c["god-cream"], c["god-rim"]], glow: c.god }),
-  Demigod: () => ({ seal: c["demi-hi"], light: c["demi-hi"], name: [c["demi-hi"], c.demi], glow: c.demi }),
+export const titleLooks: Record<
+  TitleName,
+  () => { seal: Rgb; light: Rgb; name: Rgb[]; glow: Rgb }
+> = {
+  God: () => ({
+    seal: c["god-cream"],
+    light: c.god,
+    name: [c.god, c["god-cream"], c["god-rim"]],
+    glow: c.god,
+  }),
+  Demigod: () => ({
+    seal: c["demi-hi"],
+    light: c["demi-hi"],
+    name: [c["demi-hi"], c.demi],
+    glow: c.demi,
+  }),
 };
 
 // Drawing
 
 const fontStack = tokens.font;
 
-export function font(ctx: CanvasRenderingContext2D, size: number, weight = 400, narrow = false): void {
+export function font(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  weight = 400,
+  narrow = false,
+): void {
   ctx.font = `${weight} ${size}px ${fontStack}`;
   if ("fontStretch" in ctx) ctx.fontStretch = narrow ? "condensed" : "normal";
 }
@@ -69,14 +90,31 @@ export interface TextOptions {
 }
 
 /** Draws one line and returns its width. */
-export function text(ctx: CanvasRenderingContext2D, value: string | number, x: number, y: number, o: TextOptions): number {
-  const { size, weight = 400, narrow = false, color = c.fg, align = "left", max, shrink = 0.45, spacing = 0, fill } = o;
+export function text(
+  ctx: CanvasRenderingContext2D,
+  value: string | number,
+  x: number,
+  y: number,
+  o: TextOptions,
+): number {
+  const {
+    size,
+    weight = 400,
+    narrow = false,
+    color = c.fg,
+    align = "left",
+    max,
+    shrink = 0.45,
+    spacing = 0,
+    fill,
+  } = o;
   let s = String(value);
   let px = size;
   font(ctx, px, weight, narrow);
   if ("letterSpacing" in ctx) ctx.letterSpacing = `${spacing}px`;
   if (max) {
-    while (px > size * shrink && ctx.measureText(s).width > max) font(ctx, (px -= 2), weight, narrow);
+    while (px > size * shrink && ctx.measureText(s).width > max)
+      font(ctx, (px -= 2), weight, narrow);
     if (ctx.measureText(s).width > max) {
       while (s.length > 1 && ctx.measureText(`${s}…`).width > max) s = s.slice(0, -1);
       s = `${s.trimEnd()}…`;
@@ -97,16 +135,45 @@ export function text(ctx: CanvasRenderingContext2D, value: string | number, x: n
 }
 
 /** The brand's label: small, uppercase, condensed, wide tracking. */
-export const caps = (ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: Rgb, align: CanvasTextAlign = "left") =>
-  text(ctx, s.toUpperCase(), x, y, { size, weight: 700, narrow: true, color, align, spacing: size * 0.16 });
+export const caps = (
+  ctx: CanvasRenderingContext2D,
+  s: string,
+  x: number,
+  y: number,
+  size: number,
+  color: Rgb,
+  align: CanvasTextAlign = "left",
+) =>
+  text(ctx, s.toUpperCase(), x, y, {
+    size,
+    weight: 700,
+    narrow: true,
+    color,
+    align,
+    spacing: size * 0.16,
+  });
 
-export function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+export function box(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
 
 /** A tier chip, like the site's: the tier's colour, its label on it. `align`: where `x` is. */
-export function chip(ctx: CanvasRenderingContext2D, tier: Tier, x: number, y: number, size: number, align: CanvasTextAlign = "left"): void {
+export function chip(
+  ctx: CanvasRenderingContext2D,
+  tier: Tier,
+  x: number,
+  y: number,
+  size: number,
+  align: CanvasTextAlign = "left",
+): void {
   font(ctx, size, 650, true);
   const w = ctx.measureText(tier.label).width + size * 1.1;
   const h = size * 1.55;
@@ -114,7 +181,13 @@ export function chip(ctx: CanvasRenderingContext2D, tier: Tier, x: number, y: nu
   box(ctx, left, y, w, h, size * 0.25);
   ctx.fillStyle = rgba(tier.color);
   ctx.fill();
-  text(ctx, tier.label, left + w / 2, y + h * 0.72, { size, weight: 650, narrow: true, color: onColor(tier.color), align: "center" });
+  text(ctx, tier.label, left + w / 2, y + h * 0.72, {
+    size,
+    weight: 650,
+    narrow: true,
+    color: onColor(tier.color),
+    align: "center",
+  });
 }
 
 /** The site's mark: a ball with a slice through it (favicon.svg). */
@@ -136,8 +209,16 @@ export function logo(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
 }
 
 /** The library's tourney icon (a cup), drawn from its own paths. */
-const cupPaths = (["fill", "outline"] as const).map((part) => new Path2D(/d="([^"]+)"/.exec(icons.tourney[part])?.[1]));
-export function cup(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: Rgb): void {
+const cupPaths = (["fill", "outline"] as const).map(
+  (part) => new Path2D(/d="([^"]+)"/.exec(icons.tourney[part])?.[1]),
+);
+export function cup(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: Rgb,
+): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(size / 24, size / 24);
@@ -151,32 +232,51 @@ export function cup(ctx: CanvasRenderingContext2D, x: number, y: number, size: n
 }
 
 /** The card's ground: dark, a glow in the title's or tier's light, faint slices across it at the logo's angle, the brand's green strip on top. */
-export function ground(ctx: CanvasRenderingContext2D, W: number, H: number, glow: Rgb | null): void {
+export function ground(
+  ctx: CanvasRenderingContext2D,
+  cardWidth: number,
+  cardHeight: number,
+  glow: Rgb | null,
+): void {
   ctx.fillStyle = rgba(c.bg);
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, cardWidth, cardHeight);
   if (glow) {
-    const reach = Math.max(W, H) * 0.75;
-    const g = ctx.createRadialGradient(W * 0.88, H * 0.08, 0, W * 0.88, H * 0.08, reach);
+    const reach = Math.max(cardWidth, cardHeight) * 0.75;
+    const g = ctx.createRadialGradient(
+      cardWidth * 0.88,
+      cardHeight * 0.08,
+      0,
+      cardWidth * 0.88,
+      cardHeight * 0.08,
+      reach,
+    );
     g.addColorStop(0, rgba(glow, 0.2));
     g.addColorStop(1, rgba(glow, 0));
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, cardWidth, cardHeight);
   }
   ctx.save();
   ctx.strokeStyle = rgba(c.fg, 0.028);
   ctx.lineWidth = 2;
-  for (let x = -H * 1.4; x < W; x += 54) {
+  for (let x = -cardHeight * 1.4; x < cardWidth; x += 54) {
     ctx.beginPath();
-    ctx.moveTo(x, H);
-    ctx.lineTo(x + H * 1.43, 0);
+    ctx.moveTo(x, cardHeight);
+    ctx.lineTo(x + cardHeight * 1.43, 0);
     ctx.stroke();
   }
   ctx.restore();
   ctx.fillStyle = rgba(c.green);
-  ctx.fillRect(0, 0, W, 10);
+  ctx.fillRect(0, 0, cardWidth, 10);
 }
 
-export function header(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, region: string, align: CanvasTextAlign = "left"): void {
+export function header(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  region: string,
+  align: CanvasTextAlign = "left",
+): void {
   const r = size * 0.72;
   const name = "GENJI BALL RANKED";
   font(ctx, size, 700, true);
@@ -184,7 +284,9 @@ export function header(ctx: CanvasRenderingContext2D, x: number, y: number, size
   const nameW = ctx.measureText(name).width;
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   font(ctx, size * 0.85, 700, true);
-  const regionW = region ? ctx.measureText(region.toUpperCase()).width + size * 0.14 * region.length + size * 1.2 : 0;
+  const regionW = region
+    ? ctx.measureText(region.toUpperCase()).width + size * 0.14 * region.length + size * 1.2
+    : 0;
   const total = r * 2 + size * 0.6 + nameW + regionW;
   let left = align === "center" ? x - total / 2 : x;
   logo(ctx, left + r, y - size * 0.36, r);
@@ -193,8 +295,21 @@ export function header(ctx: CanvasRenderingContext2D, x: number, y: number, size
   if (region) caps(ctx, region, left + nameW + size * 1.2, y - size * 0.04, size * 0.85, c.muted);
 }
 
-export function footer(ctx: CanvasRenderingContext2D, W: number, y: number, size: number, align: CanvasTextAlign = "left", x = 0): void {
-  text(ctx, "genjiball.us", align === "center" ? W / 2 : x, y, { size, weight: 600, color: c.muted, align, spacing: size * 0.05 });
+export function footer(
+  ctx: CanvasRenderingContext2D,
+  cardWidth: number,
+  y: number,
+  size: number,
+  align: CanvasTextAlign = "left",
+  x = 0,
+): void {
+  text(ctx, "genjiball.us", align === "center" ? cardWidth / 2 : x, y, {
+    size,
+    weight: 600,
+    color: c.muted,
+    align,
+    spacing: size * 0.05,
+  });
 }
 
 export interface Series {
@@ -208,7 +323,15 @@ export interface Series {
  * A rating line. Several are on one time axis. The area under a single line fades out; its peak gets
  * a dot, its last point a glow.
  */
-export function lines(ctx: CanvasRenderingContext2D, series: Series[], x: number, y: number, w: number, h: number, area = true): void {
+export function lines(
+  ctx: CanvasRenderingContext2D,
+  series: Series[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  area = true,
+): void {
   const all = series.flatMap((s) => s.points);
   if (all.length < 2) return;
   const byTime = series.length > 1;
@@ -220,7 +343,8 @@ export function lines(ctx: CanvasRenderingContext2D, series: Series[], x: number
   const width = Math.max(3, h / 40);
   for (const s of series) {
     if (!s.points.length) continue;
-    const px = (p: { t: number }, i: number) => x + (byTime ? (p.t - t0) / (t1 - t0 || 1) : i / Math.max(1, s.points.length - 1)) * w;
+    const px = (p: { t: number }, i: number) =>
+      x + (byTime ? (p.t - t0) / (t1 - t0 || 1) : i / Math.max(1, s.points.length - 1)) * w;
     const pts = s.points.map((p, i): [number, number] => [px(p, i), py(p.rating)]);
     const path = () => {
       ctx.beginPath();
@@ -243,7 +367,9 @@ export function lines(ctx: CanvasRenderingContext2D, series: Series[], x: number
     ctx.strokeStyle = rgba(s.color);
     ctx.lineWidth = width;
     ctx.lineJoin = ctx.lineCap = "round";
-    ctx.setLineDash(s.dash === "dashed" ? [width * 4, width * 3] : s.dash === "dotted" ? [0, width * 2.4] : []);
+    ctx.setLineDash(
+      s.dash === "dashed" ? [width * 4, width * 3] : s.dash === "dotted" ? [0, width * 2.4] : [],
+    );
     ctx.stroke();
     ctx.setLineDash([]);
     const [lx = x, ly = y] = pts.at(-1) ?? [];
@@ -256,7 +382,10 @@ export function lines(ctx: CanvasRenderingContext2D, series: Series[], x: number
     ctx.fill();
     ctx.restore();
     if (!byTime) {
-      const top = s.points.reduce((best, p, i) => (p.rating > (s.points[best]?.rating ?? 0) ? i : best), 0);
+      const top = s.points.reduce(
+        (best, p, i) => (p.rating > (s.points[best]?.rating ?? 0) ? i : best),
+        0,
+      );
       const [tx = x, ty = y] = pts[top] ?? [];
       if (top !== pts.length - 1) {
         ctx.beginPath();
@@ -265,13 +394,28 @@ export function lines(ctx: CanvasRenderingContext2D, series: Series[], x: number
         ctx.fill();
       }
       const size = Math.max(16, h / 7);
-      caps(ctx, `Peak ${s.points[top]?.rating ?? ""}`, Math.min(Math.max(tx, x + size * 3), x + w - size * 3), ty - size * 0.9, size, c.soft, "center");
+      caps(
+        ctx,
+        `Peak ${s.points[top]?.rating ?? ""}`,
+        Math.min(Math.max(tx, x + size * 3), x + w - size * 3),
+        ty - size * 0.9,
+        size,
+        c.soft,
+        "center",
+      );
     }
   }
 }
 
 /** Figures in a row: a small caps label over a big number, a line between them. */
-export function figures(ctx: CanvasRenderingContext2D, list: [string, string | number][], x: number, y: number, w: number, size: number): void {
+export function figures(
+  ctx: CanvasRenderingContext2D,
+  list: [string, string | number][],
+  x: number,
+  y: number,
+  w: number,
+  size: number,
+): void {
   const cell = w / list.length;
   list.forEach(([label, value], i) => {
     const left = x + i * cell;
@@ -280,12 +424,24 @@ export function figures(ctx: CanvasRenderingContext2D, list: [string, string | n
       ctx.fillRect(left - size * 0.6, y - size * 1.2, 2, size * 2.1);
     }
     caps(ctx, label, left, y - size * 0.62, size * 0.36, c.muted);
-    text(ctx, value, left, y + size * 0.52, { size, weight: 700, narrow: true, max: cell - size * 0.9 });
+    text(ctx, value, left, y + size * 0.52, {
+      size,
+      weight: 700,
+      narrow: true,
+      max: cell - size * 0.9,
+    });
   });
 }
 
 /** Recent form: the last rated rounds, oldest first, each its place; a win filled with `up`. */
-export function form(ctx: CanvasRenderingContext2D, results: number[], x: number, y: number, size: number, align: CanvasTextAlign = "left"): void {
+export function form(
+  ctx: CanvasRenderingContext2D,
+  results: number[],
+  x: number,
+  y: number,
+  size: number,
+  align: CanvasTextAlign = "left",
+): void {
   const gap = size * 0.18;
   const total = results.length * (size + gap) - gap;
   let left = align === "center" ? x - total / 2 : x;
@@ -293,16 +449,26 @@ export function form(ctx: CanvasRenderingContext2D, results: number[], x: number
     box(ctx, left, y, size, size, size * 0.18);
     ctx.fillStyle = rgba(place === 1 ? c.up : c.raised);
     ctx.fill();
-    text(ctx, place, left + size / 2, y + size * 0.7, { size: size * 0.5, weight: 700, narrow: true, color: place === 1 ? c.bg : c.soft, align: "center" });
+    text(ctx, place, left + size / 2, y + size * 0.7, {
+      size: size * 0.5,
+      weight: 700,
+      narrow: true,
+      color: place === 1 ? c.bg : c.soft,
+      align: "center",
+    });
     left += size + gap;
   }
 }
 
 /** The rating line is `up` if the shown range ended higher than it began, else `down` (brand.md, Charts). */
-export const trend = (ratings: number[]): Rgb => ((ratings.at(-1) ?? 0) >= (ratings[0] ?? 0) ? c.up : c.down);
+export const trend = (ratings: number[]): Rgb =>
+  (ratings.at(-1) ?? 0) >= (ratings[0] ?? 0) ? c.up : c.down;
 
 /** A crowned player's look and seal line ("Reigning God · Europe 1v1 champion"), or nulls. */
-export function crownOf(d: PlayerCard): { look: ReturnType<(typeof titleLooks)[TitleName]> | null; seal: string | null } {
+export function crownOf(d: PlayerCard): {
+  look: ReturnType<(typeof titleLooks)[TitleName]> | null;
+  seal: string | null;
+} {
   if (!d.crown) return { look: null, seal: null };
   const [name, what] = titleSeals[d.crown];
   return { look: titleLooks[d.crown](), seal: `${name} · ${d.region} ${what}` };
@@ -324,7 +490,11 @@ export const rowDelta = (p: { before: number | null; after: number | null }): nu
   p.after != null && p.before != null ? p.after - p.before : null;
 
 /** Draws a closed shape from points and fills it. */
-export function shape(ctx: CanvasRenderingContext2D, pts: [number, number][], fill: string | CanvasGradient): void {
+export function shape(
+  ctx: CanvasRenderingContext2D,
+  pts: [number, number][],
+  fill: string | CanvasGradient,
+): void {
   ctx.beginPath();
   pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.closePath();
@@ -333,7 +503,14 @@ export function shape(ctx: CanvasRenderingContext2D, pts: [number, number][], fi
 }
 
 /** The blade: a straight line in the brand's green with a soft glow, the logo's slice at card size. */
-export function blade(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, width: number): void {
+export function blade(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  width: number,
+): void {
   ctx.save();
   ctx.strokeStyle = rgba(c.green);
   ctx.shadowColor = rgba(c.green, 0.6);
@@ -347,7 +524,14 @@ export function blade(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2:
 }
 
 /** Text drawn as an outline only, for the big faint numbers behind a card. */
-export function ghost(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, align: CanvasTextAlign = "right"): void {
+export function ghost(
+  ctx: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  y: number,
+  size: number,
+  align: CanvasTextAlign = "right",
+): void {
   ctx.save();
   font(ctx, size, 800, true);
   ctx.textAlign = align;
@@ -381,7 +565,13 @@ const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
  * left; "spread" puts all of it in the gaps. `stretch`: how far the gaps may open (2 is twice as
  * wide). Returns where the last block ended.
  */
-export function stack(blocks: Maybe<Block>[], top: number, bottom: number, align: "start" | "center" | "end" | "spread" = "center", stretch = 2.2): number {
+export function stack(
+  blocks: Maybe<Block>[],
+  top: number,
+  bottom: number,
+  align: "start" | "center" | "end" | "spread" = "center",
+  stretch = 2.2,
+): number {
   const list = blocks.filter((b): b is Block => Boolean(b));
   if (!list.length) return top;
   const gaps = list.map((b, i) => (i ? (b.gap ?? 0) : 0));
@@ -429,35 +619,76 @@ export function natural(blocks: Maybe<Block>[]): number {
 }
 
 /** The size `value` is drawn at with `o.max` (text shrinks to fit before it's cut). */
-export function fitted(ctx: CanvasRenderingContext2D, value: string | number, o: TextOptions): number {
+export function fitted(
+  ctx: CanvasRenderingContext2D,
+  value: string | number,
+  o: TextOptions,
+): number {
   const { size, weight = 400, narrow = false, max, shrink = 0.45, spacing = 0 } = o;
   if (!max) return size;
   let px = size;
   font(ctx, px, weight, narrow);
   if ("letterSpacing" in ctx) ctx.letterSpacing = `${spacing}px`;
-  while (px > size * shrink && ctx.measureText(String(value)).width > max) font(ctx, (px -= 2), weight, narrow);
+  while (px > size * shrink && ctx.measureText(String(value)).width > max)
+    font(ctx, (px -= 2), weight, narrow);
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
   return px;
 }
 
 /** A line of text as a block, as tall as its capitals; its descenders hang into the gap below. */
-export function line(ctx: CanvasRenderingContext2D, value: string | number, x: number, o: TextOptions, gap = 0, grow = 0): Block {
+export function line(
+  ctx: CanvasRenderingContext2D,
+  value: string | number,
+  x: number,
+  o: TextOptions,
+  gap = 0,
+  grow = 0,
+): Block {
   const size = fitted(ctx, value, o);
-  return { h: size * 0.72, gap, grow, draw: (top, k) => void text(ctx, value, x, top + size * k * 0.72, { ...o, size: size * k }) };
+  return {
+    h: size * 0.72,
+    gap,
+    grow,
+    draw: (top, k) => void text(ctx, value, x, top + size * k * 0.72, { ...o, size: size * k }),
+  };
 }
 
 /** A small caps label as a block. */
-export function label(ctx: CanvasRenderingContext2D, value: string, x: number, size: number, color: Rgb, align: CanvasTextAlign = "left", gap = 0): Block {
-  return { h: size * 0.72, gap, draw: (top, k) => void caps(ctx, value, x, top + size * k * 0.72, size * k, color, align) };
+export function label(
+  ctx: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  size: number,
+  color: Rgb,
+  align: CanvasTextAlign = "left",
+  gap = 0,
+): Block {
+  return {
+    h: size * 0.72,
+    gap,
+    draw: (top, k) => void caps(ctx, value, x, top + size * k * 0.72, size * k, color, align),
+  };
 }
 
 /** A tier chip as a block. */
-export function chipBlock(ctx: CanvasRenderingContext2D, tier: Tier, x: number, size: number, align: CanvasTextAlign = "left", gap = 0): Block {
+export function chipBlock(
+  ctx: CanvasRenderingContext2D,
+  tier: Tier,
+  x: number,
+  size: number,
+  align: CanvasTextAlign = "left",
+  gap = 0,
+): Block {
   return { h: size * 1.55, gap, draw: (top, k) => chip(ctx, tier, x, top, size * k, align) };
 }
 
 /** Anything drawn in a fixed height (a chart, a row of figures) as a block. */
-export const block = (h: number, gap: number, draw: (top: number, scale: number) => void, grow = 0): Block => ({ h, gap, grow, draw });
+export const block = (
+  h: number,
+  gap: number,
+  draw: (top: number, scale: number) => void,
+  grow = 0,
+): Block => ({ h, gap, grow, draw });
 
 /** The width a tier chip takes. */
 export function chipWidth(ctx: CanvasRenderingContext2D, tier: Tier, size: number): number {
@@ -481,7 +712,12 @@ export function playerStats(d: PlayerCard, on: Show<PlayerPart>): [string, strin
 }
 
 /** A compared figure: its label, how it's shown, its value to find the leader by, and whether more is better. */
-export type CompareRow = [string, (p: ComparedPlayer) => string, (p: ComparedPlayer) => number | null, 1 | -1];
+export type CompareRow = [
+  string,
+  (p: ComparedPlayer) => string,
+  (p: ComparedPlayer) => number | null,
+  1 | -1,
+];
 
 /** The picked compare figures (the rating is drawn on its own). */
 export function compareRows(on: Show<ComparePart>, withRating = false): CompareRow[] {
@@ -489,10 +725,15 @@ export function compareRows(on: Show<ComparePart>, withRating = false): CompareR
     ["rating", ["Rating", (p) => String(p.rating ?? dash), (p) => p.rating, 1]],
     ["rank", ["Rank", (p) => (p.rank ? `#${p.rank}` : dash), (p) => p.rank, -1]],
     ["winRate", ["Rounds won", (p) => p.winRate ?? dash, (p) => p.winShare, 1]],
-    ["kills", ["Kills a round", (p) => p.killsPerRound?.toFixed(2) ?? dash, (p) => p.killsPerRound, 1]],
+    [
+      "kills",
+      ["Kills a round", (p) => p.killsPerRound?.toFixed(2) ?? dash, (p) => p.killsPerRound, 1],
+    ],
     ["peak", ["Peak", (p) => String(p.peak ?? dash), (p) => p.peak, 1]],
   ];
-  return rows.filter(([part]) => on.has(part) && (withRating || part !== "rating")).map(([, row]) => row);
+  return rows
+    .filter(([part]) => on.has(part) && (withRating || part !== "rating"))
+    .map(([, row]) => row);
 }
 
 /** Whether `p` leads the row among `all` (only when there's someone to lead). */
@@ -500,7 +741,12 @@ export function leads(all: ComparedPlayer[], p: ComparedPlayer, row: CompareRow)
   const [, , value, better] = row;
   const known = all.map(value).filter((v): v is number => v != null);
   const mine = value(p);
-  return all.length > 1 && known.length > 1 && mine != null && mine === (better > 0 ? Math.max(...known) : Math.min(...known));
+  return (
+    all.length > 1 &&
+    known.length > 1 &&
+    mine != null &&
+    mine === (better > 0 ? Math.max(...known) : Math.min(...known))
+  );
 }
 
 /** A match's picked facts: "12 Oct  ·  Busan  ·  4 rounds". */
@@ -522,10 +768,17 @@ export const matchId = (d: MatchCard, on: Show<MatchPart>): string =>
   [on.has("id") && `Match #${d.id}`, on.has("tourney") && d.tourney].filter(Boolean).join(" · ");
 
 /** "▲ 12", "▼ 3", or null for no change. */
-export const deltaLabel = (delta: number | null): string | null => (delta ? `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}` : null);
+export const deltaLabel = (delta: number | null): string | null =>
+  delta ? `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}` : null;
 
 /** The size labelled figures fit `width` at (`inline`), up to `size`. */
-export function inlineSize(ctx: CanvasRenderingContext2D, list: [string, string | number][], width: number, size: number, gap: number): number {
+export function inlineSize(
+  ctx: CanvasRenderingContext2D,
+  list: [string, string | number][],
+  width: number,
+  size: number,
+  gap: number,
+): number {
   let total = 0;
   for (const [l, value] of list) {
     font(ctx, size * 0.36, 700, true);
@@ -540,21 +793,53 @@ export function inlineSize(ctx: CanvasRenderingContext2D, list: [string, string 
 }
 
 /** Labelled figures in a row (`inline`) as a block, sized to fit `width`. */
-export function inlineBlock(ctx: CanvasRenderingContext2D, list: [string, string | number][], x: number, width: number, size: number, gapX: number, gap = 0, grow = 0): Block | null {
+export function inlineBlock(
+  ctx: CanvasRenderingContext2D,
+  list: [string, string | number][],
+  x: number,
+  width: number,
+  size: number,
+  gapX: number,
+  gap = 0,
+  grow = 0,
+): Block | null {
   if (!list.length) return null;
   const s = inlineSize(ctx, list, width, size, gapX);
   const fit = s / size;
-  return block(s * 1.28, gap, (top, k) => void inline(ctx, list, x, top + s * k * 1.28, s * k, gapX * fit * k), grow);
+  return block(
+    s * 1.28,
+    gap,
+    (top, k) => void inline(ctx, list, x, top + s * k * 1.28, s * k, gapX * fit * k),
+    grow,
+  );
 }
 
 /** Figures across `w` (`figures`) as a block. */
-export function figuresBlock(ctx: CanvasRenderingContext2D, list: [string, string | number][], x: number, w: number, size: number, gap = 0): Block | null {
+export function figuresBlock(
+  ctx: CanvasRenderingContext2D,
+  list: [string, string | number][],
+  x: number,
+  w: number,
+  size: number,
+  gap = 0,
+): Block | null {
   if (!list.length) return null;
-  return block(size * 1.62, gap, (top, k) => figures(ctx, list, x, top + size * k * 1.1, w, size * k));
+  return block(size * 1.62, gap, (top, k) =>
+    figures(ctx, list, x, top + size * k * 1.1, w, size * k),
+  );
 }
 
 /** Recent form as a block: the last rounds that fit `width` at `size` or a little smaller (up to 20), each its place. */
-export function formBlock(ctx: CanvasRenderingContext2D, results: number[], x: number, width: number, size: number, align: CanvasTextAlign = "left", gap = 0, most = 20): Block | null {
+export function formBlock(
+  ctx: CanvasRenderingContext2D,
+  results: number[],
+  x: number,
+  width: number,
+  size: number,
+  align: CanvasTextAlign = "left",
+  gap = 0,
+  most = 20,
+): Block | null {
   if (!results.length) return null;
   // n squares at size s are s × (1.18n − 0.18) wide.
   const fits = Math.floor((width / (size * 0.65) + 0.18) / 1.18);
@@ -565,15 +850,32 @@ export function formBlock(ctx: CanvasRenderingContext2D, results: number[], x: n
 }
 
 /** A rating line (`lines`) as a block, which grows into spare room. */
-export function chartBlock(ctx: CanvasRenderingContext2D, series: Series[], x: number, w: number, h: number, gap = 0, grow = 1.2, area = series.length === 1): Block | null {
+export function chartBlock(
+  ctx: CanvasRenderingContext2D,
+  series: Series[],
+  x: number,
+  w: number,
+  h: number,
+  gap = 0,
+  grow = 1.2,
+  area = series.length === 1,
+): Block | null {
   if (!series.length) return null;
   // The peak's label sits above the line.
   const head = series.length === 1 ? Math.max(16, h / 7) * 1.4 : 0;
-  return block(h, gap, (top, k) => lines(ctx, series, x, top + head * k, w, h * k - head * k, area), grow);
+  return block(
+    h,
+    gap,
+    (top, k) => lines(ctx, series, x, top + head * k, w, h * k - head * k, area),
+    grow,
+  );
 }
 
 /** A player's rating line as one series, in the colour of its change. */
-export const playerSeries = (d: PlayerCard): Series[] => (d.points.length > 1 ? [{ points: d.points.map((rating, t) => ({ rating, t })), color: trend(d.points) }] : []);
+export const playerSeries = (d: PlayerCard): Series[] =>
+  d.points.length > 1
+    ? [{ points: d.points.map((rating, t) => ({ rating, t })), color: trend(d.points) }]
+    : [];
 
 export interface TableOptions {
   x: number;
@@ -592,7 +894,12 @@ export interface TableOptions {
 
 /** How wide a match's standings want to be at `size` for the picked columns (`table`). */
 export function tableWidth(on: Show<MatchPart>, size: number): number {
-  const widths: [MatchPart, number][] = [["won", 2.6], ["kills", 2.8], ["ratings", 3.2], ["changes", 3.4]];
+  const widths: [MatchPart, number][] = [
+    ["won", 2.6],
+    ["kills", 2.8],
+    ["ratings", 3.2],
+    ["changes", 3.4],
+  ];
   return size * (2.2 + 5 + widths.reduce((a, [part, w]) => a + (on.has(part) ? w : 0), 0));
 }
 
@@ -601,25 +908,62 @@ export function tableWidth(on: Show<MatchPart>, size: number): number {
  * The columns fit the width; with too many for it the text gets smaller. A block, or null when the
  * standings aren't picked.
  */
-export function table(ctx: CanvasRenderingContext2D, d: MatchCard, on: Show<MatchPart>, o: TableOptions, gap = 0): Block | null {
+export function table(
+  ctx: CanvasRenderingContext2D,
+  d: MatchCard,
+  on: Show<MatchPart>,
+  o: TableOptions,
+  gap = 0,
+): Block | null {
   if (!on.has("standings") || !d.rows.length) return null;
   const { x, w, prize, look = "plain" } = o;
-  const cols: { part: MatchPart; label: string; width: number; value: (p: MatchCard["rows"][number]) => { s: string | number; color: Rgb; weight: number } }[] = [
-    { part: "won", label: "Won", width: 2.6, value: (p) => ({ s: p.won, color: c.soft, weight: 600 }) },
-    { part: "kills", label: "Kills", width: 2.8, value: (p) => ({ s: p.kills, color: c.soft, weight: 600 }) },
-    { part: "ratings", label: "Rating", width: 3.2, value: (p) => ({ s: p.after ?? dash, color: p.after ? c.fg : c["control-border"], weight: 700 }) },
+  const cols: {
+    part: MatchPart;
+    label: string;
+    width: number;
+    value: (p: MatchCard["rows"][number]) => { s: string | number; color: Rgb; weight: number };
+  }[] = [
+    {
+      part: "won",
+      label: "Won",
+      width: 2.6,
+      value: (p) => ({ s: p.won, color: c.soft, weight: 600 }),
+    },
+    {
+      part: "kills",
+      label: "Kills",
+      width: 2.8,
+      value: (p) => ({ s: p.kills, color: c.soft, weight: 600 }),
+    },
+    {
+      part: "ratings",
+      label: "Rating",
+      width: 3.2,
+      value: (p) => ({
+        s: p.after ?? dash,
+        color: p.after ? c.fg : c["control-border"],
+        weight: 700,
+      }),
+    },
     {
       part: "changes",
       label: "Change",
       width: 3.4,
       value: (p) => {
         const delta = rowDelta(p);
-        return { s: deltaLabel(delta) ?? dash, color: delta ? (delta > 0 ? c.up : c.down) : c.muted, weight: 700 };
+        return {
+          s: deltaLabel(delta) ?? dash,
+          color: delta ? (delta > 0 ? c.up : c.down) : c.muted,
+          weight: 700,
+        };
       },
     },
   ];
   const shown = cols.filter((col) => on.has(col.part));
-  const head = o.head === "auto" || o.head === undefined ? shown.some((col) => col.part !== "changes") : o.head;
+  const head =
+    o.head === "auto" || o.head === undefined
+      ? shown.some((col) => col.part !== "changes")
+      : o.head;
   // Room for a name of about eight letters, or smaller text.
   const need = (s: number) => s * 2.2 + shown.reduce((a, col) => a + col.width * s, 0) + s * 5;
   const size = Math.min(o.size, o.size * (w / need(o.size)));
@@ -659,11 +1003,30 @@ export function table(ctx: CanvasRenderingContext2D, d: MatchCard, on: Show<Matc
         ctx.fillStyle = rgba(i ? c.line : c.border);
         ctx.fillRect(x, rowTop, w, 1.5);
       }
-      text(ctx, p.place, place, base, { size: size * 1.05, weight: 800, narrow: true, align: "center", color: first ? prize : c.muted });
-      text(ctx, p.name, name, base, { size, weight: first ? 700 : 600, narrow: true, color: first ? c.fg : c.soft, max: right - name - size * 0.6, shrink: 0.7 });
+      text(ctx, p.place, place, base, {
+        size: size * 1.05,
+        weight: 800,
+        narrow: true,
+        align: "center",
+        color: first ? prize : c.muted,
+      });
+      text(ctx, p.name, name, base, {
+        size,
+        weight: first ? 700 : 600,
+        narrow: true,
+        color: first ? c.fg : c.soft,
+        max: right - name - size * 0.6,
+        shrink: 0.7,
+      });
       for (const col of at) {
         const v = col.value(p);
-        text(ctx, v.s, col.pos, base, { size: col.part === "changes" ? size * 0.85 : size, weight: v.weight, narrow: true, align: "right", color: v.color });
+        text(ctx, v.s, col.pos, base, {
+          size: col.part === "changes" ? size * 0.85 : size,
+          weight: v.weight,
+          narrow: true,
+          align: "right",
+          color: v.color,
+        });
       }
     });
     const end = top + headH + rows.length * rowH;
@@ -679,19 +1042,37 @@ export function table(ctx: CanvasRenderingContext2D, d: MatchCard, on: Show<Matc
  * The standings (`table`) with as many rows as fit `room`: the text gets a little smaller first, then
  * the last rows are counted instead. Without columns the names don't take the whole width.
  */
-export function fitTable(ctx: CanvasRenderingContext2D, d: MatchCard, on: Show<MatchPart>, o: Omit<TableOptions, "rowH" | "max">, room: number, gap = 0): Block | null {
+export function fitTable(
+  ctx: CanvasRenderingContext2D,
+  d: MatchCard,
+  on: Show<MatchPart>,
+  o: Omit<TableOptions, "rowH" | "max">,
+  room: number,
+  gap = 0,
+): Block | null {
   if (!on.has("standings") || !d.rows.length) return null;
-  const head = o.head === "auto" || o.head === undefined ? on.count("won", "kills", "ratings") > 0 : o.head;
-  const tall = (s: number, rows: number) => (head ? s * 1.1 : 0) + rows * s * 1.7 + (rows < d.rows.length ? s * 0.9 : 0);
+  const head =
+    o.head === "auto" || o.head === undefined ? on.count("won", "kills", "ratings") > 0 : o.head;
+  const tall = (s: number, rows: number) =>
+    (head ? s * 1.1 : 0) + rows * s * 1.7 + (rows < d.rows.length ? s * 0.9 : 0);
   const size = Math.max(o.size * 0.75, Math.min(o.size, room / tall(1, d.rows.length)));
   let max = d.rows.length;
   while (max > 1 && tall(size, max) > room) max--;
-  const w = on.count("won", "kills", "ratings", "changes") ? o.w : Math.min(o.w, Math.max(o.w * 0.55, size * 14));
+  const w = on.count("won", "kills", "ratings", "changes")
+    ? o.w
+    : Math.min(o.w, Math.max(o.w * 0.55, size * 14));
   return table(ctx, d, on, { ...o, w, head, size, rowH: size * 1.7, max }, gap);
 }
 
 /** Labelled figures in a row, each as wide as it needs, `gap` apart. Returns where the row ended. */
-export function inline(ctx: CanvasRenderingContext2D, list: [string, string | number][], x: number, y: number, size: number, gap: number): number {
+export function inline(
+  ctx: CanvasRenderingContext2D,
+  list: [string, string | number][],
+  x: number,
+  y: number,
+  size: number,
+  gap: number,
+): number {
   let left = x;
   for (const [label, value] of list) {
     font(ctx, size * 0.36, 700, true);

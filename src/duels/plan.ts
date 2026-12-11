@@ -1,6 +1,13 @@
 import type { Config } from "../config";
-import { displayRating, newRating, rateDuel, type RatingConfig, type Ratings } from "../rating/engine";
+import {
+  displayRating,
+  newRating,
+  rateDuel,
+  type RatingConfig,
+  type Ratings,
+} from "../rating/engine";
 import { nameKey } from "../upload/plan";
+import { defined } from "../defined";
 
 /**
  * Duels (docs/rating.md, "Duels"): 1v1s an admin enters by hand. Pure: checking an entry, the
@@ -8,7 +15,8 @@ import { nameKey } from "../upload/plan";
  * D1 queries are in `./store.ts`, the routes in src/admin/duels.ts and src/site/handler.ts.
  */
 
-export type DuelConfig = RatingConfig & Pick<Config, "duelPairDailyRatedLimit" | "duelsPerEntryMax" | "playerNameMaxLength">;
+export type DuelConfig = RatingConfig &
+  Pick<Config, "duelPairDailyRatedLimit" | "duelsPerEntryMax" | "playerNameMaxLength">;
 
 /** One duel of an entry, by name, as the admin typed it. */
 export interface DuelInput {
@@ -19,9 +27,14 @@ export interface DuelInput {
 }
 
 /** The entry's duels, or why it can't be one. */
-export function checkDuels(value: unknown, config: Pick<DuelConfig, "duelsPerEntryMax" | "playerNameMaxLength">): DuelInput[] | string {
-  if (!Array.isArray(value) || value.length === 0) return "duels must be a list of at least one duel";
-  if (value.length > config.duelsPerEntryMax) return `At most ${config.duelsPerEntryMax} duels at once`;
+export function checkDuels(
+  value: unknown,
+  config: Pick<DuelConfig, "duelsPerEntryMax" | "playerNameMaxLength">,
+): DuelInput[] | string {
+  if (!Array.isArray(value) || value.length === 0)
+    return "duels must be a list of at least one duel";
+  if (value.length > config.duelsPerEntryMax)
+    return `At most ${config.duelsPerEntryMax} duels at once`;
   const duels: DuelInput[] = [];
   for (const [i, item] of value.entries()) {
     const line = `Duel ${i + 1}`;
@@ -30,14 +43,19 @@ export function checkDuels(value: unknown, config: Pick<DuelConfig, "duelsPerEnt
     const winner = typeof d.winner === "string" ? d.winner.trim() : "";
     const loser = typeof d.loser === "string" ? d.loser.trim() : "";
     if (!winner || !loser) return `${line}: needs both players' names`;
-    if ([...winner].length > config.playerNameMaxLength || [...loser].length > config.playerNameMaxLength) {
+    if (
+      [...winner].length > config.playerNameMaxLength ||
+      [...loser].length > config.playerNameMaxLength
+    ) {
       return `${line}: a name is longer than ${config.playerNameMaxLength} characters`;
     }
     if (nameKey(winner) === nameKey(loser)) return `${line}: a player can't duel themselves`;
     const scores = [d.winnerScore, d.loserScore];
-    if (!scores.every((s) => Number.isInteger(s) && (s as number) >= 0 && (s as number) <= 1000)) return `${line}: scores must be whole numbers`;
+    if (!scores.every((s) => Number.isInteger(s) && (s as number) >= 0 && (s as number) <= 1000))
+      return `${line}: scores must be whole numbers`;
     const [winnerScore, loserScore] = scores as [number, number];
-    if (winnerScore <= loserScore) return `${line}: the winner's score must be higher than the loser's`;
+    if (winnerScore <= loserScore)
+      return `${line}: the winner's score must be higher than the loser's`;
     duels.push({ winner, loser, winnerScore, loserScore });
   }
   return duels;
@@ -90,7 +108,7 @@ export function planDuels(
     const known = players.get(key)?.id;
     if (known !== null && known !== undefined) return known;
     if (!standIn.has(key)) standIn.set(key, -(standIn.size + 1));
-    return standIn.get(key)!;
+    return defined(standIn.get(key));
   };
   const today = new Map(ratedToday);
   return duels.map((d, i) => {
@@ -100,9 +118,15 @@ export function planDuels(
     const count = today.get(pair) ?? 0;
     const rated = config.duelPairDailyRatedLimit <= 0 || count < config.duelPairDailyRatedLimit;
     if (rated) today.set(pair, count + 1);
-    const display = (id: number) => displayRating(working.get(id) ?? newRating(config, playedAt), config);
+    const display = (id: number) =>
+      displayRating(working.get(id) ?? newRating(config, playedAt), config);
     const [winnerBefore, loserBefore] = [display(winner), display(loser)];
-    rateDuel(working, { id: i, playedAt, rounds: [] }, { winner, loser, winnerScore: d.winnerScore, loserScore: d.loserScore, rated }, config);
+    rateDuel(
+      working,
+      { id: i, playedAt, rounds: [] },
+      { winner, loser, winnerScore: d.winnerScore, loserScore: d.loserScore, rated },
+      config,
+    );
     return {
       winner: players.get(nameKey(d.winner)) ?? { id: null, name: d.winner },
       loser: players.get(nameKey(d.loser)) ?? { id: null, name: d.loser },
@@ -132,19 +156,46 @@ export interface PlayerDuelRow {
 
 /** A player's duel stats from their duels, newest first (docs/api.md, `/api/players/:id/duels`). */
 export function duelStats(duels: readonly PlayerDuelRow[], recent: number) {
-  const change = (d: PlayerDuelRow) => (d.ratingAfter === null || d.ratingBefore === null ? 0 : d.ratingAfter - d.ratingBefore);
+  const change = (d: PlayerDuelRow) =>
+    d.ratingAfter === null || d.ratingBefore === null ? 0 : d.ratingAfter - d.ratingBefore;
   const wins = duels.filter((d) => d.won).length;
   // Newest first: the streak is the run of the same result from the newest one.
   let streak = 0;
   for (const d of duels) {
-    if (d.won !== duels[0]!.won) break;
+    if (d.won !== defined(duels[0]).won) break;
     streak++;
   }
-  const best = duels.filter((d) => d.won).sort((a, b) => b.score - b.opponentScore - (a.score - a.opponentScore) || b.playedAt.localeCompare(a.playedAt))[0];
+  const best = duels
+    .filter((d) => d.won)
+    .sort(
+      (a, b) =>
+        b.score - b.opponentScore - (a.score - a.opponentScore) ||
+        b.playedAt.localeCompare(a.playedAt),
+    )[0];
 
-  const byOpponent = new Map<number, { id: number; name: string; wins: number; losses: number; score: number; opponentScore: number; change: number; lastPlayedAt: string }>();
+  const byOpponent = new Map<
+    number,
+    {
+      id: number;
+      name: string;
+      wins: number;
+      losses: number;
+      score: number;
+      opponentScore: number;
+      change: number;
+      lastPlayedAt: string;
+    }
+  >();
   for (const d of duels) {
-    const o = byOpponent.get(d.opponent.id) ?? { ...d.opponent, wins: 0, losses: 0, score: 0, opponentScore: 0, change: 0, lastPlayedAt: d.playedAt };
+    const o = byOpponent.get(d.opponent.id) ?? {
+      ...d.opponent,
+      wins: 0,
+      losses: 0,
+      score: 0,
+      opponentScore: 0,
+      change: 0,
+      lastPlayedAt: d.playedAt,
+    };
     if (d.won) o.wins++;
     else o.losses++;
     o.score += d.score;
@@ -152,9 +203,14 @@ export function duelStats(duels: readonly PlayerDuelRow[], recent: number) {
     o.change += change(d);
     byOpponent.set(d.opponent.id, o);
   }
-  const opponents = [...byOpponent.values()].sort((a, b) => b.wins + b.losses - (a.wins + a.losses) || b.lastPlayedAt.localeCompare(a.lastPlayedAt));
+  const opponents = [...byOpponent.values()].sort(
+    (a, b) =>
+      b.wins + b.losses - (a.wins + a.losses) || b.lastPlayedAt.localeCompare(a.lastPlayedAt),
+  );
   const most = (key: "wins" | "losses") =>
-    [...opponents].filter((o) => o[key] > 0).sort((a, b) => b[key] - a[key] || b.lastPlayedAt.localeCompare(a.lastPlayedAt))[0] ?? null;
+    [...opponents]
+      .filter((o) => o[key] > 0)
+      .sort((a, b) => b[key] - a[key] || b.lastPlayedAt.localeCompare(a.lastPlayedAt))[0] ?? null;
   const side = (o: (typeof opponents)[number] | null) =>
     o && { id: o.id, name: o.name, wins: o.wins, losses: o.losses, change: o.change };
 
@@ -164,8 +220,15 @@ export function duelStats(duels: readonly PlayerDuelRow[], recent: number) {
     score: duels.reduce((sum, d) => sum + d.score, 0),
     opponentScore: duels.reduce((sum, d) => sum + d.opponentScore, 0),
     ratingChange: duels.reduce((sum, d) => sum + change(d), 0),
-    streak: duels.length ? { won: duels[0]!.won, length: streak } : null,
-    bestWin: best ? { id: best.id, score: best.score, opponentScore: best.opponentScore, opponent: best.opponent } : null,
+    streak: duels.length ? { won: defined(duels[0]).won, length: streak } : null,
+    bestWin: best
+      ? {
+          id: best.id,
+          score: best.score,
+          opponentScore: best.opponentScore,
+          opponent: best.opponent,
+        }
+      : null,
     beatMost: side(most("wins")),
     beatenByMost: side(most("losses")),
     opponents,

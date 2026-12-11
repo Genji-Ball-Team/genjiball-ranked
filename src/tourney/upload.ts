@@ -4,7 +4,14 @@ import type { Logger } from "../log";
 import { isoSeconds } from "../time";
 import { expireOverCaps, flushScreenshotDeletions, type ExpiryConfig } from "./expiry";
 import { imageType, screenshotKey, type ImageType } from "./screenshot";
-import { isLobbyChanged, queueScreenshot, setScreenshot, stageScreenshot, type LobbyLog, type LobbyRow } from "./store";
+import {
+  isLobbyChanged,
+  queueScreenshot,
+  setScreenshot,
+  stageScreenshot,
+  type LobbyLog,
+  type LobbyRow,
+} from "./store";
 
 /**
  * Storing and deleting a lobby's verify screenshot (#28), for the admin API and the lobby's assigned
@@ -44,7 +51,11 @@ export async function storeScreenshot(
   const key = screenshotKey(lobby.id, type);
   await flushScreenshotDeletions(c.db, c.proofs, c.config, c.log);
   if (!(await stageScreenshot(c.db, key, bytes.length, new Date(), c.config))) {
-    return fail(409, "conflict", "Screenshot cleanup is pending and storage is full. Try again after cleanup succeeds");
+    return fail(
+      409,
+      "conflict",
+      "Screenshot cleanup is pending and storage is full. Try again after cleanup succeeds",
+    );
   }
   try {
     await c.proofs.put(key, bytes, { httpMetadata: { contentType: type } });
@@ -67,7 +78,11 @@ export async function storeScreenshot(
 }
 
 /** Deletes the lobby's screenshot (R2 cleanup is queued in the same transaction). Returns the error response, or null. */
-export async function deleteScreenshot(c: ScreenshotContext, lobby: LobbyRow, log: LobbyLog): Promise<Response | null> {
+export async function deleteScreenshot(
+  c: ScreenshotContext,
+  lobby: LobbyRow,
+  log: LobbyLog,
+): Promise<Response | null> {
   if (!lobby.screenshotKey) return fail(409, "conflict", "The lobby has no screenshot");
   try {
     await setScreenshot(c.db, lobby, null, null, log);

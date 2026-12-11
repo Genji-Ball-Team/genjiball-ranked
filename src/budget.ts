@@ -52,7 +52,9 @@ export function queryBudget(db: D1Database, limit: number): QueryBudget {
         };
       }
       const value = Reflect.get(target, prop, target) as unknown;
-      return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+      return typeof value === "function"
+        ? (value as (...a: unknown[]) => unknown).bind(target)
+        : value;
     },
   });
   return { db: counted, used: () => used, left: () => limit - used };

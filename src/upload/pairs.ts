@@ -42,7 +42,8 @@ export function matchPairsInsert(matchIds: string): string {
 }
 
 const ids = (from: number, to: number) => {
-  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < from) throw new Error("from and to must be ids, from <= to");
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 1 || to < from)
+    throw new Error("from and to must be ids, from <= to");
 };
 
 /**

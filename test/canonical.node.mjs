@@ -50,7 +50,21 @@ test("no canonical without an id, or for a page search engines skip", () => {
 });
 
 test("the pages that show one region's data, whose links and address name it", () => {
-  for (const path of ["/", "/index.html", "/matches", "/duels.html", "/live", "/records", "/tourneys", "/ranked", "/host", "/data", "/player", "/compare"])
+  for (const path of [
+    "/",
+    "/index.html",
+    "/matches",
+    "/duels.html",
+    "/live",
+    "/records",
+    "/tourneys",
+    "/ranked",
+    "/host",
+    "/data",
+    "/player",
+    "/compare",
+  ])
     assert.equal(regionPage(path), true, path);
-  for (const path of ["/match", "/tourney.html", "/admin", "/nope", "https://discord.gg/x"]) assert.equal(regionPage(path), false, path);
+  for (const path of ["/match", "/tourney.html", "/admin", "/nope", "https://discord.gg/x"])
+    assert.equal(regionPage(path), false, path);
 });

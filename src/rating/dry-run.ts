@@ -58,11 +58,16 @@ export const dryRunSql = {
   /** The region's stored ratings. */
   ratings: (region: string) =>
     `SELECT player_id AS playerId, mu, sigma, display, rounds, wins, streak, best_streak AS bestStreak, last_played_at AS lastPlayedAt, scale_base_mu AS scaleBaseMu FROM ratings WHERE board = '${region}'`,
-  names: (playerIds: readonly number[]) => `SELECT id, name FROM players WHERE id IN (${idList(playerIds)})`,
+  names: (playerIds: readonly number[]) =>
+    `SELECT id, name FROM players WHERE id IN (${idList(playerIds)})`,
 };
 
 /** The accepted matches that count now, as the recompute decides: complete, or past the grace period. */
-export function countedMatches(rows: readonly CandidateRow[], config: Pick<Config, "ratingIncompleteGraceHours">, now: Date): CandidateMatch[] {
+export function countedMatches(
+  rows: readonly CandidateRow[],
+  config: Pick<Config, "ratingIncompleteGraceHours">,
+  now: Date,
+): CandidateMatch[] {
   return rows.map(toCandidate).filter((m) => counts(m, config, now));
 }
 
@@ -74,9 +79,14 @@ export function dryRunDiff(
   stored: readonly (StoredRating & { playerId: number })[],
   config: RatingConfig & Pick<Config, "minRankedRounds">,
 ): RatingDiff {
-  const rounds = groupRounds(counted.map((m) => m.id), roundRows);
+  const rounds = groupRounds(
+    counted.map((m) => m.id),
+    roundRows,
+  );
   const after = new Map<number, StoredRating>(
-    [...recompute(ratingMatches(counted, rounds, groupKills(killRows)), config).ratings].map(([id, rating]) => [id, { ...rating, display: displayRating(rating, config) }]),
+    [...recompute(ratingMatches(counted, rounds, groupKills(killRows)), config).ratings].map(
+      ([id, rating]) => [id, { ...rating, display: displayRating(rating, config) }],
+    ),
   );
   const before = new Map(stored.map(({ playerId, ...rating }) => [playerId, rating]));
   return diffRatings(before, after, config.minRankedRounds);

@@ -4,9 +4,23 @@ import { defaults } from "../src/config";
 import worker from "../src/index";
 import { createLogger } from "../src/log";
 import { readState } from "../src/rating/store";
-import { markAllStale, markMatchesChanged, rateNewMatches, recomputeRatings } from "../src/rating/update";
+import {
+  markAllStale,
+  markMatchesChanged,
+  rateNewMatches,
+  recomputeRatings,
+} from "../src/rating/update";
 import { sha256 } from "../src/bytes";
-import { expectUpToDate, historyTable, matchId, matchLog, ratingsTable, uploadLog } from "./helpers";
+import {
+  expectUpToDate,
+  historyTable,
+  matchId,
+  matchLog,
+  ratingsTable,
+  uploadLog,
+  passThrough,
+} from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -14,15 +28,34 @@ const token = "trusted-token";
 
 beforeEach(async () => {
   // Storage is isolated per test file, not per test.
-  const tables = ["events", "round_players", "rounds", "match_players", "rating_history", "ratings", "matches", "uploads", "aliases", "players", "hosts"];
+  const tables = [
+    "events",
+    "round_players",
+    "rounds",
+    "match_players",
+    "rating_history",
+    "ratings",
+    "matches",
+    "uploads",
+    "aliases",
+    "players",
+    "hosts",
+  ];
   await db().batch([
     ...tables.map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL"),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', ?, 'trusted', 'eu')").bind(await sha256(token)),
+    db().prepare(
+      "UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL",
+    ),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(token)),
   ]);
 });
 
-const upload = (body: string, startedAt: string, headers: Record<string, string> = {}) => uploadLog(body, token, startedAt, headers);
+const upload = (body: string, startedAt: string, headers: Record<string, string> = {}) =>
+  uploadLog(body, token, startedAt, headers);
 
 async function recomputeUntilDone(budget = defaults.ratingMatchesPerRun): Promise<number> {
   let runs = 0;
@@ -45,8 +78,7 @@ function counting() {
           return target.batch(statements);
         };
       }
-      const value = Reflect.get(target, prop);
-      return typeof value === "function" ? value.bind(target) : value;
+      return passThrough(target, prop);
     },
   });
   return { db: proxy, batches };
@@ -59,36 +91,52 @@ describe("ratings: new matches", () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
     expect(await ratingsTable()).toHaveLength(4);
     expect(await historyTable()).toHaveLength(4);
-    const match = await db().prepare("SELECT rated_at FROM matches").first<{ rated_at: string | null }>();
-    expect(match!.rated_at).not.toBeNull();
+    const match = await db()
+      .prepare("SELECT rated_at FROM matches")
+      .first<{ rated_at: string | null }>();
+    expect(required(match).rated_at).not.toBeNull();
     await expectUpToDate();
   });
 
   it("rates each newer match on top, the same as a recompute", async () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
-    await upload(matchLog({ key: "000000000002", players: ["Bravo", "Alpha", "Echo", "Delta"] }), "2026-09-02T20:00:00Z");
+    await upload(
+      matchLog({ key: "000000000002", players: ["Bravo", "Alpha", "Echo", "Delta"] }),
+      "2026-09-02T20:00:00Z",
+    );
     await upload(matchLog({ key: "000000000003" }), "2026-09-03T20:00:00Z");
     expect(await historyTable()).toHaveLength(12);
     await expectUpToDate();
   });
 
   it("doesn't rate a rejected match", async () => {
-    await upload(matchLog().replace("JOIN|1.00|4|Delta", "JOIN|1.00|4|Delta\r\n[00:00:01] UNRANKED|1.00|BOT"), "2026-09-01T20:00:00Z");
+    await upload(
+      matchLog().replace("JOIN|1.00|4|Delta", "JOIN|1.00|4|Delta\r\n[00:00:01] UNRANKED|1.00|BOT"),
+      "2026-09-01T20:00:00Z",
+    );
     expect(await ratingsTable()).toEqual([]);
     expect((await readState(db(), "eu")).staleFrom).toBeNull();
   });
 
   it("marks the ratings stale for a late upload, and the recompute puts it in its place", async () => {
     await upload(matchLog(), "2026-09-02T20:00:00Z");
-    await upload(matchLog({ key: "000000000002", players: ["Bravo", "Alpha", "Echo", "Delta"] }), "2026-09-01T20:00:00Z");
+    await upload(
+      matchLog({ key: "000000000002", players: ["Bravo", "Alpha", "Echo", "Delta"] }),
+      "2026-09-01T20:00:00Z",
+    );
     const late = await matchId("000000000002");
     expect(await historyTable()).toHaveLength(4);
-    expect((await readState(db(), "eu")).staleFrom).toEqual({ id: late, playedAt: "2026-09-01T20:00:00Z" });
+    expect((await readState(db(), "eu")).staleFrom).toEqual({
+      id: late,
+      playedAt: "2026-09-01T20:00:00Z",
+    });
 
     await recomputeUntilDone();
     await expectUpToDate();
-    const rated = await db().prepare("SELECT count(*) AS n FROM matches WHERE rated_at IS NOT NULL").first<{ n: number }>();
-    expect(rated!.n).toBe(2);
+    const rated = await db()
+      .prepare("SELECT count(*) AS n FROM matches WHERE rated_at IS NOT NULL")
+      .first<{ n: number }>();
+    expect(required(rated).n).toBe(2);
   });
 
   it("keeps rating newer matches while the ratings are stale", async () => {
@@ -107,9 +155,15 @@ describe("ratings: incomplete matches", () => {
     await upload(matchLog({ end: false }), started.toISOString());
     expect(await ratingsTable()).toEqual([]);
 
-    const beforeGrace = new Date(started.getTime() + (defaults.ratingIncompleteGraceHours - 0.5) * 3600_000);
-    expect(await rateNewMatches(db(), defaults, beforeGrace, log, "eu")).toMatchObject({ rated: 0 });
-    const afterGrace = new Date(started.getTime() + (defaults.ratingIncompleteGraceHours + 0.5) * 3600_000);
+    const beforeGrace = new Date(
+      started.getTime() + (defaults.ratingIncompleteGraceHours - 0.5) * 3600_000,
+    );
+    expect(await rateNewMatches(db(), defaults, beforeGrace, log, "eu")).toMatchObject({
+      rated: 0,
+    });
+    const afterGrace = new Date(
+      started.getTime() + (defaults.ratingIncompleteGraceHours + 0.5) * 3600_000,
+    );
     expect(await rateNewMatches(db(), defaults, afterGrace, log, "eu")).toMatchObject({ rated: 1 });
     expect(await ratingsTable()).toHaveLength(4);
   });
@@ -128,16 +182,26 @@ describe("ratings: changed matches", () => {
     expect((await readState(db(), "eu")).staleFrom).toBeNull();
 
     await upload(matchLog(), "2026-09-01T20:00:00Z");
-    expect((await readState(db(), "eu")).staleFrom).toEqual({ id: await matchId("000000000001"), playedAt: "2026-09-01T20:00:00Z" });
+    expect((await readState(db(), "eu")).staleFrom).toEqual({
+      id: await matchId("000000000001"),
+      playedAt: "2026-09-01T20:00:00Z",
+    });
     await recomputeUntilDone();
     await expectUpToDate();
-    const alpha = await db().prepare("SELECT rounds FROM ratings r JOIN players p ON p.id = r.player_id WHERE p.name = 'Alpha'").first();
+    const alpha = await db()
+      .prepare(
+        "SELECT rounds FROM ratings r JOIN players p ON p.id = r.player_id WHERE p.name = 'Alpha'",
+      )
+      .first();
     expect(alpha).toEqual({ rounds: 2 });
   });
 
   it("takes a voided match out, and the rating of a player who only played in it", async () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
-    await upload(matchLog({ key: "000000000002", players: ["Alpha", "Bravo", "Charlie", "Echo"] }), "2026-09-02T20:00:00Z");
+    await upload(
+      matchLog({ key: "000000000002", players: ["Alpha", "Bravo", "Charlie", "Echo"] }),
+      "2026-09-02T20:00:00Z",
+    );
     await upload(matchLog({ key: "000000000003" }), "2026-09-03T20:00:00Z");
     expect(await ratingsTable()).toHaveLength(5);
 
@@ -147,7 +211,10 @@ describe("ratings: changed matches", () => {
     await recomputeUntilDone();
     await expectUpToDate();
     expect(await ratingsTable()).toHaveLength(4);
-    const match = await db().prepare("SELECT rated_at FROM matches WHERE id = ?").bind(voided).first();
+    const match = await db()
+      .prepare("SELECT rated_at FROM matches WHERE id = ?")
+      .bind(voided)
+      .first();
     expect(match).toEqual({ rated_at: null });
   });
 
@@ -178,7 +245,8 @@ describe("ratings: changed matches", () => {
 
   it("spreads a long recompute over several runs", async () => {
     for (let i = 1; i <= 5; i++) {
-      const players = i % 2 ? ["Alpha", "Bravo", "Charlie", "Delta"] : ["Delta", "Echo", "Alpha", "Foxtrot"];
+      const players =
+        i % 2 ? ["Alpha", "Bravo", "Charlie", "Delta"] : ["Delta", "Echo", "Alpha", "Foxtrot"];
       await upload(matchLog({ key: `00000000000${i}`, players }), `2026-09-0${i}T20:00:00Z`);
     }
     await markAllStale(db(), new Date());
@@ -197,13 +265,15 @@ describe("ratings: changed matches", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const history = await historyTable();
     await db().prepare("DELETE FROM rating_history").run();
-    expect(await recomputeRatings(racing, defaults, new Date(), log, "eu")).toMatchObject({ conflict: true, done: false });
+    expect(await recomputeRatings(racing, defaults, new Date(), log, "eu")).toMatchObject({
+      conflict: true,
+      done: false,
+    });
     expect(await historyTable()).toEqual([]);
     await recomputeUntilDone();
     expect(await historyTable()).toEqual(history);
@@ -216,7 +286,10 @@ describe("ratings: cron", () => {
     await upload(matchLog({ key: "000000000002", players: others }), "2026-09-01T20:00:00Z");
     expect((await readState(db(), "eu")).staleFrom).not.toBeNull();
 
-    await worker.scheduled(createScheduledController({ scheduledTime: new Date(), cron: "*/10 * * * *" }), env);
+    await worker.scheduled(
+      createScheduledController({ scheduledTime: new Date(), cron: "*/10 * * * *" }),
+      env,
+    );
     await expectUpToDate();
   });
 });
@@ -224,7 +297,9 @@ describe("ratings: cron", () => {
 describe("ratings: host AFK", () => {
   const rated = async () => {
     const { results } = await db()
-      .prepare("SELECT p.name, r.rounds, r.wins FROM ratings r JOIN players p ON p.id = r.player_id ORDER BY p.name")
+      .prepare(
+        "SELECT p.name, r.rounds, r.wins FROM ratings r JOIN players p ON p.id = r.player_id ORDER BY p.name",
+      )
       .all<{ name: string; rounds: number; wins: number }>();
     return Object.fromEntries(results.map((r) => [r.name, [r.rounds, r.wins]]));
   };
@@ -244,9 +319,13 @@ describe("ratings: host AFK", () => {
     await upload(matchLog({ host: 0 }), "2026-09-01T20:00:00Z");
     await upload(matchLog({ key: "000000000002" }), "2026-09-02T20:00:00Z");
     expect((await rated()).Alpha).toEqual([4, 2]);
-    const again = await upload(matchLog({ host: 0 }), "2026-09-01T20:00:00Z", { "X-Host-Afk": "000000000001:1,2" });
+    const again = await upload(matchLog({ host: 0 }), "2026-09-01T20:00:00Z", {
+      "X-Host-Afk": "000000000001:1,2",
+    });
     expect(again.matches[0]).toMatchObject({ action: "refresh" });
-    expect((await readState(db(), "eu")).staleFrom).toMatchObject({ id: await matchId("000000000001") });
+    expect((await readState(db(), "eu")).staleFrom).toMatchObject({
+      id: await matchId("000000000001"),
+    });
     await recomputeUntilDone();
     expect(await rated()).toMatchObject({ Alpha: [2, 1], Bravo: [4, 2] });
     await expectUpToDate();

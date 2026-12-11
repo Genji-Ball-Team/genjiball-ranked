@@ -17,12 +17,14 @@ import { loaded, showError } from "../lib/load";
 import { site } from "../lib/site";
 import type { DuelSide, Duels, PlayerDuel, PlayerDuels } from "../lib/types";
 import { findPlayers, start } from "../shell";
+import { defined } from "../lib/defined";
 
 type Duel = Duels["duels"][number];
 
 /** A rating change, or "not rated" for a duel past the pair's daily limit. */
 function delta(s: { ratingBefore: number | null; ratingAfter: number | null }): Html {
-  if (s.ratingAfter === null || s.ratingBefore === null) return html`<span class="muted">not rated</span>`;
+  if (s.ratingAfter === null || s.ratingBefore === null)
+    return html`<span class="muted">not rated</span>`;
   return html`${num(s.ratingAfter)} <gb-delta value="${s.ratingAfter - s.ratingBefore}"></gb-delta>`;
 }
 
@@ -57,16 +59,24 @@ async function duelsList(): Promise<void> {
   findPlayers(search, (id) => duelsLink(id));
   try {
     const d = await api<Duels>(`duels?${inRegion()}`);
-    loaded(box, d.duels.length ? days(d.duels, null) : html`<li><gb-empty>No duels in ${site.label(site.region)} yet.</gb-empty></li>`);
+    loaded(
+      box,
+      d.duels.length
+        ? days(d.duels, null)
+        : html`<li><gb-empty>No duels in ${site.label(site.region)} yet.</gb-empty></li>`,
+    );
     if (!d.hasMore) return;
     const shown = [...d.duels];
     const button = byId<GbButton>("more-duels");
     button.hidden = false;
-    button.addEventListener("click", async () => {
+    const loadMore = async () => {
       button.busy = true;
       try {
-        const more = await api<Duels>(`duels?${inRegion()}&before=${shown.at(-1)!.id}`);
-        box.insertAdjacentHTML("beforeend", days(more.duels, dayOf(shown.at(-1)!.playedAt)).value);
+        const more = await api<Duels>(`duels?${inRegion()}&before=${defined(shown.at(-1)).id}`);
+        box.insertAdjacentHTML(
+          "beforeend",
+          days(more.duels, dayOf(defined(shown.at(-1)).playedAt)).value,
+        );
         shown.push(...more.duels);
         button.hidden = !more.hasMore;
         button.textContent = "Show more";
@@ -75,7 +85,8 @@ async function duelsList(): Promise<void> {
       } finally {
         button.busy = false;
       }
-    });
+    };
+    button.addEventListener("click", () => void loadMore());
   } catch (error) {
     showError(box, error, "duels");
   }
@@ -86,7 +97,10 @@ const fact = (label: string, value: Html | string, className = ""): Html =>
 
 /** A player's duel against one opponent, from their side. */
 function playerRow(d: PlayerDuel): Html {
-  const change = d.ratingAfter === null || d.ratingBefore === null ? html`<span class="muted">not rated</span>` : html`<gb-delta value="${d.ratingAfter - d.ratingBefore}"></gb-delta>`;
+  const change =
+    d.ratingAfter === null || d.ratingBefore === null
+      ? html`<span class="muted">not rated</span>`
+      : html`<gb-delta value="${d.ratingAfter - d.ratingBefore}"></gb-delta>`;
   return html`<li class="duel mine"><div class="duel-card">
     <span class="result ${d.won ? "won" : "lost"}">${d.won ? "W" : "L"}</span>
     <span class="vs">vs <a class="name" href="${playerLink(d.opponent.id)}">${d.opponent.name}</a></span>
@@ -97,7 +111,8 @@ function playerRow(d: PlayerDuel): Html {
 
 /** Who they beat most, or who beat them most. */
 function rival(label: string, o: PlayerDuels["beatMost"]): Html {
-  if (!o) return html`<div class="rival"><span class="label">${label}</span><b class="muted">–</b></div>`;
+  if (!o)
+    return html`<div class="rival"><span class="label">${label}</span><b class="muted">–</b></div>`;
   return html`<div class="rival"><span class="label">${label}</span><a class="name" href="${playerLink(o.id)}">${o.name}</a>
     <small>${record(o.wins, o.losses)} · <gb-delta value="${o.change}"></gb-delta></small></div>`;
 }
@@ -111,14 +126,20 @@ async function playerStats(id: string): Promise<void> {
   try {
     const s = await api<PlayerDuels>(`players/${encodeURIComponent(id)}/duels?${inRegion()}`);
     title(`${s.player.name}'s duels (${site.short(site.region)})`);
-    render(byId("heading"), html`<a href="${playerLink(s.player.id)}">${s.player.name}</a><span class="muted">: duels</span>`);
+    render(
+      byId("heading"),
+      html`<a href="${playerLink(s.player.id)}">${s.player.name}</a><span class="muted">: duels</span>`,
+    );
     render(
       byId("about"),
       html`Their 1v1s in ${site.label(site.region)}. Duels count toward the same rating as lobbies. <a href="${duelsLink()}">All duels</a>`,
     );
     if (!s.duels) {
       byId("stats-view").hidden = true;
-      return loaded(box, html`<li><gb-empty>${s.player.name} hasn't played a duel in ${site.label(site.region)} yet.</gb-empty></li>`);
+      return loaded(
+        box,
+        html`<li><gb-empty>${s.player.name} hasn't played a duel in ${site.label(site.region)} yet.</gb-empty></li>`,
+      );
     }
     const played = s.wins + s.losses;
     render(
@@ -133,17 +154,26 @@ async function playerStats(id: string): Promise<void> {
         s.streak?.won ? "up" : s.streak ? "down" : "",
       )}`,
     );
-    render(byId("duel-rivals"), html`${rival("Beat most", s.beatMost)}${rival("Beaten by most", s.beatenByMost)}`);
+    render(
+      byId("duel-rivals"),
+      html`${rival("Beat most", s.beatMost)}${rival("Beaten by most", s.beatenByMost)}`,
+    );
     byId("opponents-section").hidden = !s.opponents.length;
     render(
       byId("opponents"),
       html`<li class="head"><span>Player</span><span>W–L</span><span>Score</span><span>Rating</span></li>${s.opponents.map(
-        (o) => html`<li><a class="name" href="${playerLink(o.id)}">${o.name}</a><span class="num">${record(o.wins, o.losses)}</span>
+        (
+          o,
+        ) => html`<li><a class="name" href="${playerLink(o.id)}">${o.name}</a><span class="num">${record(o.wins, o.losses)}</span>
           <span class="num">${record(o.score, o.opponentScore)}</span><span class="num"><gb-delta value="${o.change}"></gb-delta></span></li>`,
       )}`,
     );
     loaded(box, html`${s.recent.map(playerRow)}`);
-    if (s.duels > s.recent.length) box.insertAdjacentHTML("afterend", html`<p class="note">${count(s.recent.length, "duel")} of ${num(s.duels)} shown.</p>`.value);
+    if (s.duels > s.recent.length)
+      box.insertAdjacentHTML(
+        "afterend",
+        html`<p class="note">${count(s.recent.length, "duel")} of ${num(s.duels)} shown.</p>`.value,
+      );
   } catch (error) {
     byId("stats-view").hidden = true;
     if (error instanceof NotFound) byId("heading").textContent = "Player not found";

@@ -14,12 +14,18 @@ export function newLobbyKey(digits: number): string {
 }
 
 /** The lobby's round limit: its own, or `tourneyRoundLimit`. */
-export function roundLimitOf(roundLimit: number | null, config: Pick<Config, "tourneyRoundLimit">): number {
+export function roundLimitOf(
+  roundLimit: number | null,
+  config: Pick<Config, "tourneyRoundLimit">,
+): number {
   return roundLimit ?? config.tourneyRoundLimit;
 }
 
 /** Players the lobby holds: its own capacity, or `tourneyLobbyCapacity`. */
-export function capacityOf(capacity: number | null, config: Pick<Config, "tourneyLobbyCapacity">): number {
+export function capacityOf(
+  capacity: number | null,
+  config: Pick<Config, "tourneyLobbyCapacity">,
+): number {
   return capacity ?? config.tourneyLobbyCapacity;
 }
 
@@ -54,5 +60,10 @@ export function tourneyCode(lobby: CodeLobby, config: CodeConfig, now: Date): To
   if (lobby.tourneyStatus !== "scheduled" && lobby.tourneyStatus !== "live") return null;
   if (lobby.matchId !== null || lobby.lobbyKey === null) return null;
   if (now.getTime() < Date.parse(codeFrom(lobby.tourneyStartsAt, config))) return null;
-  return { lobbyKey: lobby.lobbyKey, roundLimit: roundLimitOf(lobby.roundLimit, config), name: lobby.tourneyName, label: lobby.label };
+  return {
+    lobbyKey: lobby.lobbyKey,
+    roundLimit: roundLimitOf(lobby.roundLimit, config),
+    name: lobby.tourneyName,
+    label: lobby.label,
+  };
 }

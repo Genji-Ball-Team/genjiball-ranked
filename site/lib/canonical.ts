@@ -27,10 +27,12 @@ const kept: Record<string, readonly Key[]> = {
   "/tourney": ["id"],
 };
 
-const pagePath = (pathname: string): string => pathname.replace(/\.html$/, "").replace(/^\/index$/, "/");
+const pagePath = (pathname: string): string =>
+  pathname.replace(/\.html$/, "").replace(/^\/index$/, "/");
 
 /** Whether the page at `pathname` shows one region's data, so its address names the region. */
-export const regionPage = (pathname: string): boolean => kept[pagePath(pathname)]?.includes("region") ?? false;
+export const regionPage = (pathname: string): boolean =>
+  kept[pagePath(pathname)]?.includes("region") ?? false;
 
 /** `/player?id=12&region=eu`: the page's canonical path and query, or null when it has none. */
 export function canonicalPath(pathname: string, search: string, region: string): string | null {

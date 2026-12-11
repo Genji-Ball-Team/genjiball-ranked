@@ -1,5 +1,17 @@
-import { capChange, displayRating, newRating, rateRound, rateTournament, regionRatingConfig, tournamentStandings, type PlayerRating, type RatingConfig, type Ratings } from "../rating/engine";
+import {
+  capChange,
+  displayRating,
+  newRating,
+  rateRound,
+  rateTournament,
+  regionRatingConfig,
+  tournamentStandings,
+  type PlayerRating,
+  type RatingConfig,
+  type Ratings,
+} from "../rating/engine";
 import type { MatchDetail } from "./store";
+import { defined } from "../defined";
 
 /** Each rated round's change to each player's display rating, and what the match did after its rounds. */
 export interface RoundChanges {
@@ -22,7 +34,11 @@ export interface RoundChanges {
  * than `maxRounds` (the CPU it would take), or one whose replay doesn't land on the stored ratings
  * before and after it for every player (ratings being recomputed, or an engine change since).
  */
-export function roundChanges(detail: MatchDetail, ratingConfig: RatingConfig, maxRounds: number): RoundChanges | null {
+export function roundChanges(
+  detail: MatchDetail,
+  ratingConfig: RatingConfig,
+  maxRounds: number,
+): RoundChanges | null {
   const { match, players, rounds, roundPlayers, ratingsBefore } = detail;
   const config = regionRatingConfig(ratingConfig, match.region);
   const rated = rounds.filter((r) => r.rated).sort((a, b) => a.number - b.number);
@@ -42,7 +58,7 @@ export function roundChanges(detail: MatchDetail, ratingConfig: RatingConfig, ma
     const list = (ranked.get(round.id) ?? []).sort((a, b) => a.position - b.position);
     if (!list.length) continue;
     if (list.some((x) => x.playerId === undefined)) return null;
-    orders.push({ number: round.number, order: list.map((x) => x.playerId!) });
+    orders.push({ number: round.number, order: list.map((x) => defined(x.playerId)) });
   }
 
   // From here as `rateMatch`, reading the display after each round.
@@ -67,8 +83,8 @@ export function roundChanges(detail: MatchDetail, ratingConfig: RatingConfig, ma
     const changes = new Map<number, number>();
     for (const id of order) {
       played.add(id);
-      const display = displayRating(ratings.get(id)!, config);
-      changes.set(id, display - shown.get(id)!);
+      const display = displayRating(defined(ratings.get(id)), config);
+      changes.set(id, display - defined(shown.get(id)));
       shown.set(id, display);
     }
     byRound.set(number, changes);
@@ -79,7 +95,14 @@ export function roundChanges(detail: MatchDetail, ratingConfig: RatingConfig, ma
     for (const p of players) kills.set(p.playerId, (kills.get(p.playerId) ?? 0) + p.kills);
     rateTournament(ratings, started, tournamentStandings(ratedOrders, kills, config), config);
   } else {
-    for (const id of played) capChange(ratings.get(id)!, started.get(id)!, config.ratingMatchMaxChange, config.ratingMatchMaxChange, config);
+    for (const id of played)
+      capChange(
+        defined(ratings.get(id)),
+        defined(started.get(id)),
+        config.ratingMatchMaxChange,
+        config.ratingMatchMaxChange,
+        config,
+      );
   }
 
   // Only what lands exactly on the stored ratings is shown.
@@ -88,10 +111,14 @@ export function roundChanges(detail: MatchDetail, ratingConfig: RatingConfig, ma
     if (after.has(p.playerId)) continue;
     if (played.has(p.playerId) !== (p.ratingAfter !== null)) return null;
     if (p.ratingAfter === null) continue;
-    const display = displayRating(ratings.get(p.playerId)!, config);
+    const display = displayRating(defined(ratings.get(p.playerId)), config);
     if (display !== p.ratingAfter) return null;
-    if (p.ratingBefore !== null && displayRating(started.get(p.playerId)!, config) !== p.ratingBefore) return null;
-    after.set(p.playerId, display - shown.get(p.playerId)!);
+    if (
+      p.ratingBefore !== null &&
+      displayRating(defined(started.get(p.playerId)), config) !== p.ratingBefore
+    )
+      return null;
+    after.set(p.playerId, display - defined(shown.get(p.playerId)));
   }
   if (after.size !== played.size) return null;
   return { rounds: byRound, after };

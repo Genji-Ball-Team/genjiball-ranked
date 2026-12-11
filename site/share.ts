@@ -8,7 +8,14 @@ import type { GbButton } from "@genji-ball-team/ui/button.js";
 import type { ShareCard } from "./cards/types";
 import { html, render } from "./lib/html";
 
-export type { ComparedPlayer, CompareCard, MatchCard, MatchRow, PlayerCard, ShareCard } from "./cards/types";
+export type {
+  ComparedPlayer,
+  CompareCard,
+  MatchCard,
+  MatchRow,
+  PlayerCard,
+  ShareCard,
+} from "./cards/types";
 
 type Sheet = typeof import("./share-sheet");
 

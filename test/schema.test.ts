@@ -1,15 +1,20 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 
 async function seedMatch(matchKey = "000000000001", lineCount = 10): Promise<number> {
   await db().batch([
-    db().prepare("INSERT OR IGNORE INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', 'abc', 'trusted', 'eu')"),
+    db().prepare(
+      "INSERT OR IGNORE INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', 'abc', 'trusted', 'eu')",
+    ),
     db().prepare("INSERT OR IGNORE INTO players (id, name) VALUES (1, 'Sparrow'), (2, 'Tidal')"),
   ]);
   const upload = await db()
-    .prepare("INSERT INTO uploads (host_id, content_hash, raw_log, raw_size, status) VALUES (1, ?, ?, 3, 'parsed') RETURNING id")
+    .prepare(
+      "INSERT INTO uploads (host_id, content_hash, raw_log, raw_size, status) VALUES (1, ?, ?, 3, 'parsed') RETURNING id",
+    )
     .bind(`hash-${matchKey}-${lineCount}`, new Uint8Array([1, 2, 3]))
     .first<{ id: number }>();
   const match = await db()
@@ -17,18 +22,25 @@ async function seedMatch(matchKey = "000000000001", lineCount = 10): Promise<num
       `INSERT INTO matches (upload_id, host_id, match_key, line_count, format, game_version, status, played_at, complete)
        VALUES (?, 1, ?, ?, 1, '1.3.3R', 'accepted', '2026-10-02T20:00:00Z', 1) RETURNING id`,
     )
-    .bind(upload!.id, matchKey, lineCount)
+    .bind(required(upload).id, matchKey, lineCount)
     .first<{ id: number }>();
-  return match!.id;
+  return required(match).id;
 }
 
 describe("schema", () => {
   beforeEach(async () => {
     // Storage is isolated per test file, not per test.
     await db().batch(
-      ["events", "round_players", "rounds", "match_players", "rating_history", "ratings", "matches", "uploads"].map((t) =>
-        db().prepare(`DELETE FROM ${t}`),
-      ),
+      [
+        "events",
+        "round_players",
+        "rounds",
+        "match_players",
+        "rating_history",
+        "ratings",
+        "matches",
+        "uploads",
+      ].map((t) => db().prepare(`DELETE FROM ${t}`)),
     );
   });
 
@@ -53,7 +65,9 @@ describe("schema", () => {
       .bind(matchId, JSON.stringify(events))
       .run();
     const counts = await db()
-      .prepare("SELECT type, count(*) AS n FROM events WHERE match_id = ? GROUP BY type ORDER BY type")
+      .prepare(
+        "SELECT type, count(*) AS n FROM events WHERE match_id = ? GROUP BY type ORDER BY type",
+      )
       .bind(matchId)
       .all();
     expect(counts.results).toEqual([
@@ -79,8 +93,10 @@ describe("schema", () => {
     await seedMatch();
     await insertLegacy(1);
     await insertLegacy(2);
-    const row = await db().prepare("SELECT count(*) AS n FROM matches WHERE legacy = 1").first<{ n: number }>();
-    expect(row!.n).toBe(2);
+    const row = await db()
+      .prepare("SELECT count(*) AS n FROM matches WHERE legacy = 1")
+      .first<{ n: number }>();
+    expect(required(row).n).toBe(2);
   });
 
   it("deletes a match's rounds, players and events with it, to replace it by a longer copy", async () => {
@@ -92,9 +108,19 @@ describe("schema", () => {
       .bind(matchId)
       .first<{ id: number }>();
     await db().batch([
-      db().prepare("INSERT INTO match_players (match_id, log_id, player_id, name, join_time) VALUES (?, 1, 1, 'Sparrow', 1)").bind(matchId),
-      db().prepare("INSERT INTO round_players (round_id, log_id, player_id, position) VALUES (?, 1, 1, 1)").bind(round!.id),
-      db().prepare("INSERT INTO events (match_id, seq, type, time) VALUES (?, 0, 'KILL', 1)").bind(matchId),
+      db()
+        .prepare(
+          "INSERT INTO match_players (match_id, log_id, player_id, name, join_time) VALUES (?, 1, 1, 'Sparrow', 1)",
+        )
+        .bind(matchId),
+      db()
+        .prepare(
+          "INSERT INTO round_players (round_id, log_id, player_id, position) VALUES (?, 1, 1, 1)",
+        )
+        .bind(required(round).id),
+      db()
+        .prepare("INSERT INTO events (match_id, seq, type, time) VALUES (?, 0, 'KILL', 1)")
+        .bind(matchId),
     ]);
 
     await db().batch([
@@ -103,7 +129,9 @@ describe("schema", () => {
       db().prepare("DELETE FROM events WHERE match_id = ?").bind(matchId),
     ]);
     const left = await db()
-      .prepare("SELECT (SELECT count(*) FROM round_players) AS rp, (SELECT count(*) FROM rounds) AS r")
+      .prepare(
+        "SELECT (SELECT count(*) FROM round_players) AS rp, (SELECT count(*) FROM rounds) AS r",
+      )
       .first();
     expect(left).toEqual({ rp: 0, r: 0 });
   });
@@ -115,7 +143,9 @@ describe("schema", () => {
     const matchId = await seedMatch();
     await expect(
       db()
-        .prepare("INSERT INTO rounds (match_id, number, result, start_time, end_time, rated) VALUES (?, 1, 'DRAW', 1, 2, 0)")
+        .prepare(
+          "INSERT INTO rounds (match_id, number, result, start_time, end_time, rated) VALUES (?, 1, 'DRAW', 1, 2, 0)",
+        )
         .bind(matchId)
         .run(),
     ).rejects.toThrow(/CHECK/);
@@ -123,14 +153,16 @@ describe("schema", () => {
 
   it("serves the leaderboard, player and head-to-head queries from indexes", async () => {
     const plan = async (sql: string) =>
-      (await db().prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>()).results.map((r) => r.detail).join("; ");
+      (await db().prepare(`EXPLAIN QUERY PLAN ${sql}`).all<{ detail: string }>()).results
+        .map((r) => r.detail)
+        .join("; ");
 
-    expect(await plan("SELECT * FROM ratings WHERE board = 'ranked' ORDER BY display DESC LIMIT 50")).toMatch(
-      /ratings_board_display/,
-    );
-    expect(await plan("SELECT match_id FROM match_players WHERE player_id = 1 ORDER BY match_id DESC")).toMatch(
-      /match_players_player/,
-    );
+    expect(
+      await plan("SELECT * FROM ratings WHERE board = 'ranked' ORDER BY display DESC LIMIT 50"),
+    ).toMatch(/ratings_board_display/);
+    expect(
+      await plan("SELECT match_id FROM match_players WHERE player_id = 1 ORDER BY match_id DESC"),
+    ).toMatch(/match_players_player/);
     expect(
       await plan(
         `SELECT a.round_id, a.position, b.position FROM round_players a
@@ -138,9 +170,11 @@ describe("schema", () => {
          WHERE a.player_id = 1`,
       ),
     ).toMatch(/round_players_player/);
-    expect(await plan("SELECT id FROM matches WHERE status = 'accepted' ORDER BY played_at")).toMatch(
-      /matches_status_played/,
+    expect(
+      await plan("SELECT id FROM matches WHERE status = 'accepted' ORDER BY played_at"),
+    ).toMatch(/matches_status_played/);
+    expect(await plan("SELECT id FROM aliases WHERE name_key = 'ghost'")).toMatch(
+      /sqlite_autoindex_aliases/,
     );
-    expect(await plan("SELECT id FROM aliases WHERE name_key = 'ghost'")).toMatch(/sqlite_autoindex_aliases/);
   });
 });

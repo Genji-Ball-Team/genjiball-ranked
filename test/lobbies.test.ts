@@ -8,6 +8,7 @@ import { handleSite } from "../src/site/handler";
 import { upsertLobby } from "../src/lobby/store";
 import { isoSeconds, secondsBefore } from "../src/time";
 import { sha256 } from "../src/bytes";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -35,7 +36,12 @@ beforeEach(async () => {
   );
 });
 
-function request(method: string, token: string | null, body?: unknown, headers: Record<string, string> = {}) {
+function request(
+  method: string,
+  token: string | null,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) {
   return new Request("https://example.com/api/host/lobby", {
     method,
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
@@ -44,13 +50,23 @@ function request(method: string, token: string | null, body?: unknown, headers: 
 }
 
 /** A heartbeat at `now`, through the handler so the test sets the time. */
-function heartbeat(token: string | null, body: unknown = { players: 4 }, now = t0, headers: Record<string, string> = {}) {
+function heartbeat(
+  token: string | null,
+  body: unknown = { players: 4 },
+  now = t0,
+  headers: Record<string, string> = {},
+) {
   return handleHostLobby(request("PUT", token, body, headers), db(), defaults, log, now);
 }
 
 async function list(query = "", now = t0) {
-  const res = (await handleSite(new Request(`https://example.com/api/lobbies${query}`), db(), defaults, now))!;
-  return { res, body: (await res.json()) as { region: string; lobbies: Record<string, unknown>[] } };
+  const res = required(
+    await handleSite(new Request(`https://example.com/api/lobbies${query}`), db(), defaults, now),
+  );
+  return {
+    res,
+    body: await res.json<{ region: string; lobbies: Record<string, unknown>[] }>(),
+  };
 }
 
 describe("PUT /api/host/lobby (heartbeat)", () => {
@@ -58,15 +74,34 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
     const res = await heartbeat(tokens.eu, { players: 6, name: "  Kenzo's ranked  " });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      lobby: { region: "eu", name: "Kenzo's ranked", players: 6, names: null, openedAt: "2026-10-05T20:00:00Z", seenAt: "2026-10-05T20:00:00Z" },
+      lobby: {
+        region: "eu",
+        name: "Kenzo's ranked",
+        players: 6,
+        names: null,
+        openedAt: "2026-10-05T20:00:00Z",
+        seenAt: "2026-10-05T20:00:00Z",
+      },
       heartbeatSeconds: defaults.lobbyHeartbeatSeconds,
       ttlSeconds: defaults.lobbyTtlSeconds,
     });
     const { res: read, body } = await list("?region=eu", later(10));
-    expect(read.headers.get("Cache-Control")).toBe(`public, max-age=${defaults.lobbiesCacheSeconds}`);
+    expect(read.headers.get("Cache-Control")).toBe(
+      `public, max-age=${defaults.lobbiesCacheSeconds}`,
+    );
     expect(body).toEqual({
       region: "eu",
-      lobbies: [{ hostName: "Kenzo", name: "Kenzo's ranked", players: 6, names: null, openedAt: "2026-10-05T20:00:00Z", seenAt: "2026-10-05T20:00:00Z", tourney: null }],
+      lobbies: [
+        {
+          hostName: "Kenzo",
+          name: "Kenzo's ranked",
+          players: 6,
+          names: null,
+          openedAt: "2026-10-05T20:00:00Z",
+          seenAt: "2026-10-05T20:00:00Z",
+          tourney: null,
+        },
+      ],
     });
   });
 
@@ -79,7 +114,7 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ lobby: { region: "eu", name: null, players: 2 } });
     const read = await SELF.fetch("https://example.com/api/lobbies?region=eu");
-    expect(((await read.json()) as { lobbies: unknown[] }).lobbies).toHaveLength(1);
+    expect((await read.json<{ lobbies: unknown[] }>()).lobbies).toHaveLength(1);
   });
 
   it("keeps the regions apart", async () => {
@@ -165,20 +200,32 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
   it("lists the players' names, in the order sent", async () => {
     const names = ["Sparrow", " Tidal ", "Mochi", "Ghost", "Ghost", "Ñandú_çà"];
     const res = await heartbeat(tokens.eu, { players: 6, names });
-    expect(await res.json()).toMatchObject({ lobby: { players: 6, names: ["Sparrow", "Tidal", "Mochi", "Ghost", "Ghost", "Ñandú_çà"] } });
-    expect((await list()).body.lobbies).toMatchObject([{ players: 6, names: ["Sparrow", "Tidal", "Mochi", "Ghost", "Ghost", "Ñandú_çà"] }]);
+    expect(await res.json()).toMatchObject({
+      lobby: { players: 6, names: ["Sparrow", "Tidal", "Mochi", "Ghost", "Ghost", "Ñandú_çà"] },
+    });
+    expect((await list()).body.lobbies).toMatchObject([
+      { players: 6, names: ["Sparrow", "Tidal", "Mochi", "Ghost", "Ghost", "Ñandú_çà"] },
+    ]);
   });
 
   it("takes a full lobby of the longest names", async () => {
-    const names = Array.from({ length: defaults.lobbyPlayersMax }, (_, i) => `${i}`.padEnd(defaults.lobbyPlayerNameMaxLength, "名"));
-    const res = await heartbeat(tokens.eu, { players: names.length, name: "x".repeat(defaults.lobbyNameMaxLength), names });
+    const names = Array.from({ length: defaults.lobbyPlayersMax }, (_, i) =>
+      `${i}`.padEnd(defaults.lobbyPlayerNameMaxLength, "名"),
+    );
+    const res = await heartbeat(tokens.eu, {
+      players: names.length,
+      name: "x".repeat(defaults.lobbyNameMaxLength),
+      names,
+    });
     expect(res.status).toBe(200);
   });
 
   it("updates the names each heartbeat, and clears them when one sends none", async () => {
     await heartbeat(tokens.eu, { players: 2, names: ["Sparrow", "Tidal"] });
     await heartbeat(tokens.eu, { players: 3, names: ["Sparrow", "Tidal", "Nova"] }, later(60));
-    expect((await list("", later(60))).body.lobbies).toMatchObject([{ players: 3, names: ["Sparrow", "Tidal", "Nova"] }]);
+    expect((await list("", later(60))).body.lobbies).toMatchObject([
+      { players: 3, names: ["Sparrow", "Tidal", "Nova"] },
+    ]);
     await heartbeat(tokens.eu, { players: 0, names: [] }, later(120));
     expect((await list("", later(120))).body.lobbies).toMatchObject([{ players: 0, names: [] }]);
     await heartbeat(tokens.eu, { players: 3 }, later(180));
@@ -189,7 +236,12 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
     await heartbeat(tokens.eu, { players: 4, name: "Lobby" });
     const res = await heartbeat(tokens.eu, { players: 7 }, later(60));
     expect(await res.json()).toMatchObject({
-      lobby: { players: 7, name: null, openedAt: "2026-10-05T20:00:00Z", seenAt: "2026-10-05T20:01:00Z" },
+      lobby: {
+        players: 7,
+        name: null,
+        openedAt: "2026-10-05T20:00:00Z",
+        seenAt: "2026-10-05T20:01:00Z",
+      },
     });
     expect(await db().prepare("SELECT count(*) AS n FROM live_lobbies").first("n")).toBe(1);
   });
@@ -209,7 +261,10 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
     const opened = await at(t0);
     expect(opened.lobby).not.toBeNull();
     const refreshed = await at(later(60));
-    expect(refreshed.lobby).toMatchObject({ seenAt: "2026-10-05T20:01:00Z", openedAt: "2026-10-05T20:00:00Z" });
+    expect(refreshed.lobby).toMatchObject({
+      seenAt: "2026-10-05T20:01:00Z",
+      openedAt: "2026-10-05T20:00:00Z",
+    });
     expect(refreshed.rowsWritten).toBe(1);
     // Another region rewrites the region index too.
     expect((await at(later(120), "na")).rowsWritten).toBeGreaterThan(1);
@@ -218,12 +273,18 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
 
   it("rate limits a heartbeat sooner than lobbyHeartbeatMinSeconds, writing nothing", async () => {
     await heartbeat(tokens.eu, { players: 4 });
-    const res = await heartbeat(tokens.eu, { players: 5 }, later(defaults.lobbyHeartbeatMinSeconds - 1));
+    const res = await heartbeat(
+      tokens.eu,
+      { players: 5 },
+      later(defaults.lobbyHeartbeatMinSeconds - 1),
+    );
     expect(res.status).toBe(429);
     expect(await res.json()).toMatchObject({ error: "rate_limited" });
     expect(res.headers.get("Retry-After")).toBe(String(defaults.lobbyHeartbeatMinSeconds));
     expect((await list()).body.lobbies).toMatchObject([{ players: 4 }]);
-    expect((await heartbeat(tokens.eu, { players: 5 }, later(defaults.lobbyHeartbeatMinSeconds))).status).toBe(200);
+    expect(
+      (await heartbeat(tokens.eu, { players: 5 }, later(defaults.lobbyHeartbeatMinSeconds))).status,
+    ).toBe(200);
   });
 
   it("drops a lobby whose heartbeats stopped, and a new heartbeat opens a new one", async () => {
@@ -237,7 +298,9 @@ describe("PUT /api/host/lobby (heartbeat)", () => {
   it("opens a new lobby when the region changes", async () => {
     await heartbeat(tokens.eu, { players: 4 });
     const res = await heartbeat(tokens.eu, { players: 4 }, later(60), { "X-Region": "na" });
-    expect(await res.json()).toMatchObject({ lobby: { region: "na", openedAt: "2026-10-05T20:01:00Z" } });
+    expect(await res.json()).toMatchObject({
+      lobby: { region: "na", openedAt: "2026-10-05T20:01:00Z" },
+    });
   });
 
   it("doesn't list a lobby once its host is revoked", async () => {
@@ -258,11 +321,14 @@ describe("DELETE /api/host/lobby (close)", () => {
   });
 
   it("says when no lobby was open, and checks the token", async () => {
-    expect(await (await handleHostLobby(request("DELETE", tokens.eu), db(), defaults, log)).json()).toEqual({ closed: false });
+    expect(
+      await (await handleHostLobby(request("DELETE", tokens.eu), db(), defaults, log)).json(),
+    ).toEqual({ closed: false });
     expect((await handleHostLobby(request("DELETE", null), db(), defaults, log)).status).toBe(401);
   });
 
-  const close = (now: Date) => handleHostLobby(request("DELETE", tokens.eu), db(), defaults, log, now);
+  const close = (now: Date) =>
+    handleHostLobby(request("DELETE", tokens.eu), db(), defaults, log, now);
   const min = defaults.lobbyHeartbeatMinSeconds;
 
   it("opens a new lobby after a close, once lobbyHeartbeatMinSeconds have passed since the close", async () => {
@@ -292,7 +358,7 @@ describe("GET /api/lobbies", () => {
   it("answers for the first region without ?region=", async () => {
     await heartbeat(tokens.eu, { players: 4 });
     const { body } = await list();
-    expect(body.region).toBe(defaults.regions[0]!.id);
+    expect(body.region).toBe(required(defaults.regions[0]).id);
     expect(body.lobbies).toHaveLength(1);
   });
 
@@ -305,11 +371,20 @@ describe("GET /api/lobbies", () => {
   it("lists the longest open first", async () => {
     await heartbeat(tokens.eu, { players: 4 }, later(30));
     await heartbeat(tokens.nohome, { players: 4 }, t0, { "X-Region": "eu" });
-    expect((await list("", later(40))).body.lobbies.map((l) => l.hostName)).toEqual(["Drifter", "Kenzo"]);
+    expect((await list("", later(40))).body.lobbies.map((l) => l.hostName)).toEqual([
+      "Drifter",
+      "Kenzo",
+    ]);
   });
 
   it("only takes GET", async () => {
-    const res = (await handleSite(new Request("https://example.com/api/lobbies", { method: "POST" }), db(), defaults))!;
+    const res = required(
+      await handleSite(
+        new Request("https://example.com/api/lobbies", { method: "POST" }),
+        db(),
+        defaults,
+      ),
+    );
     expect(res.status).toBe(405);
   });
 });
@@ -322,7 +397,11 @@ describe("cron", () => {
   it("deletes a closed lobby once the close is past the TTL", async () => {
     await heartbeat(tokens.eu, { players: 4 });
     await handleHostLobby(request("DELETE", tokens.eu), db(), defaults, log, later(60));
-    const run = (now: Date) => worker.scheduled(createScheduledController({ scheduledTime: now, cron: "*/10 * * * *" }), env);
+    const run = (now: Date) =>
+      worker.scheduled(
+        createScheduledController({ scheduledTime: now, cron: "*/10 * * * *" }),
+        env,
+      );
     await run(later(60 + defaults.lobbyTtlSeconds - 1));
     expect(await db().prepare("SELECT count(*) AS n FROM live_lobbies").first("n")).toBe(1);
     await run(later(60 + defaults.lobbyTtlSeconds));
@@ -333,8 +412,13 @@ describe("cron", () => {
     await heartbeat(tokens.eu, { players: 4 });
     await heartbeat(tokens.na, { players: 4 }, later(defaults.lobbyTtlSeconds));
     const now = later(defaults.lobbyTtlSeconds + 1);
-    await worker.scheduled(createScheduledController({ scheduledTime: now, cron: "*/10 * * * *" }), env);
-    const { results } = await db().prepare("SELECT host_id AS hostId FROM live_lobbies").all<{ hostId: number }>();
+    await worker.scheduled(
+      createScheduledController({ scheduledTime: now, cron: "*/10 * * * *" }),
+      env,
+    );
+    const { results } = await db()
+      .prepare("SELECT host_id AS hostId FROM live_lobbies")
+      .all<{ hostId: number }>();
     expect(results).toEqual([{ hostId: 2 }]);
   });
 });

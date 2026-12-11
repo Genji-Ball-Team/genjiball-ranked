@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { defaults } from "../src/config";
 import { sha256 } from "../src/bytes";
 import { createLogger } from "../src/log";
-import { handleBotSignups } from "../src/tourney/botSignups";
-import { adminJson } from "./helpers";
+import { handleBotSignups } from "../src/tourney/bot-signups";
+import { adminJson, passThrough } from "./helpers";
+import { required } from "../src/defined";
 
 /** The Discord bot's tourney sign-ups (`/api/bot/tourneys/:id/signups`): one list with the page's. */
 
@@ -18,20 +19,36 @@ const tidal = "100000000000000002";
 beforeEach(async () => {
   // Storage is isolated per test file, not per test.
   await db().batch([
-    ...["tourney_signups", "tourney_lobbies", "tourneys", "admin_actions", "admins"].map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)").bind(await sha256(adminToken)),
+    ...["tourney_signups", "tourney_lobbies", "tourneys", "admin_actions", "admins"].map((t) =>
+      db().prepare(`DELETE FROM ${t}`),
+    ),
+    db()
+      .prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)")
+      .bind(await sha256(adminToken)),
   ]);
 });
 
-const adminOk = <T = Record<string, unknown>>(path: string, body?: unknown) => adminJson<T>(adminToken, path, body);
+const adminOk = <T = Record<string, unknown>>(path: string, body?: unknown) =>
+  adminJson<T>(adminToken, path, body);
 
 async function newTourney() {
-  const { tourney } = await adminOk<{ tourney: { id: number } }>("tourneys", { name: "October Cup", region: "eu", startsAt: "2026-10-10T19:00:00Z" });
+  const { tourney } = await adminOk<{ tourney: { id: number } }>("tourneys", {
+    name: "October Cup",
+    region: "eu",
+    startsAt: "2026-10-10T19:00:00Z",
+  });
   await adminOk(`tourneys/${tourney.id}/lobbies`, { label: "Lobby 1", capacity: 2 });
   return tourney.id;
 }
 
-function bot(path: string, { method = "GET", body = undefined as unknown, token = botToken } = {}) {
+function bot(
+  path: string,
+  {
+    method = "GET",
+    body,
+    token = botToken,
+  }: { method?: string; body?: unknown; token?: string } = {},
+) {
   return SELF.fetch(`${site}/api/bot/tourneys/${path}`, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -50,7 +67,10 @@ interface Registered {
   signups: { open: boolean; count: number; full: boolean };
 }
 
-async function register(id: number, signups: { discordUserId: string; name: string }[]): Promise<Registered> {
+async function register(
+  id: number,
+  signups: { discordUserId: string; name: string }[],
+): Promise<Registered> {
   const res = await bot(`${id}/signups`, { method: "POST", body: { signups } });
   expect(res.status, await res.clone().text()).toBeLessThan(300);
   return res.json();
@@ -68,7 +88,7 @@ function pageSignUp(id: number, name: string) {
 
 async function pageNames(id: number): Promise<string[]> {
   const res = await SELF.fetch(`${site}/api/tourneys/${id}`);
-  return ((await res.json()) as { tourney: { signups: { names: string[] } } }).tourney.signups.names;
+  return (await res.json<{ tourney: { signups: { names: string[] } } }>()).tourney.signups.names;
 }
 
 describe("the bot's sign-ups", () => {
@@ -90,19 +110,25 @@ describe("the bot's sign-ups", () => {
       { discordUserId: tidal, name: "Tidal" },
     ]);
     expect(statuses(res)).toEqual(["created", "created"]);
-    expect(res.results[0]!.signup).toMatchObject({ name: "Kenzo" });
+    expect(required(res.results[0]).signup).toMatchObject({ name: "Kenzo" });
     // 3 sign-ups for a capacity of 2: taken, and full.
     expect(res.signups).toEqual({ open: true, count: 3, full: true });
     expect(await pageNames(id)).toEqual(["Ada", "Kenzo", "Tidal"]);
 
-    const list = (await (await bot(`${id}/signups`)).json()) as { entries: { name: string; discordUserId: string | null }[] };
+    const list = await (
+      await bot(`${id}/signups`)
+    ).json<{
+      entries: { name: string; discordUserId: string | null }[];
+    }>();
     expect(list.entries.map((e) => [e.name, e.discordUserId])).toEqual([
       ["Ada", null],
       ["Kenzo", kenzo],
       ["Tidal", tidal],
     ]);
     // Admins see which came from Discord.
-    const { signups } = await adminOk<{ signups: { name: string; discordUserId: string | null }[] }>(`tourneys/${id}/signups`);
+    const { signups } = await adminOk<{
+      signups: { name: string; discordUserId: string | null }[];
+    }>(`tourneys/${id}/signups`);
     expect(signups.map((s) => s.discordUserId)).toEqual([null, kenzo, tidal]);
   });
 
@@ -111,9 +137,12 @@ describe("the bot's sign-ups", () => {
     await register(id, [{ discordUserId: kenzo, name: "Kenzo" }]);
     const again = await register(id, [{ discordUserId: kenzo, name: "Someone else" }]);
     expect(statuses(again)).toEqual(["exists"]);
-    expect(again.results[0]!.signup!.name).toBe("Kenzo");
+    expect(required(required(again.results[0]).signup).name).toBe("Kenzo");
 
-    const many = Array.from({ length: defaults.tourneySignupsPerHour + 5 }, (_, i) => ({ discordUserId: `2000000000000000${10 + i}`, name: `Player ${i}` }));
+    const many = Array.from({ length: defaults.tourneySignupsPerHour + 5 }, (_, i) => ({
+      discordUserId: `2000000000000000${10 + i}`,
+      name: `Player ${i}`,
+    }));
     expect(statuses(await register(id, many)).every((s) => s === "created")).toBe(true);
   });
 
@@ -142,8 +171,7 @@ describe("the bot's sign-ups", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const res = await post(kenzo, "Kenzo", racing);
@@ -176,16 +204,18 @@ describe("the bot's sign-ups", () => {
             return target.batch(statements);
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const res = await post("Kenzo", racing);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Registered;
+    const body = await res.json<Registered>();
     expect(statuses(body)).toEqual(["conflict"]);
     expect(body.signups.count).toBe(2);
-    const linked = await db().prepare("SELECT name FROM tourney_signups WHERE tourney_id = ? AND discord_user_id = ?").bind(id, kenzo).all();
+    const linked = await db()
+      .prepare("SELECT name FROM tourney_signups WHERE tourney_id = ? AND discord_user_id = ?")
+      .bind(id, kenzo)
+      .all();
     expect(linked.results).toEqual([{ name: "Kenzo2" }]);
   });
 
@@ -194,15 +224,21 @@ describe("the bot's sign-ups", () => {
     await pageSignUp(id, "Kenzo");
     const res = await register(id, [{ discordUserId: kenzo, name: "kenzo" }]);
     expect(statuses(res)).toEqual(["linked"]);
-    expect(res.results[0]!.signup!.name).toBe("Kenzo");
+    expect(required(required(res.results[0]).signup).name).toBe("Kenzo");
     expect(res.signups.count).toBe(1);
 
-    expect(statuses(await register(id, [{ discordUserId: tidal, name: "KENZO" }]))).toEqual(["name_taken"]);
+    expect(statuses(await register(id, [{ discordUserId: tidal, name: "KENZO" }]))).toEqual([
+      "name_taken",
+    ]);
     // Two users with one name in a request: the first gets it.
-    expect(statuses(await register(id, [
-      { discordUserId: "100000000000000003", name: "Twin" },
-      { discordUserId: "100000000000000004", name: "twin" },
-    ]))).toEqual(["created", "name_taken"]);
+    expect(
+      statuses(
+        await register(id, [
+          { discordUserId: "100000000000000003", name: "Twin" },
+          { discordUserId: "100000000000000004", name: "twin" },
+        ]),
+      ),
+    ).toEqual(["created", "name_taken"]);
     // The page's sign-up of the name answers the claimed one.
     expect((await pageSignUp(id, "Kenzo")).status).toBe(200);
   });
@@ -221,27 +257,42 @@ describe("the bot's sign-ups", () => {
     expect(statuses(res)).toEqual(["removed", "removed"]);
     expect(res.results.map((r) => r.signup)).toEqual([null, null]);
     // Unregistering doesn't undo the removal.
-    expect(await (await bot(`${id}/signups/${kenzo}`, { method: "DELETE" })).json()).toMatchObject({ removed: false });
-    expect((await adminOk<{ signups: unknown[] }>(`tourneys/${id}/signups`)).signups).toHaveLength(2);
+    expect(await (await bot(`${id}/signups/${kenzo}`, { method: "DELETE" })).json()).toMatchObject({
+      removed: false,
+    });
+    expect((await adminOk<{ signups: unknown[] }>(`tourneys/${id}/signups`)).signups).toHaveLength(
+      2,
+    );
   });
 
   it("unregisters a Discord user", async () => {
     const id = await newTourney();
     await pageSignUp(id, "Kenzo");
-    await register(id, [{ discordUserId: kenzo, name: "Kenzo" }, { discordUserId: tidal, name: "Tidal" }]);
+    await register(id, [
+      { discordUserId: kenzo, name: "Kenzo" },
+      { discordUserId: tidal, name: "Tidal" },
+    ]);
     const res = await bot(`${id}/signups/${kenzo}`, { method: "DELETE" });
     expect(await res.json()).toMatchObject({ removed: true, name: "Kenzo", signups: { count: 1 } });
     expect(await pageNames(id)).toEqual(["Tidal"]);
-    expect(await (await bot(`${id}/signups/${kenzo}`, { method: "DELETE" })).json()).toMatchObject({ removed: false, name: null });
+    expect(await (await bot(`${id}/signups/${kenzo}`, { method: "DELETE" })).json()).toMatchObject({
+      removed: false,
+      name: null,
+    });
     // They can sign up again.
-    expect(statuses(await register(id, [{ discordUserId: kenzo, name: "Kenzo" }]))).toEqual(["created"]);
+    expect(statuses(await register(id, [{ discordUserId: kenzo, name: "Kenzo" }]))).toEqual([
+      "created",
+    ]);
   });
 
   it("closes once the tourney leaves scheduled", async () => {
     const id = await newTourney();
     await register(id, [{ discordUserId: kenzo, name: "Kenzo" }]);
     await adminOk(`tourneys/${id}`, { status: "live" });
-    const res = await bot(`${id}/signups`, { method: "POST", body: { signups: [{ discordUserId: tidal, name: "Tidal" }] } });
+    const res = await bot(`${id}/signups`, {
+      method: "POST",
+      body: { signups: [{ discordUserId: tidal, name: "Tidal" }] },
+    });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: "closed" });
     expect((await bot(`${id}/signups/${kenzo}`, { method: "DELETE" })).status).toBe(409);
@@ -255,13 +306,33 @@ describe("the bot's sign-ups", () => {
       { signups: [] },
       { signups: [{ discordUserId: "nope", name: "Kenzo" }] },
       { signups: [{ discordUserId: kenzo, name: "" }] },
-      { signups: [{ discordUserId: kenzo, name: "A" }, { discordUserId: kenzo, name: "B" }] },
-      { signups: Array.from({ length: defaults.botSignupsPerRequest + 1 }, (_, i) => ({ discordUserId: `3000000000000000${10 + i}`, name: `P${i}` })) },
+      {
+        signups: [
+          { discordUserId: kenzo, name: "A" },
+          { discordUserId: kenzo, name: "B" },
+        ],
+      },
+      {
+        signups: Array.from({ length: defaults.botSignupsPerRequest + 1 }, (_, i) => ({
+          discordUserId: `3000000000000000${10 + i}`,
+          name: `P${i}`,
+        })),
+      },
     ]) {
-      expect((await bot(`${id}/signups`, { method: "POST", body })).status, JSON.stringify(body).slice(0, 80)).toBe(400);
+      expect(
+        (await bot(`${id}/signups`, { method: "POST", body })).status,
+        JSON.stringify(body).slice(0, 80),
+      ).toBe(400);
     }
     expect((await bot("999/signups")).status).toBe(404);
-    expect((await bot(`999/signups`, { method: "POST", body: { signups: [{ discordUserId: kenzo, name: "Kenzo" }] } })).status).toBe(404);
+    expect(
+      (
+        await bot(`999/signups`, {
+          method: "POST",
+          body: { signups: [{ discordUserId: kenzo, name: "Kenzo" }] },
+        })
+      ).status,
+    ).toBe(404);
     expect((await bot(`${id}/other`)).status).toBe(404);
     expect((await bot(`${id}/signups`, { method: "PUT" })).status).toBe(405);
     expect(await pageNames(id)).toEqual([]);

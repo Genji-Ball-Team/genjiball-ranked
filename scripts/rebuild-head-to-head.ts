@@ -18,7 +18,11 @@ import { rebuildPairsStatements, rebuildTotalsStatements } from "../src/upload/p
 const args = process.argv.slice(2);
 const totals = args[0] === "--totals";
 const range = totals ? args.slice(1) : args;
-if (range.length !== 2 || !range.every((a) => /^[1-9]\d{0,15}$/.test(a)) || Number(range[0]) > Number(range[1])) {
+if (
+  range.length !== 2 ||
+  !range.every((a) => /^[1-9]\d{0,15}$/.test(a)) ||
+  Number(range[0]) > Number(range[1])
+) {
   console.error(
     "Usage: npm run rebuild:head-to-head -- <first match id> <last match id>\n" +
       "       npm run rebuild:head-to-head -- --totals <first player id> <last player id>\n" +
@@ -29,9 +33,14 @@ if (range.length !== 2 || !range.every((a) => /^[1-9]\d{0,15}$/.test(a)) || Numb
 const [from, to] = range.map(Number) as [number, number];
 const statements = totals ? rebuildTotalsStatements(from, to) : rebuildPairsStatements(from, to);
 
-const file = join(tmpdir(), `genjiball-head-to-head-${totals ? "totals" : "matches"}-${from}-${to}.sql`);
+const file = join(
+  tmpdir(),
+  `genjiball-head-to-head-${totals ? "totals" : "matches"}-${from}-${to}.sql`,
+);
 writeFileSync(file, statements.map((s) => `${s};\n`).join(""));
 console.log("Run it on one database with the line for it:\n");
 console.log(`  Local (npm run dev):  npx wrangler d1 execute DB --local --file "${file}"`);
-console.log(`  test.genjiball.us:    npx wrangler d1 execute DB --env test --remote --file "${file}"`);
+console.log(
+  `  test.genjiball.us:    npx wrangler d1 execute DB --env test --remote --file "${file}"`,
+);
 console.log(`  genjiball.us:         npx wrangler d1 execute DB --remote --file "${file}"\n`);

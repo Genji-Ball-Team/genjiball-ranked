@@ -3,7 +3,7 @@ import { sameRating, type StoredRating } from "./plan";
 /**
  * What a recompute would change on a leaderboard (#33): the stored ratings against the recomputed
  * ones, per player. Pure, like the engine: the dry-run recompute (`npm run ratings:dry-run`,
- * `./dryRun.ts`) reads both and asks here.
+ * `./dry-run.ts`) reads both and asks here.
  */
 
 /** A player's place on one side of the diff. */
@@ -55,8 +55,19 @@ export function diffRatings(
   const rankBefore = ranks(before, minRounds);
   const rankAfter = ranks(after, minRounds);
   const ids = [...new Set([...before.keys(), ...after.keys()])].sort((a, b) => a - b);
-  const standing = (rating: StoredRating | undefined, rank: Map<number, number>, id: number): Standing | null =>
-    rating ? { display: rating.display, rounds: rating.rounds, wins: rating.wins, rank: rank.get(id) ?? null } : null;
+  const standing = (
+    rating: StoredRating | undefined,
+    rank: Map<number, number>,
+    id: number,
+  ): Standing | null =>
+    rating
+      ? {
+          display: rating.display,
+          rounds: rating.rounds,
+          wins: rating.wins,
+          rank: rank.get(id) ?? null,
+        }
+      : null;
 
   const players: PlayerDiff[] = [];
   let identical = true;
@@ -66,7 +77,15 @@ export function diffRatings(
     if (!b || !a || !sameRating(a, b)) identical = false;
     const was = standing(b, rankBefore, playerId);
     const now = standing(a, rankAfter, playerId);
-    if (was && now && was.display === now.display && was.rounds === now.rounds && was.wins === now.wins && was.rank === now.rank) continue;
+    if (
+      was &&
+      now &&
+      was.display === now.display &&
+      was.rounds === now.rounds &&
+      was.wins === now.wins &&
+      was.rank === now.rank
+    )
+      continue;
     players.push({
       playerId,
       before: was,

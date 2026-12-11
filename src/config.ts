@@ -380,7 +380,7 @@ export const defaults = {
   playerRecentMatches: 20,
   /**
    * Most rated rounds a match page replays to show each round's rating change (`/api/matches/:id`,
-   * src/site/roundChanges.ts). A replay takes about 0.07 ms of CPU per round of 12 players: a longer
+   * src/site/round-changes.ts). A replay takes about 0.07 ms of CPU per round of 12 players: a longer
    * match shows no round changes, to stay inside the free plan's CPU time.
    */
   roundChangesMaxRatedRounds: 60,
@@ -544,7 +544,10 @@ export interface Region {
 }
 
 /** The region with this id, or null when it isn't one of `regions`. */
-export function findRegion(regions: readonly Region[], id: string | null | undefined): Region | null {
+export function findRegion(
+  regions: readonly Region[],
+  id: string | null | undefined,
+): Region | null {
   const key = id?.trim().toLowerCase();
   return regions.find((region) => region.id === key) ?? null;
 }
@@ -591,9 +594,12 @@ export function loadConfig(env: Partial<Env>): Config {
   if (logLevel && (logLevels as string[]).includes(logLevel)) {
     config.logLevel = logLevel as LogLevel;
   }
-  if (env.TEST_SERVER !== undefined) config.testServer = env.TEST_SERVER.trim().toLowerCase() === "true";
-  if (env.PUBLIC_EDGE_CACHE !== undefined) config.publicEdgeCache = env.PUBLIC_EDGE_CACHE.trim().toLowerCase() !== "false";
+  if (env.TEST_SERVER !== undefined)
+    config.testServer = env.TEST_SERVER.trim().toLowerCase() === "true";
+  if (env.PUBLIC_EDGE_CACHE !== undefined)
+    config.publicEdgeCache = env.PUBLIC_EDGE_CACHE.trim().toLowerCase() !== "false";
   const matchesPerRun = Number(env.RATING_MATCHES_PER_RUN);
-  if (Number.isInteger(matchesPerRun) && matchesPerRun > 0) config.ratingMatchesPerRun = matchesPerRun;
+  if (Number.isInteger(matchesPerRun) && matchesPerRun > 0)
+    config.ratingMatchesPerRun = matchesPerRun;
   return config;
 }

@@ -3,7 +3,8 @@
 import { byId } from "../lib/html";
 import { start } from "../shell";
 
-const latestRelease = "https://api.github.com/repos/Genji-Ball-Team/genjiball-host-tool/releases/latest";
+const latestRelease =
+  "https://api.github.com/repos/Genji-Ball-Team/genjiball-host-tool/releases/latest";
 
 async function hostPage(): Promise<void> {
   try {

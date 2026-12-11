@@ -18,7 +18,11 @@ export function imageType(bytes: Uint8Array): ImageType | null {
   return null;
 }
 
-const extensions: Record<ImageType, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+const extensions: Record<ImageType, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
 
 /** A new key for a lobby's screenshot. Random, so a replaced image gets a new URL and caches can keep it forever. */
 export function screenshotKey(lobbyId: number, type: ImageType): string {

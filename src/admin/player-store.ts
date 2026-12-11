@@ -1,6 +1,11 @@
-import { boardPlayersStatement, ratingVersionStatement, staleFromPlayersStatement } from "../rating/store";
+import {
+  boardPlayersStatement,
+  ratingVersionStatement,
+  staleFromPlayersStatement,
+} from "../rating/store";
 import { queueRecountStatement, recordsUrgentStatement } from "../records/store";
 import { matchPairsInsert } from "../upload/pairs";
+import { defined } from "../defined";
 
 /**
  * The D1 queries for merging and naming players (#8, docs/database.md, "Merging players"). Like the
@@ -35,7 +40,11 @@ import { matchPairsInsert } from "../upload/pairs";
  *   `players.merged_into` to the player it is now (`resolvePlayers`), so an undo needs nothing either.
  */
 export type PlayerIdColumn =
-  | { table: string; column: string; kind: "aliases" | "matchPlayers" | "derived" | "pairs" | "merge" | "followed" }
+  | {
+      table: string;
+      column: string;
+      kind: "aliases" | "matchPlayers" | "derived" | "pairs" | "merge" | "followed";
+    }
   | { table: string; column: string; kind: "perMatch"; matchOf: string; logOf: string };
 
 export const playerIdColumns: readonly PlayerIdColumn[] = [
@@ -109,8 +118,10 @@ export interface MergeRow {
 const latestAlias = (idSql: string) =>
   `(SELECT a.name FROM aliases a WHERE a.player_id = ${idSql} ORDER BY a.last_seen_at DESC, a.id DESC LIMIT 1)`;
 
-
-export async function findPlayers(db: D1Database, ids: readonly number[]): Promise<Map<number, AdminPlayer>> {
+export async function findPlayers(
+  db: D1Database,
+  ids: readonly number[],
+): Promise<Map<number, AdminPlayer>> {
   const { results } = await db
     .prepare(
       `SELECT p.id, p.name, p.name_fixed AS nameFixed, p.merged_into AS mergedInto, p.alt, p.created_at AS createdAt,
@@ -122,7 +133,14 @@ export async function findPlayers(db: D1Database, ids: readonly number[]): Promi
        FROM players p WHERE p.id IN (SELECT value FROM json_each(?1))`,
     )
     .bind(JSON.stringify(ids))
-    .all<Omit<AdminPlayer, "nameFixed" | "alt" | "aliases" | "ratings"> & { nameFixed: number; alt: number; aliases: string; ratings: string }>();
+    .all<
+      Omit<AdminPlayer, "nameFixed" | "alt" | "aliases" | "ratings"> & {
+        nameFixed: number;
+        alt: number;
+        aliases: string;
+        ratings: string;
+      }
+    >();
   return new Map(
     results.map((row) => [
       row.id,
@@ -138,7 +156,10 @@ export async function findPlayers(db: D1Database, ids: readonly number[]): Promi
 }
 
 /** The other names of these players, newest seen first. */
-export async function listAliasNames(db: D1Database, ids: readonly number[]): Promise<Map<number, string[]>> {
+export async function listAliasNames(
+  db: D1Database,
+  ids: readonly number[],
+): Promise<Map<number, string[]>> {
   if (!ids.length) return new Map();
   const { results } = await db
     .prepare(
@@ -153,12 +174,19 @@ export async function listAliasNames(db: D1Database, ids: readonly number[]): Pr
 
 /** Who owns this name (a `nameKey`), if anyone. */
 export async function aliasOwner(db: D1Database, key: string): Promise<number | null> {
-  const row = await db.prepare("SELECT player_id AS id FROM aliases WHERE name_key = ?").bind(key).first<{ id: number }>();
+  const row = await db
+    .prepare("SELECT player_id AS id FROM aliases WHERE name_key = ?")
+    .bind(key)
+    .first<{ id: number }>();
   return row?.id ?? null;
 }
 
 /** A round both players were in at once, if any: then they're two people, not one. */
-export async function sharedRound(db: D1Database, a: number, b: number): Promise<{ matchId: number; round: number } | null> {
+export async function sharedRound(
+  db: D1Database,
+  a: number,
+  b: number,
+): Promise<{ matchId: number; round: number } | null> {
   return db
     .prepare(
       `SELECT r.match_id AS matchId, r.number AS round
@@ -199,7 +227,16 @@ export interface StoredMerge extends MergeRow {
   movedSince: boolean;
 }
 
-function toMerge({ fromId, fromName, intoId, intoName, aliases, aliasKeys, aliasesMoved, ...m }: RawMerge): StoredMerge {
+function toMerge({
+  fromId,
+  fromName,
+  intoId,
+  intoName,
+  aliases,
+  aliasKeys,
+  aliasesMoved,
+  ...m
+}: RawMerge): StoredMerge {
   return {
     ...m,
     from: { id: fromId, name: fromName },
@@ -211,16 +248,25 @@ function toMerge({ fromId, fromName, intoId, intoName, aliases, aliasKeys, alias
 }
 
 /** Merges, newest first: every one, or those of one player (merged away or into). */
-export async function listMerges(db: D1Database, playerId: number | null, limit: number): Promise<MergeRow[]> {
+export async function listMerges(
+  db: D1Database,
+  playerId: number | null,
+  limit: number,
+): Promise<MergeRow[]> {
   const { results } = await db
-    .prepare(`SELECT ${mergeColumns} FROM ${mergeJoins} WHERE ?1 IS NULL OR ?1 IN (pm.from_id, pm.into_id) ORDER BY pm.id DESC LIMIT ?2`)
+    .prepare(
+      `SELECT ${mergeColumns} FROM ${mergeJoins} WHERE ?1 IS NULL OR ?1 IN (pm.from_id, pm.into_id) ORDER BY pm.id DESC LIMIT ?2`,
+    )
     .bind(playerId, limit)
     .all<RawMerge>();
   return results.map((row) => publicMerge(toMerge(row)));
 }
 
 export async function findMerge(db: D1Database, id: number): Promise<StoredMerge | null> {
-  const row = await db.prepare(`SELECT ${mergeColumns} FROM ${mergeJoins} WHERE pm.id = ?`).bind(id).first<RawMerge>();
+  const row = await db
+    .prepare(`SELECT ${mergeColumns} FROM ${mergeJoins} WHERE pm.id = ?`)
+    .bind(id)
+    .first<RawMerge>();
   return row ? toMerge(row) : null;
 }
 
@@ -241,7 +287,9 @@ export function publicMerge(m: StoredMerge): MergeRow {
 /** The merge the player was merged away in and that isn't undone, if any. */
 export async function activeMergeOf(db: D1Database, playerId: number): Promise<number | null> {
   const row = await db
-    .prepare("SELECT id FROM player_merges WHERE from_id = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 1")
+    .prepare(
+      "SELECT id FROM player_merges WHERE from_id = ? AND undone_at IS NULL ORDER BY id DESC LIMIT 1",
+    )
     .bind(playerId)
     .first<{ id: number }>();
   return row?.id ?? null;
@@ -291,7 +339,11 @@ export async function writeMerge(db: D1Database, w: MergeWrite): Promise<number>
   ];
   for (const c of playerIdColumns) {
     if (c.kind === "aliases" || c.kind === "matchPlayers" || c.kind === "perMatch") {
-      statements.push(db.prepare(`UPDATE ${c.table} SET ${c.column} = ?2 WHERE ${c.column} = ?1`).bind(w.from, w.into));
+      statements.push(
+        db
+          .prepare(`UPDATE ${c.table} SET ${c.column} = ?2 WHERE ${c.column} = ?1`)
+          .bind(w.from, w.into),
+      );
     } else if (c.kind === "derived") {
       statements.push(db.prepare(`DELETE FROM ${c.table} WHERE ${c.column} = ?1`).bind(w.from));
     }
@@ -305,11 +357,22 @@ export async function writeMerge(db: D1Database, w: MergeWrite): Promise<number>
         ),
       )
       .bind(w.into),
-    db.prepare(`UPDATE players SET name = coalesce(${latestAlias("?1")}, name) WHERE id = ?1 AND name_fixed = 0`).bind(w.into),
-    mergeActionStatement(db, w.adminId, "player_merge", w.detail, w.at, "(SELECT max(id) FROM player_merges)"),
+    db
+      .prepare(
+        `UPDATE players SET name = coalesce(${latestAlias("?1")}, name) WHERE id = ?1 AND name_fixed = 0`,
+      )
+      .bind(w.into),
+    mergeActionStatement(
+      db,
+      w.adminId,
+      "player_merge",
+      w.detail,
+      w.at,
+      "(SELECT max(id) FROM player_merges)",
+    ),
   );
   const results = await db.batch<{ id: number }>(statements);
-  return results[1]!.results[0]!.id;
+  return defined(defined(results[1]).results[0]).id;
 }
 
 export interface UndoWrite {
@@ -338,15 +401,23 @@ export async function writeUndo(db: D1Database, w: UndoWrite): Promise<void> {
          WHERE id = ?1`,
       )
       .bind(from.id, into.id, id),
-    db.prepare("UPDATE player_merges SET undone_by = ?2, undone_at = ?3 WHERE id = ?1").bind(id, w.adminId, w.at),
+    db
+      .prepare("UPDATE player_merges SET undone_by = ?2, undone_at = ?3 WHERE id = ?1")
+      .bind(id, w.adminId, w.at),
   ];
   for (const c of playerIdColumns) {
     if (c.kind === "aliases") {
-      statements.push(db.prepare(`UPDATE ${c.table} SET ${c.column} = ?1 WHERE id IN (${moved})`).bind(from.id, into.id, id));
+      statements.push(
+        db
+          .prepare(`UPDATE ${c.table} SET ${c.column} = ?1 WHERE id IN (${moved})`)
+          .bind(from.id, into.id, id),
+      );
     } else if (c.kind === "matchPlayers") {
       statements.push(
         db
-          .prepare(`UPDATE ${c.table} SET ${c.column} = ?1 WHERE ${c.column} = ?2 AND alias_id IN (${moved})`)
+          .prepare(
+            `UPDATE ${c.table} SET ${c.column} = ?1 WHERE ${c.column} = ?2 AND alias_id IN (${moved})`,
+          )
           .bind(from.id, into.id, id),
       );
     }
@@ -367,7 +438,9 @@ export async function writeUndo(db: D1Database, w: UndoWrite): Promise<void> {
   // `from` are re-derived, and the triggers move the totals.
   statements.push(
     db.prepare(pairsOfMatchesDelete).bind(from.id),
-    db.prepare(matchPairsInsert("SELECT match_id FROM match_players WHERE player_id = ?1")).bind(from.id),
+    db
+      .prepare(matchPairsInsert("SELECT match_id FROM match_players WHERE player_id = ?1"))
+      .bind(from.id),
   );
   statements.push(
     // After the rows moved back: the first rated match `from` played in each region.
@@ -376,17 +449,29 @@ export async function writeUndo(db: D1Database, w: UndoWrite): Promise<void> {
     queueRecountStatement(db, from.id),
     recordsUrgentStatement(db),
     ratingVersionStatement(db),
-    db.prepare("UPDATE players SET name_fixed = 0 WHERE id = ?1 AND ?2 = 1").bind(into.id, w.unfixInto ? 1 : 0),
     db
-      .prepare(`UPDATE players SET name = coalesce(${latestAlias("players.id")}, name) WHERE id IN (?1, ?2) AND name_fixed = 0`)
+      .prepare("UPDATE players SET name_fixed = 0 WHERE id = ?1 AND ?2 = 1")
+      .bind(into.id, w.unfixInto ? 1 : 0),
+    db
+      .prepare(
+        `UPDATE players SET name = coalesce(${latestAlias("players.id")}, name) WHERE id IN (?1, ?2) AND name_fixed = 0`,
+      )
       .bind(from.id, into.id),
-    mergeActionStatement(db, w.adminId, "player_unmerge", { merge: id, from: from.id, into: into.id }, w.at, "NULL"),
+    mergeActionStatement(
+      db,
+      w.adminId,
+      "player_unmerge",
+      { merge: id, from: from.id, into: into.id },
+      w.at,
+      "NULL",
+    ),
   );
   await db.batch(statements);
 }
 
 /** Deletes the head-to-head pairs of every match player `?1` is in (the triggers take them out of the totals). */
-const pairsOfMatchesDelete = "DELETE FROM match_pairs WHERE match_id IN (SELECT match_id FROM match_players WHERE player_id = ?1)";
+const pairsOfMatchesDelete =
+  "DELETE FROM match_pairs WHERE match_id IN (SELECT match_id FROM match_players WHERE player_id = ?1)";
 
 /** `admin_actions` row of a player action; `mergeIdSql` (SQL) is added to the detail as `merge`. */
 function mergeActionStatement(
@@ -399,7 +484,9 @@ function mergeActionStatement(
 ): D1PreparedStatement {
   const withId = mergeIdSql === "NULL" ? "?3" : `json_set(?3, '$.merge', ${mergeIdSql})`;
   return db
-    .prepare(`INSERT INTO admin_actions (admin_id, action, detail, at) VALUES (?1, ?2, ${withId}, ?4)`)
+    .prepare(
+      `INSERT INTO admin_actions (admin_id, action, detail, at) VALUES (?1, ?2, ${withId}, ?4)`,
+    )
     .bind(adminId, action, JSON.stringify(detail), at);
 }
 
@@ -439,7 +526,10 @@ export async function writeName(
           )
           .bind(playerId),
       ];
-  await db.batch([...statements, mergeActionStatement(db, log.adminId, "player_name", log.detail, log.at, "NULL")]);
+  await db.batch([
+    ...statements,
+    mergeActionStatement(db, log.adminId, "player_name", log.detail, log.at, "NULL"),
+  ]);
 }
 
 /**
@@ -454,7 +544,9 @@ export async function writeAlt(
   log: { adminId: number; detail: Record<string, unknown>; at: string },
 ): Promise<void> {
   await db.batch([
-    db.prepare("UPDATE players SET alt = ?2 WHERE id = ?1 AND merged_into IS NULL").bind(playerId, alt ? 1 : 0),
+    db
+      .prepare("UPDATE players SET alt = ?2 WHERE id = ?1 AND merged_into IS NULL")
+      .bind(playerId, alt ? 1 : 0),
     boardPlayersStatement(db, null, minRounds),
     mergeActionStatement(db, log.adminId, "player_alt", log.detail, log.at, "NULL"),
   ]);
@@ -464,11 +556,17 @@ export async function writeAlt(
  * Head-to-head pair rows a merge (`mergeId` null: every match player `?1` is in) or the undo of
  * `mergeId` (the matches played under its aliases) would re-derive: what `playerMergeMaxPairRows` caps.
  */
-export async function pairRowsToRederive(db: D1Database, playerId: number, mergeId: number | null): Promise<number> {
+export async function pairRowsToRederive(
+  db: D1Database,
+  playerId: number,
+  mergeId: number | null,
+): Promise<number> {
   const matches = "SELECT match_id FROM match_players WHERE player_id = ?1";
   const statement =
     mergeId === null
-      ? db.prepare(`SELECT count(*) AS n FROM match_pairs WHERE match_id IN (${matches})`).bind(playerId)
+      ? db
+          .prepare(`SELECT count(*) AS n FROM match_pairs WHERE match_id IN (${matches})`)
+          .bind(playerId)
       : db
           .prepare(
             `SELECT count(*) AS n FROM match_pairs WHERE match_id IN (${matches}

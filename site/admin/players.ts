@@ -3,7 +3,23 @@ import { h, count, time } from "./dom";
 import { api, app, post, regionLabel, setQuery, staleNote, messageOf } from "./state";
 import type { AdminPlayer, FoundPlayer, Merge } from "./types";
 import {
-  ask, btn, chip, confirmAction, crumb, empty, fact, filterBox, head, lede, notify, playerPicker, run, searchField, section, table, type View,
+  ask,
+  btn,
+  chip,
+  confirmAction,
+  crumb,
+  empty,
+  fact,
+  filterBox,
+  head,
+  lede,
+  notify,
+  playerPicker,
+  run,
+  searchField,
+  section,
+  table,
+  type View,
 } from "./ui";
 
 export const playersView: View = async (view, _params, query) => {
@@ -14,9 +30,12 @@ export const playersView: View = async (view, _params, query) => {
   const search = async (): Promise<void> => {
     const q = input.value.trim();
     setQuery({ q });
-    if (q.length < 2) return results.replaceChildren(empty("Type at least two letters of a name, old names too."));
+    if (q.length < 2)
+      return results.replaceChildren(empty("Type at least two letters of a name, old names too."));
     try {
-      const { players } = await api<{ players: FoundPlayer[] }>(`players?search=${encodeURIComponent(q)}`);
+      const { players } = await api<{ players: FoundPlayer[] }>(
+        `players?search=${encodeURIComponent(q)}`,
+      );
       if (input.value.trim() !== q) return;
       results.replaceChildren(
         players.length
@@ -24,7 +43,17 @@ export const playersView: View = async (view, _params, query) => {
               "ul",
               { class: "player-list" },
               players.map((p) =>
-                h("li", null, h("a", { href: `#/players/${p.id}` }, h("b", null, p.name), h("small", null, `#${p.id}`), h("span", { class: "muted" }, p.aliases.filter((a) => a !== p.name).join(", ")))),
+                h(
+                  "li",
+                  null,
+                  h(
+                    "a",
+                    { href: `#/players/${p.id}` },
+                    h("b", null, p.name),
+                    h("small", null, `#${p.id}`),
+                    h("span", { class: "muted" }, p.aliases.filter((a) => a !== p.name).join(", ")),
+                  ),
+                ),
               ),
             )
           : empty("No player has that name."),
@@ -68,7 +97,8 @@ function mergeTable(merges: Merge[]): HTMLElement {
           m.mergedBy,
           ", ",
           time(m.mergedAt),
-          m.undoneAt && h("small", { class: "muted block" }, `undone by ${m.undoneBy}, `, time(m.undoneAt)),
+          m.undoneAt &&
+            h("small", { class: "muted block" }, `undone by ${m.undoneBy}, `, time(m.undoneAt)),
         ),
         h(
           "td",
@@ -77,8 +107,18 @@ function mergeTable(merges: Merge[]): HTMLElement {
             btn(
               "Undo",
               async () => {
-                if (await confirmAction(`Undo merging ${m.from.name} into ${m.into.name}?`, `${m.from.name} gets their names and matches back, and the ratings are rebuilt.`, "Undo merge")) {
-                  await run("Undo merge", async () => `${m.from.name} is their own player again.${staleNote(await post<{ ratingsStale?: boolean }>(`merges/${m.id}/undo`))}`);
+                if (
+                  await confirmAction(
+                    `Undo merging ${m.from.name} into ${m.into.name}?`,
+                    `${m.from.name} gets their names and matches back, and the ratings are rebuilt.`,
+                    "Undo merge",
+                  )
+                ) {
+                  await run(
+                    "Undo merge",
+                    async () =>
+                      `${m.from.name} is their own player again.${staleNote(await post<{ ratingsStale?: boolean }>(`merges/${m.id}/undo`))}`,
+                  );
                 }
               },
               { small: true, variant: "ghost" },
@@ -90,18 +130,28 @@ function mergeTable(merges: Merge[]): HTMLElement {
 }
 
 export const playerView: View = async (view, [id]) => {
-  const { player: p, merges } = await api<{ player: AdminPlayer; merges: Merge[] }>(`players/${id}`);
+  const { player: p, merges } = await api<{ player: AdminPlayer; merges: Merge[] }>(
+    `players/${id}`,
+  );
   const rename = btn("Set display name", async () => {
     const res = await ask({
       title: `Display name of ${p.name}`,
       text: "Uploads don't change a name an admin set. The rank tags keep the name the game last showed.",
       fields: [
         { name: "name", label: "Display name", value: p.name, maxlength: 100 },
-        { name: "follow", label: "Follow the logs instead", type: "checkbox", value: !p.nameFixed, hint: "The name they were last seen with." },
+        {
+          name: "follow",
+          label: "Follow the logs instead",
+          type: "checkbox",
+          value: !p.nameFixed,
+          hint: "The name they were last seen with.",
+        },
       ],
       submit: (v) => {
         if (!v.follow && !v.name) throw new Error("Enter a name, or follow the logs.");
-        return post<{ player: AdminPlayer }>(`players/${p.id}/name`, { name: v.follow ? null : v.name });
+        return post<{ player: AdminPlayer }>(`players/${p.id}/name`, {
+          name: v.follow ? null : v.name,
+        });
       },
     });
     if (res) {
@@ -121,7 +171,12 @@ export const playerView: View = async (view, [id]) => {
         submit: async ({ into }) => {
           if (!into) throw new Error("Pick the player to merge into.");
           // The picker gives the id as text; the API wants a number.
-          return { into, res: await post<{ ratingsStale?: boolean }>(`players/${p.id}/merge`, { into: Number(into) }) };
+          return {
+            into,
+            res: await post<{ ratingsStale?: boolean }>(`players/${p.id}/merge`, {
+              into: Number(into),
+            }),
+          };
         },
       });
       if (res) {
@@ -133,27 +188,59 @@ export const playerView: View = async (view, [id]) => {
   );
   const alt = btn(p.alt ? "Not an alt" : "Mark as alt", async () => {
     const ok = p.alt
-      ? await confirmAction(`${p.name} isn't an alt?`, `${p.name} goes back on the leaderboard with a place, like anyone.`, "Not an alt")
+      ? await confirmAction(
+          `${p.name} isn't an alt?`,
+          `${p.name} goes back on the leaderboard with a place, like anyone.`,
+          "Not an alt",
+        )
       : await confirmAction(
           `Mark ${p.name} as an alt?`,
-          'They\'re rated as normal and their profile and matches stay public, with an "alt" tag. They aren\'t on the leaderboard (nor the in-game top 10 or the Discord bot\'s) and have no place there. Nothing is recomputed.',
+          "They're rated as normal and their profile and matches stay public, with an \"alt\" tag. They aren't on the leaderboard (nor the in-game top 10 or the Discord bot's) and have no place there. Nothing is recomputed.",
           "Mark as alt",
         );
     if (ok) {
-      await run("Alt", async () => ((await post<{ player: AdminPlayer }>(`players/${p.id}/alt`, { alt: !p.alt })).player.alt ? `${p.name} is an alt.` : `${p.name} isn't an alt.`));
+      await run("Alt", async () =>
+        (await post<{ player: AdminPlayer }>(`players/${p.id}/alt`, { alt: !p.alt })).player.alt
+          ? `${p.name} is an alt.`
+          : `${p.name} isn't an alt.`,
+      );
     }
   });
   view.append(
     head(
-      h("div", null, crumb("#/players", "Players"), h("h1", null, p.name, " ", h("small", { class: "muted id" }, `#${p.id}`), p.alt && chip("Alt"))),
-      h("a", { class: "button", href: `/player?id=${p.id}`, target: "_blank", rel: "noopener" }, "Public page ↗"),
+      h(
+        "div",
+        null,
+        crumb("#/players", "Players"),
+        h(
+          "h1",
+          null,
+          p.name,
+          " ",
+          h("small", { class: "muted id" }, `#${p.id}`),
+          p.alt && chip("Alt"),
+        ),
+      ),
+      h(
+        "a",
+        { class: "button", href: `/player?id=${p.id}`, target: "_blank", rel: "noopener" },
+        "Public page ↗",
+      ),
       !p.mergedInto && rename,
       !p.mergedInto && alt,
       !p.mergedInto && merge,
     ),
   );
   if (p.mergedInto) {
-    view.append(h("p", { class: "callout" }, "Merged into ", h("a", { href: `#/players/${p.mergedInto}` }, `player #${p.mergedInto}`), ". Undo the merge below to split them again."));
+    view.append(
+      h(
+        "p",
+        { class: "callout" },
+        "Merged into ",
+        h("a", { href: `#/players/${p.mergedInto}` }, `player #${p.mergedInto}`),
+        ". Undo the merge below to split them again.",
+      ),
+    );
   }
   view.append(
     h(
@@ -172,7 +259,15 @@ export const playerView: View = async (view, [id]) => {
       ? table(
           ["Region", "Rating", "Rounds", "Won", "Last played"],
           p.ratings.map((r) =>
-            h("tr", null, h("td", null, regionLabel(r.region)), h("td", { class: "num" }, Math.round(r.rating)), h("td", { class: "num" }, r.rounds), h("td", { class: "num" }, r.wins), h("td", null, time(r.lastPlayedAt))),
+            h(
+              "tr",
+              null,
+              h("td", null, regionLabel(r.region)),
+              h("td", { class: "num" }, Math.round(r.rating)),
+              h("td", { class: "num" }, r.rounds),
+              h("td", { class: "num" }, r.wins),
+              h("td", null, time(r.lastPlayedAt)),
+            ),
           ),
           [1, 2, 3],
         )
@@ -183,7 +278,15 @@ export const playerView: View = async (view, [id]) => {
   view.append(
     table(
       ["Name", "First seen", "Last seen"],
-      p.aliases.map((a) => h("tr", null, h("td", null, h("b", null, a.name), a.name === p.name && chip("Display")), h("td", null, time(a.firstSeenAt, "–")), h("td", null, time(a.lastSeenAt, "–")))),
+      p.aliases.map((a) =>
+        h(
+          "tr",
+          null,
+          h("td", null, h("b", null, a.name), a.name === p.name && chip("Display")),
+          h("td", null, time(a.firstSeenAt, "–")),
+          h("td", null, time(a.lastSeenAt, "–")),
+        ),
+      ),
     ),
   );
 

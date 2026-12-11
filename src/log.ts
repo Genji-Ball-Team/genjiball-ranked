@@ -12,7 +12,8 @@ export interface Logger {
 export function createLogger(level: LogLevel): Logger {
   const at = (lineLevel: LogLevel) => (message: string, data?: unknown) => {
     if (rank[lineLevel] > rank[level]) return;
-    const line = data === undefined ? { level: lineLevel, message } : { level: lineLevel, message, data };
+    const line =
+      data === undefined ? { level: lineLevel, message } : { level: lineLevel, message, data };
     (lineLevel === "error" ? console.error : console.log)(JSON.stringify(line));
   };
   return { error: at("error"), info: at("info"), debug: at("debug") };

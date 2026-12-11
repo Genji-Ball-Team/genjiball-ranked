@@ -8,6 +8,7 @@ import { byId, html, type Html } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import { site } from "../lib/site";
 import { start } from "../shell";
+import { defined } from "../lib/defined";
 
 /** A lobby of `GET /api/lobbies`. */
 interface Lobby {
@@ -44,7 +45,7 @@ function lobbyRow(l: Lobby): Html {
 /** Brings the "open" times up to date in place, touching only the ones that changed. */
 function updateTimes(box: HTMLElement): void {
   for (const time of box.querySelectorAll<HTMLElement>("[data-opened]")) {
-    const text = openFor(time.dataset.opened!);
+    const text = openFor(defined(time.dataset.opened));
     if (time.textContent !== text) time.textContent = text;
   }
 }
@@ -77,7 +78,8 @@ async function livePage(): Promise<void> {
       if (now === shown) updateTimes(box);
       else loaded(box, lobbyRows(lobbies));
       shown = now;
-      byId("checked").textContent = `Checked ${new Date().toLocaleTimeString(undefined, { timeStyle: "short" })}.`;
+      byId("checked").textContent =
+        `Checked ${new Date().toLocaleTimeString(undefined, { timeStyle: "short" })}.`;
     } catch (error) {
       if (ask !== asked) return;
       if (shown !== "error") showError(box, error, "lobby list");

@@ -30,9 +30,13 @@ export const overview: View = async (view) => {
   );
 
   view.append(section("Review queue", h("a", { href: "#/matches?status=review" }, "All matches")));
-  if (!matches.length) view.append(empty("Nothing to review. New uploads that need a look show up here."));
+  if (!matches.length)
+    view.append(empty("Nothing to review. New uploads that need a look show up here."));
   else view.append(matchTable(matches.slice(0, 8)));
-  if (matches.length > 8) view.append(note(h("a", { href: "#/matches?status=review" }, `${matches.length - 8} more in review`)));
+  if (matches.length > 8)
+    view.append(
+      note(h("a", { href: "#/matches?status=review" }, `${matches.length - 8} more in review`)),
+    );
 
   view.append(section("Tourney jobs"));
   if (!todos.length) view.append(empty("Every tourney is set up."));
@@ -42,7 +46,16 @@ export const overview: View = async (view) => {
         "ul",
         { class: "todos" },
         todos.map((todo) =>
-          h("li", null, h("a", { href: `#/tourneys/${todo.tourney.id}` }, h("span", null, todo.text), h("small", null, todo.tourney.name, " · ", regionLabel(todo.tourney.region)))),
+          h(
+            "li",
+            null,
+            h(
+              "a",
+              { href: `#/tourneys/${todo.tourney.id}` },
+              h("span", null, todo.text),
+              h("small", null, todo.tourney.name, " · ", regionLabel(todo.tourney.region)),
+            ),
+          ),
         ),
       ),
     );

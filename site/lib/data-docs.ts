@@ -36,12 +36,16 @@ const endpoints: Endpoint[] = [
   },
   {
     label: "players/:id/history",
-    path: (ids, region) => (ids.player ? `players/${ids.player}/history?${inRegion(region)}` : undefined),
+    path: (ids, region) =>
+      ids.player ? `players/${ids.player}/history?${inRegion(region)}` : undefined,
     what: "Their rating after each match, peak, streaks and form.",
   },
   {
     label: "head-to-head?a=&b=",
-    path: (ids, region) => (ids.player && ids.rival ? `head-to-head?a=${ids.player}&b=${ids.rival}&${inRegion(region)}` : undefined),
+    path: (ids, region) =>
+      ids.player && ids.rival
+        ? `head-to-head?a=${ids.player}&b=${ids.rival}&${inRegion(region)}`
+        : undefined,
     what: "Two players' rounds and kills against each other.",
   },
   {

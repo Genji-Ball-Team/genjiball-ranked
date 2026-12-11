@@ -4,7 +4,8 @@ import { defaults } from "../src/config";
 import { createLogger } from "../src/log";
 import { handleSignup } from "../src/tourney/signups";
 import { sha256 } from "../src/bytes";
-import { adminFetch, adminJson, expectUpToDate, matchId, matchLog } from "./helpers";
+import { adminFetch, adminJson, expectUpToDate, matchId, matchLog, passThrough } from "./helpers";
+import { required } from "../src/defined";
 
 /** Tourney sign-ups (#31), lobby capacity and the admin's clean-up (#24). */
 
@@ -35,14 +36,24 @@ beforeEach(async () => {
   ];
   await db().batch([
     ...tables.map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL"),
-    db().prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)").bind(await sha256(adminToken)),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')").bind(await sha256(hostToken)),
+    db().prepare(
+      "UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL",
+    ),
+    db()
+      .prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)")
+      .bind(await sha256(adminToken)),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(hostToken)),
   ]);
 });
 
-const admin = (path: string, body?: unknown, method?: string) => adminFetch(adminToken, path, body, method);
-const adminOk = <T = Record<string, unknown>>(path: string, body?: unknown) => adminJson<T>(adminToken, path, body);
+const admin = (path: string, body?: unknown, method?: string) =>
+  adminFetch(adminToken, path, body, method);
+const adminOk = <T = Record<string, unknown>>(path: string, body?: unknown) =>
+  adminJson<T>(adminToken, path, body);
 
 async function newTourney(fields: Record<string, unknown> = {}) {
   const { tourney } = await adminOk<{ tourney: { id: number } }>("tourneys", {
@@ -55,14 +66,32 @@ async function newTourney(fields: Record<string, unknown> = {}) {
 }
 
 async function newLobby(tourneyId: number, fields: Record<string, unknown> = {}) {
-  const { lobby } = await adminOk<{ lobby: { id: number } }>(`tourneys/${tourneyId}/lobbies`, { label: "Lobby 1", ...fields });
+  const { lobby } = await adminOk<{ lobby: { id: number } }>(`tourneys/${tourneyId}/lobbies`, {
+    label: "Lobby 1",
+    ...fields,
+  });
   return lobby.id;
 }
 
-function signUp(tourneyId: number | string, name: unknown, { ip = "203.0.113.7", origin = site as string | null, raw = undefined as string | undefined } = {}) {
-  const headers: Record<string, string> = { "Content-Type": "application/json", "CF-Connecting-IP": ip };
+function signUp(
+  tourneyId: number | string,
+  name: unknown,
+  {
+    ip = "203.0.113.7",
+    origin = site,
+    raw,
+  }: { ip?: string; origin?: string | null; raw?: string } = {},
+) {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "CF-Connecting-IP": ip,
+  };
   if (origin) headers.Origin = origin;
-  return SELF.fetch(`${site}/api/tourneys/${tourneyId}/signups`, { method: "POST", body: raw ?? JSON.stringify({ name }), headers });
+  return SELF.fetch(`${site}/api/tourneys/${tourneyId}/signups`, {
+    method: "POST",
+    body: raw ?? JSON.stringify({ name }),
+    headers,
+  });
 }
 
 interface Signups {
@@ -81,12 +110,12 @@ interface PublicTourney {
 async function publicTourney(id: number): Promise<PublicTourney> {
   const res = await SELF.fetch(`${site}/api/tourneys/${id}`);
   expect(res.status).toBe(200);
-  return ((await res.json()) as { tourney: PublicTourney }).tourney;
+  return (await res.json<{ tourney: PublicTourney }>()).tourney;
 }
 
 async function upcoming(): Promise<PublicTourney[]> {
   const res = await SELF.fetch(`${site}/api/tourneys?region=eu`);
-  return ((await res.json()) as { upcoming: PublicTourney[] }).upcoming;
+  return (await res.json<{ upcoming: PublicTourney[] }>()).upcoming;
 }
 
 describe("signing up", () => {
@@ -96,7 +125,12 @@ describe("signing up", () => {
     const res = await signUp(id, "  Kenzo ");
     expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body).toMatchObject({ signup: { name: "Kenzo" }, created: true, capacity: 10, signups: { open: true, count: 1, full: false } });
+    expect(body).toMatchObject({
+      signup: { name: "Kenzo" },
+      created: true,
+      capacity: 10,
+      signups: { open: true, count: 1, full: false },
+    });
     // A public write: never cached, no CORS.
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
@@ -104,11 +138,11 @@ describe("signing up", () => {
     await signUp(id, "Tidal");
     const t = await publicTourney(id);
     expect(t.capacity).toBe(10);
-    expect(t.lobbies[0]!.capacity).toBe(10);
+    expect(required(t.lobbies[0]).capacity).toBe(10);
     expect(t.signups).toEqual({ open: true, count: 2, full: false, names: ["Kenzo", "Tidal"] });
     const [listed] = await upcoming();
     // The list counts them, without the names.
-    expect(listed!.signups).toEqual({ open: true, count: 2, full: false });
+    expect(required(listed).signups).toEqual({ open: true, count: 2, full: false });
   });
 
   it("counts a name once per tourney, whatever its case and spaces", async () => {
@@ -116,7 +150,11 @@ describe("signing up", () => {
     expect((await signUp(id, "Kenzo")).status).toBe(201);
     const again = await signUp(id, " kENZO  ", { ip: "198.51.100.1" });
     expect(again.status).toBe(200);
-    expect(await again.json()).toMatchObject({ signup: { name: "Kenzo" }, created: false, signups: { count: 1 } });
+    expect(await again.json()).toMatchObject({
+      signup: { name: "Kenzo" },
+      created: false,
+      signups: { count: 1 },
+    });
     // Another tourney is another sign-up.
     const other = await newTourney({ name: "November Cup" });
     expect((await signUp(other, "kenzo")).status).toBe(201);
@@ -125,13 +163,26 @@ describe("signing up", () => {
 
   it("refuses a missing, blank, too long or garbled name", async () => {
     const id = await newTourney();
-    for (const name of [undefined, "", "   ", 42, "x".repeat(defaults.playerNameMaxLength + 1), "Ken\u0000zo"]) {
+    for (const name of [
+      undefined,
+      "",
+      "   ",
+      42,
+      "x".repeat(defaults.playerNameMaxLength + 1),
+      "Ken\u0000zo",
+    ]) {
       const res = await signUp(id, name);
       expect(res.status, String(name)).toBe(400);
       expect(await res.json()).toMatchObject({ error: "bad_request" });
     }
     expect((await signUp(id, null, { raw: "not json" })).status).toBe(400);
-    expect((await signUp(id, null, { raw: JSON.stringify({ name: "x".repeat(defaults.tourneySignupBodyMaxBytes) }) })).status).toBe(400);
+    expect(
+      (
+        await signUp(id, null, {
+          raw: JSON.stringify({ name: "x".repeat(defaults.tourneySignupBodyMaxBytes) }),
+        })
+      ).status,
+    ).toBe(400);
     // The limit is in characters, as for a display name.
     expect((await signUp(id, "\u{1D50A}".repeat(defaults.playerNameMaxLength))).status).toBe(201);
     expect((await publicTourney(id)).signups.count).toBe(1);
@@ -168,7 +219,10 @@ describe("signing up", () => {
     // No Origin (not a browser) is fine, as is the site's own.
     expect((await signUp(id, "Kenzo", { origin: null })).status).toBe(201);
     // The CORS preflight of the path allows only reads.
-    const preflight = await SELF.fetch(`${site}/api/tourneys/${id}/signups`, { method: "OPTIONS", headers: { Origin: "https://elsewhere.example" } });
+    const preflight = await SELF.fetch(`${site}/api/tourneys/${id}/signups`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://elsewhere.example" },
+    });
     expect(preflight.headers.get("Access-Control-Allow-Methods")).toBe("GET, HEAD");
   });
 
@@ -187,9 +241,16 @@ describe("signing up", () => {
     expect((await signUp(await newTourney({ name: "Other" }), "Kenzo")).status).toBe(429);
     expect((await signUp(id, "One too many", { ip: "198.51.100.1" })).status).toBe(201);
     // Only the hash of the IP is stored.
-    const stored = await db().prepare("SELECT DISTINCT ip_hash FROM tourney_signups WHERE ip_hash = ?").bind(await sha256("203.0.113.7")).all();
+    const stored = await db()
+      .prepare("SELECT DISTINCT ip_hash FROM tourney_signups WHERE ip_hash = ?")
+      .bind(await sha256("203.0.113.7"))
+      .all();
     expect(stored.results).toHaveLength(1);
-    expect(await db().prepare("SELECT count(*) AS n FROM tourney_signups WHERE ip_hash LIKE '%203.0%'").first("n")).toBe(0);
+    expect(
+      await db()
+        .prepare("SELECT count(*) AS n FROM tourney_signups WHERE ip_hash LIKE '%203.0%'")
+        .first("n"),
+    ).toBe(0);
   });
 
   it("keeps the IP's limit when two sign-ups race", async () => {
@@ -198,7 +259,11 @@ describe("signing up", () => {
     const log = createLogger("error");
     const post = (name: string, database: D1Database) =>
       handleSignup(
-        new Request(`${site}/api/tourneys/${id}/signups`, { method: "POST", body: JSON.stringify({ name }), headers: { "CF-Connecting-IP": "203.0.113.7" } }),
+        new Request(`${site}/api/tourneys/${id}/signups`, {
+          method: "POST",
+          body: JSON.stringify({ name }),
+          headers: { "CF-Connecting-IP": "203.0.113.7" },
+        }),
         database,
         config,
         log,
@@ -222,8 +287,7 @@ describe("signing up", () => {
             };
           };
         }
-        const value = Reflect.get(target, prop);
-        return typeof value === "function" ? value.bind(target) : value;
+        return passThrough(target, prop);
       },
     });
     const res = await post("Kenzo", racing);
@@ -237,8 +301,20 @@ describe("signing up", () => {
     const config = { ...defaults, tourneySignupsMax: 3 };
     const log = createLogger("error");
     const post = (name: string, ip = "203.0.113.7") =>
-      handleSignup(new Request(`${site}/api/tourneys/${id}/signups`, { method: "POST", body: JSON.stringify({ name }), headers: { "CF-Connecting-IP": ip } }), db(), config, log);
-    expect(await (await post("A")).json()).toMatchObject({ capacity: 2, signups: { count: 1, full: false } });
+      handleSignup(
+        new Request(`${site}/api/tourneys/${id}/signups`, {
+          method: "POST",
+          body: JSON.stringify({ name }),
+          headers: { "CF-Connecting-IP": ip },
+        }),
+        db(),
+        config,
+        log,
+      );
+    expect(await (await post("A")).json()).toMatchObject({
+      capacity: 2,
+      signups: { count: 1, full: false },
+    });
     expect(await (await post("B")).json()).toMatchObject({ signups: { count: 2, full: true } });
     const over = await post("C");
     expect(over.status).toBe(201);
@@ -246,13 +322,21 @@ describe("signing up", () => {
     const capped = await post("D", "198.51.100.1");
     expect(capped.status).toBe(409);
     expect(await capped.json()).toMatchObject({ error: "too_many" });
-    expect((await publicTourney(id)).signups).toEqual({ open: true, count: 3, full: true, names: ["A", "B", "C"] });
+    expect((await publicTourney(id)).signups).toEqual({
+      open: true,
+      count: 3,
+      full: true,
+      names: ["A", "B", "C"],
+    });
   });
 
   it("isn't full without lobbies: there's no capacity yet", async () => {
     const id = await newTourney();
     await signUp(id, "Kenzo");
-    expect(await publicTourney(id)).toMatchObject({ capacity: 0, signups: { count: 1, full: false } });
+    expect(await publicTourney(id)).toMatchObject({
+      capacity: 0,
+      signups: { count: 1, full: false },
+    });
   });
 });
 
@@ -261,20 +345,46 @@ describe("lobby capacity", () => {
     const id = await newTourney();
     const first = await newLobby(id);
     await newLobby(id, { label: "Lobby 2", capacity: 6 });
-    const { tourneys } = await adminOk<{ tourneys: { id: number; capacity: number; signups: Signups; lobbies: { capacity: number; capacityDefault: boolean }[] }[] }>("tourneys");
-    expect(tourneys[0]).toMatchObject({ capacity: defaults.tourneyLobbyCapacity + 6, signups: { count: 0, full: false } });
-    expect(tourneys[0]!.lobbies.map((l) => [l.capacity, l.capacityDefault])).toEqual([[defaults.tourneyLobbyCapacity, true], [6, false]]);
+    const { tourneys } = await adminOk<{
+      tourneys: {
+        id: number;
+        capacity: number;
+        signups: Signups;
+        lobbies: { capacity: number; capacityDefault: boolean }[];
+      }[];
+    }>("tourneys");
+    expect(tourneys[0]).toMatchObject({
+      capacity: defaults.tourneyLobbyCapacity + 6,
+      signups: { count: 0, full: false },
+    });
+    expect(required(tourneys[0]).lobbies.map((l) => [l.capacity, l.capacityDefault])).toEqual([
+      [defaults.tourneyLobbyCapacity, true],
+      [6, false],
+    ]);
 
-    const { lobby } = await adminOk<{ lobby: { capacity: number; capacityDefault: boolean } }>(`lobbies/${first}`, { capacity: defaults.tourneyLobbyCapacityMax });
-    expect(lobby).toMatchObject({ capacity: defaults.tourneyLobbyCapacityMax, capacityDefault: false });
+    const { lobby } = await adminOk<{ lobby: { capacity: number; capacityDefault: boolean } }>(
+      `lobbies/${first}`,
+      { capacity: defaults.tourneyLobbyCapacityMax },
+    );
+    expect(lobby).toMatchObject({
+      capacity: defaults.tourneyLobbyCapacityMax,
+      capacityDefault: false,
+    });
     expect((await publicTourney(id)).capacity).toBe(defaults.tourneyLobbyCapacityMax + 6);
-    expect((await adminOk<{ lobby: { capacity: number } }>(`lobbies/${first}`, { capacity: null })).lobby.capacity).toBe(defaults.tourneyLobbyCapacity);
+    expect(
+      (await adminOk<{ lobby: { capacity: number } }>(`lobbies/${first}`, { capacity: null })).lobby
+        .capacity,
+    ).toBe(defaults.tourneyLobbyCapacity);
 
     for (const capacity of [0, -1, 2.5, "10", defaults.tourneyLobbyCapacityMax + 1]) {
       expect((await admin(`lobbies/${first}`, { capacity })).status, String(capacity)).toBe(400);
     }
-    const action = await db().prepare("SELECT detail FROM admin_actions WHERE action = 'lobby_edit' ORDER BY id DESC LIMIT 1").first<{ detail: string }>();
-    expect(JSON.parse(action!.detail)).toMatchObject({ capacity: null });
+    const action = await db()
+      .prepare(
+        "SELECT detail FROM admin_actions WHERE action = 'lobby_edit' ORDER BY id DESC LIMIT 1",
+      )
+      .first<{ detail: string }>();
+    expect(JSON.parse(required(action).detail)).toMatchObject({ capacity: null });
   });
 });
 
@@ -293,14 +403,18 @@ describe("admin: sign-ups", () => {
     const { signups } = await adminOk<{ signups: AdminSignup[] }>(`tourneys/${id}/signups`);
     expect(signups.map((s) => s.name)).toEqual(["Kenzo", "Troll"]);
     expect(signups[0]).not.toHaveProperty("ipHash");
-    const troll = signups[1]!;
+    const troll = required(signups[1]);
 
-    const { signup } = await adminOk<{ signup: AdminSignup }>(`signups/${troll.id}`, { removed: true });
+    const { signup } = await adminOk<{ signup: AdminSignup }>(`signups/${troll.id}`, {
+      removed: true,
+    });
     expect(signup).toMatchObject({ name: "Troll", removedBy: "Ada" });
     expect(signup.removedAt).not.toBeNull();
     expect((await publicTourney(id)).signups).toMatchObject({ count: 1, names: ["Kenzo"] });
     // Still listed for admins, marked removed.
-    expect((await adminOk<{ signups: AdminSignup[] }>(`tourneys/${id}/signups`)).signups[1]).toMatchObject({ name: "Troll", removedBy: "Ada" });
+    expect(
+      (await adminOk<{ signups: AdminSignup[] }>(`tourneys/${id}/signups`)).signups[1],
+    ).toMatchObject({ name: "Troll", removedBy: "Ada" });
     // The name can't sign up again.
     const again = await signUp(id, "troll");
     expect(again.status).toBe(409);
@@ -310,8 +424,10 @@ describe("admin: sign-ups", () => {
     await adminOk(`signups/${troll.id}`, { removed: false });
     expect((await publicTourney(id)).signups.names).toEqual(["Kenzo", "Troll"]);
 
-    const { results } = await db().prepare("SELECT action, detail FROM admin_actions WHERE action LIKE 'signup_%' ORDER BY id").all<{ action: string; detail: string }>();
-    expect(results.map((r) => [r.action, JSON.parse(r.detail)])).toEqual([
+    const { results } = await db()
+      .prepare("SELECT action, detail FROM admin_actions WHERE action LIKE 'signup_%' ORDER BY id")
+      .all<{ action: string; detail: string }>();
+    expect(results.map((r) => [r.action, JSON.parse(r.detail) as unknown])).toEqual([
       ["signup_remove", { tourney: id, signup: troll.id, name: "Troll" }],
       ["signup_restore", { tourney: id, signup: troll.id, name: "Troll" }],
     ]);
@@ -320,7 +436,8 @@ describe("admin: sign-ups", () => {
   it("refuses a bad body, an unknown sign-up or tourney, and other methods", async () => {
     const id = await newTourney();
     await signUp(id, "Kenzo");
-    const [{ id: signupId }] = (await adminOk<{ signups: AdminSignup[] }>(`tourneys/${id}/signups`)).signups as [AdminSignup];
+    const [{ id: signupId }] = (await adminOk<{ signups: AdminSignup[] }>(`tourneys/${id}/signups`))
+      .signups as [AdminSignup];
     expect((await admin(`signups/${signupId}`, { removed: "yes" })).status).toBe(400);
     expect((await admin("signups/999", { removed: true })).status).toBe(404);
     expect((await admin("tourneys/999/signups")).status).toBe(404);
@@ -336,19 +453,32 @@ describe("admin: move a lobby's match back to ranked", () => {
     const res = await SELF.fetch(`${site}/api/upload`, {
       method: "POST",
       body: matchLog({ key: "000000000001" }),
-      headers: { Authorization: `Bearer ${hostToken}`, "X-Log-Started-At": new Date(Date.now() - 2 * 3600000).toISOString() },
+      headers: {
+        Authorization: `Bearer ${hostToken}`,
+        "X-Log-Started-At": new Date(Date.now() - 2 * 3600000).toISOString(),
+      },
     });
     expect(res.status).toBe(200);
     const match = await matchId("000000000001");
     await adminOk(`lobbies/${lobby}`, { matchId: match });
 
     await adminOk(`lobbies/${lobby}`, { matchId: null });
-    expect(await db().prepare("SELECT tournament FROM matches WHERE id = ?").bind(match).first("tournament")).toBe(0);
+    expect(
+      await db()
+        .prepare("SELECT tournament FROM matches WHERE id = ?")
+        .bind(match)
+        .first("tournament"),
+    ).toBe(0);
     await expectUpToDate();
     const action = await db()
-      .prepare("SELECT match_id AS matchId, detail FROM admin_actions WHERE action = 'lobby_edit' ORDER BY id DESC LIMIT 1")
+      .prepare(
+        "SELECT match_id AS matchId, detail FROM admin_actions WHERE action = 'lobby_edit' ORDER BY id DESC LIMIT 1",
+      )
       .first<{ matchId: number; detail: string }>();
-    expect(action!.matchId).toBe(match);
-    expect(JSON.parse(action!.detail)).toMatchObject({ matchId: null, fromMatchId: match });
+    expect(required(action).matchId).toBe(match);
+    expect(JSON.parse(required(action).detail)).toMatchObject({
+      matchId: null,
+      fromMatchId: match,
+    });
   });
 });

@@ -8,7 +8,17 @@ import { tournamentMaxLoss } from "../src/rating/engine";
 import { readKills, readState } from "../src/rating/store";
 import { recomputeRatings } from "../src/rating/update";
 import { sha256 } from "../src/bytes";
-import { adminFetch, adminJson, expectUpToDate, historyTable, matchId, matchLog, ratingsTable, uploadLog } from "./helpers";
+import {
+  adminFetch,
+  adminJson,
+  expectUpToDate,
+  historyTable,
+  matchId,
+  matchLog,
+  ratingsTable,
+  uploadLog,
+} from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -17,32 +27,78 @@ const tokens = { trusted: "trusted-token", untrusted: "untrusted-token" };
 
 beforeEach(async () => {
   // Storage is isolated per test file, not per test.
-  const tables = ["admin_actions", "admins", "events", "round_players", "rounds", "match_players", "rating_history", "ratings", "matches", "uploads", "aliases", "players", "hosts"];
+  const tables = [
+    "admin_actions",
+    "admins",
+    "events",
+    "round_players",
+    "rounds",
+    "match_players",
+    "rating_history",
+    "ratings",
+    "matches",
+    "uploads",
+    "aliases",
+    "players",
+    "hosts",
+  ];
   await db().batch([
     ...tables.map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL"),
-    db().prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)").bind(await sha256(adminToken)),
-    db().prepare("INSERT INTO admins (id, name, token_hash, revoked_at) VALUES (2, 'Gone', ?, '2026-01-01T00:00:00Z')").bind(await sha256("revoked-admin")),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')").bind(await sha256(tokens.trusted)),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (2, 'untrusted', ?, 'untrusted', 'eu')").bind(await sha256(tokens.untrusted)),
+    db().prepare(
+      "UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL",
+    ),
+    db()
+      .prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)")
+      .bind(await sha256(adminToken)),
+    db()
+      .prepare(
+        "INSERT INTO admins (id, name, token_hash, revoked_at) VALUES (2, 'Gone', ?, '2026-01-01T00:00:00Z')",
+      )
+      .bind(await sha256("revoked-admin")),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(tokens.trusted)),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (2, 'untrusted', ?, 'untrusted', 'eu')",
+      )
+      .bind(await sha256(tokens.untrusted)),
   ]);
 });
 
 type AdminInit = { method?: string; body?: unknown; token?: string | null };
-const admin = (path: string, init: AdminInit = {}) => adminFetch(init.token === undefined ? adminToken : init.token, path, init.body, init.method);
+const admin = (path: string, init: AdminInit = {}) =>
+  adminFetch(init.token === undefined ? adminToken : init.token, path, init.body, init.method);
 const adminOk = <T = Record<string, unknown>>(path: string, init: AdminInit = {}) =>
   adminJson<T>(init.token === undefined ? adminToken : init.token, path, init.body, init.method);
-const upload = (body: string, startedAt: string, token = tokens.trusted) => uploadLog(body, token, startedAt);
+const upload = (body: string, startedAt: string, token = tokens.trusted) =>
+  uploadLog(body, token, startedAt);
 
 async function actions() {
   const { results } = await db()
-    .prepare("SELECT admin_id AS adminId, action, match_id AS matchId, host_id AS hostId, detail FROM admin_actions ORDER BY id")
-    .all<{ adminId: number; action: string; matchId: number | null; hostId: number | null; detail: string | null }>();
-  return results.map((row) => ({ ...row, detail: row.detail === null ? null : JSON.parse(row.detail) }));
+    .prepare(
+      "SELECT admin_id AS adminId, action, match_id AS matchId, host_id AS hostId, detail FROM admin_actions ORDER BY id",
+    )
+    .all<{
+      adminId: number;
+      action: string;
+      matchId: number | null;
+      hostId: number | null;
+      detail: string | null;
+    }>();
+  return results.map((row) => ({
+    ...row,
+    detail: row.detail === null ? null : (JSON.parse(row.detail) as unknown),
+  }));
 }
 
 async function status(id: number) {
-  return db().prepare("SELECT status, rejection_code AS code, rated_at AS ratedAt FROM matches WHERE id = ?").bind(id).first();
+  return db()
+    .prepare("SELECT status, rejection_code AS code, rated_at AS ratedAt FROM matches WHERE id = ?")
+    .bind(id)
+    .first();
 }
 
 describe("admin: sign-in", () => {
@@ -68,23 +124,44 @@ describe("admin: sign-in", () => {
 
 describe("admin: hosts", () => {
   it("creates a host token, shown once and stored as its SHA-256", async () => {
-    const res = await admin("hosts", { body: { name: "  New host  ", trust: "trusted", region: "NA" } });
+    const res = await admin("hosts", {
+      body: { name: "  New host  ", trust: "trusted", region: "NA" },
+    });
     expect(res.status).toBe(201);
-    const { host, token } = await res.json<{ host: { id: number; name: string; trust: string }; token: string }>();
+    const { host, token } = await res.json<{
+      host: { id: number; name: string; trust: string };
+      token: string;
+    }>();
     expect(host).toMatchObject({ name: "New host", trust: "trusted", region: "na" });
     expect(token).toMatch(/^[0-9a-f]{64}$/);
 
-    const stored = await db().prepare("SELECT token_hash AS hash FROM hosts WHERE id = ?").bind(host.id).first<{ hash: string }>();
-    expect(stored!.hash).toBe(await sha256(token));
+    const stored = await db()
+      .prepare("SELECT token_hash AS hash FROM hosts WHERE id = ?")
+      .bind(host.id)
+      .first<{ hash: string }>();
+    expect(required(stored).hash).toBe(await sha256(token));
     expect(JSON.stringify(await adminOk("hosts"))).not.toContain(token);
 
     const uploaded = await upload(matchLog(), "2026-09-01T20:00:00Z", token);
-    expect(uploaded).toMatchObject({ region: "na", matches: [{ status: "accepted", region: "na" }] });
-    expect(await actions()).toEqual([{ adminId: 1, action: "host_create", matchId: null, hostId: host.id, detail: { name: "New host", trust: "trusted", region: "na" } }]);
+    expect(uploaded).toMatchObject({
+      region: "na",
+      matches: [{ status: "accepted", region: "na" }],
+    });
+    expect(await actions()).toEqual([
+      {
+        adminId: 1,
+        action: "host_create",
+        matchId: null,
+        hostId: host.id,
+        detail: { name: "New host", trust: "trusted", region: "na" },
+      },
+    ]);
   });
 
   it("makes a new host untrusted by default, with no home region", async () => {
-    const { host } = await adminOk<{ host: { trust: string; region: string | null } }>("hosts", { body: { name: "Someone" } });
+    const { host } = await adminOk<{ host: { trust: string; region: string | null } }>("hosts", {
+      body: { name: "Someone" },
+    });
     expect(host).toMatchObject({ trust: "untrusted", region: null });
   });
 
@@ -92,10 +169,22 @@ describe("admin: hosts", () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
     const id = await matchId("000000000001");
     // Alpha and Bravo win a round each; Delta (log id 4) has no win but 20 kills, so tops the score.
-    const kill = (seq: number) => db().prepare("INSERT INTO events (match_id, seq, type, round, time, actor_id, target_id) VALUES (?, ?, 'KILL', 1, 3, 4, 1)").bind(id, seq);
+    const kill = (seq: number) =>
+      db()
+        .prepare(
+          "INSERT INTO events (match_id, seq, type, round, time, actor_id, target_id) VALUES (?, ?, 'KILL', 1, 3, 4, 1)",
+        )
+        .bind(id, seq);
     await db().batch(Array.from({ length: 20 }, (_, i) => kill(1000 + i)));
-    const delta = (await db().prepare("SELECT player_id AS id FROM match_players WHERE match_id = ? AND log_id = 4").bind(id).first<{ id: number }>())!.id;
-    expect(await readKills(db(), [{ id, playedAt: "", complete: true, rated: true, tournament: true }])).toEqual(new Map([[id, new Map([[delta, 20]])]]));
+    const delta = required(
+      await db()
+        .prepare("SELECT player_id AS id FROM match_players WHERE match_id = ? AND log_id = 4")
+        .bind(id)
+        .first<{ id: number }>(),
+    ).id;
+    expect(
+      await readKills(db(), [{ id, playedAt: "", complete: true, rated: true, tournament: true }]),
+    ).toEqual(new Map([[id, new Map([[delta, 20]])]]));
 
     await adminOk(`matches/${id}/tournament`, { body: { tournament: true } });
     await expectUpToDate();
@@ -110,22 +199,42 @@ describe("admin: hosts", () => {
     expect((await admin("hosts", { body: { name: "x", trust: "revoked" } })).status).toBe(400);
     expect((await admin("hosts", { body: { name: "x", region: "asia" } })).status).toBe(400);
     expect((await admin("hosts", { method: "POST" })).status).toBe(400);
-    const res = await SELF.fetch("https://example.com/api/admin/hosts", { method: "POST", body: "{", headers: { Authorization: `Bearer ${adminToken}` } });
+    const res = await SELF.fetch("https://example.com/api/admin/hosts", {
+      method: "POST",
+      body: "{",
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
     expect(res.status).toBe(400);
     expect(await actions()).toEqual([]);
   });
 
   it("sets trust, and logs the change", async () => {
-    const { host } = await adminOk<{ host: { trust: string } }>("hosts/2/trust", { body: { trust: "trusted" } });
+    const { host } = await adminOk<{ host: { trust: string } }>("hosts/2/trust", {
+      body: { trust: "trusted" },
+    });
     expect(host.trust).toBe("trusted");
-    expect((await upload(matchLog(), "2026-09-01T20:00:00Z", tokens.untrusted)).matches[0]).toMatchObject({ status: "accepted" });
+    expect(
+      (await upload(matchLog(), "2026-09-01T20:00:00Z", tokens.untrusted)).matches[0],
+    ).toMatchObject({ status: "accepted" });
     expect((await admin("hosts/2/trust", { body: { trust: "trusted" } })).status).toBe(409);
-    expect(await actions()).toEqual([{ adminId: 1, action: "host_trust", matchId: null, hostId: 2, detail: { from: "untrusted", to: "trusted" } }]);
+    expect(await actions()).toEqual([
+      {
+        adminId: 1,
+        action: "host_trust",
+        matchId: null,
+        hostId: 2,
+        detail: { from: "untrusted", to: "trusted" },
+      },
+    ]);
   });
 
   it("revokes a token for good", async () => {
     await adminOk("hosts/1/revoke", { method: "POST" });
-    const res = await SELF.fetch("https://example.com/api/upload", { method: "POST", body: matchLog(), headers: { Authorization: `Bearer ${tokens.trusted}` } });
+    const res = await SELF.fetch("https://example.com/api/upload", {
+      method: "POST",
+      body: matchLog(),
+      headers: { Authorization: `Bearer ${tokens.trusted}` },
+    });
     expect(res.status).toBe(403);
     expect((await admin("hosts/1/trust", { body: { trust: "trusted" } })).status).toBe(409);
     expect((await admin("hosts/1/revoke", { method: "POST" })).status).toBe(409);
@@ -140,7 +249,9 @@ describe("admin: hosts", () => {
 describe("admin: review queue", () => {
   it("lists matches in review with their reasons", async () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z", tokens.untrusted);
-    const { matches } = await adminOk<{ matches: Record<string, unknown>[] }>("matches?status=review");
+    const { matches } = await adminOk<{ matches: Record<string, unknown>[] }>(
+      "matches?status=review",
+    );
     expect(matches).toHaveLength(1);
     expect(matches[0]).toMatchObject({
       matchKey: "000000000001",
@@ -154,7 +265,9 @@ describe("admin: review queue", () => {
       players: ["Alpha", "Bravo", "Charlie", "Delta"],
     });
     expect((await adminOk<{ matches: unknown[] }>("matches")).matches).toHaveLength(1);
-    expect((await adminOk<{ matches: unknown[] }>("matches?status=accepted")).matches).toHaveLength(0);
+    expect((await adminOk<{ matches: unknown[] }>("matches?status=accepted")).matches).toHaveLength(
+      0,
+    );
     expect((await admin("matches?status=nope")).status).toBe(400);
   });
 
@@ -163,19 +276,35 @@ describe("admin: review queue", () => {
     await upload(matchLog({ key: "000000000002" }), "2026-09-02T20:00:00Z", tokens.untrusted);
     const id = await matchId("000000000002");
 
-    const res = await adminOk<{ match: { status: string }; ratingsStale: boolean }>(`matches/${id}/accept`, { method: "POST" });
+    const res = await adminOk<{ match: { status: string }; ratingsStale: boolean }>(
+      `matches/${id}/accept`,
+      { method: "POST" },
+    );
     expect(res).toMatchObject({ match: { status: "accepted" }, ratingsStale: false });
-    expect((await status(id))!.ratedAt).not.toBeNull();
+    expect(required(await status(id)).ratedAt).not.toBeNull();
     await expectUpToDate();
-    expect(await actions()).toEqual([{ adminId: 1, action: "match_accept", matchId: id, hostId: 2, detail: { from: "review", to: "accepted" } }]);
+    expect(await actions()).toEqual([
+      {
+        adminId: 1,
+        action: "match_accept",
+        matchId: id,
+        hostId: 2,
+        detail: { from: "review", to: "accepted" },
+      },
+    ]);
   });
 
   it("accepting a late match re-rates the later ones", async () => {
     await upload(matchLog({ key: "000000000002" }), "2026-09-01T20:00:00Z", tokens.untrusted);
-    await upload(matchLog({ players: ["Bravo", "Alpha", "Charlie", "Delta"] }), "2026-09-02T20:00:00Z");
+    await upload(
+      matchLog({ players: ["Bravo", "Alpha", "Charlie", "Delta"] }),
+      "2026-09-02T20:00:00Z",
+    );
     const id = await matchId("000000000002");
 
-    const res = await adminOk<{ ratingsStale: boolean }>(`matches/${id}/accept`, { method: "POST" });
+    const res = await adminOk<{ ratingsStale: boolean }>(`matches/${id}/accept`, {
+      method: "POST",
+    });
     expect(res.ratingsStale).toBe(false);
     expect(await historyTable()).toHaveLength(8);
     await expectUpToDate();
@@ -188,7 +317,11 @@ describe("admin: review queue", () => {
     expect(await status(id)).toMatchObject({ status: "rejected", code: "admin" });
 
     const longer = await upload(matchLog(), "2026-09-01T20:00:00Z", tokens.untrusted);
-    expect(longer.matches[0]).toMatchObject({ action: "replace", status: "rejected", rejection: { code: "admin", message: "Smurf lobby" } });
+    expect(longer.matches[0]).toMatchObject({
+      action: "replace",
+      status: "rejected",
+      rejection: { code: "admin", message: "Smurf lobby" },
+    });
     expect(await status(id)).toMatchObject({ status: "rejected", code: "admin" });
     expect(await ratingsTable()).toEqual([]);
 
@@ -218,7 +351,10 @@ describe("admin: review queue", () => {
 describe("admin: void", () => {
   async function threeMatches() {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
-    await upload(matchLog({ key: "000000000002", players: ["Bravo", "Alpha", "Echo", "Delta"] }), "2026-09-02T20:00:00Z");
+    await upload(
+      matchLog({ key: "000000000002", players: ["Bravo", "Alpha", "Echo", "Delta"] }),
+      "2026-09-02T20:00:00Z",
+    );
     await upload(matchLog({ key: "000000000003" }), "2026-09-03T20:00:00Z");
     await expectUpToDate();
   }
@@ -226,7 +362,10 @@ describe("admin: void", () => {
   it("voids a rated match and recomputes the ratings straight away", async () => {
     await threeMatches();
     const id = await matchId("000000000002");
-    const res = await adminOk<{ match: { status: string }; ratingsStale: boolean }>(`matches/${id}/void`, { body: { reason: "Bots" } });
+    const res = await adminOk<{ match: { status: string }; ratingsStale: boolean }>(
+      `matches/${id}/void`,
+      { body: { reason: "Bots" } },
+    );
     expect(res).toMatchObject({ match: { status: "void" }, ratingsStale: false });
     expect(await status(id)).toMatchObject({ status: "void", ratedAt: null });
     expect((await historyTable()).some((h) => h.matchId === id)).toBe(false);
@@ -240,9 +379,15 @@ describe("admin: void", () => {
     const config = loadConfig(env);
     const count = config.ratingMatchesPerRun + 3;
     for (let i = 1; i <= count; i++) {
-      await upload(matchLog({ key: String(i).padStart(12, "0") }), `2026-09-${String(i).padStart(2, "0")}T20:00:00Z`);
+      await upload(
+        matchLog({ key: String(i).padStart(12, "0") }),
+        `2026-09-${String(i).padStart(2, "0")}T20:00:00Z`,
+      );
     }
-    const res = await adminOk<{ ratingsStale: boolean }>(`matches/${await matchId("000000000001")}/void`, { method: "POST" });
+    const res = await adminOk<{ ratingsStale: boolean }>(
+      `matches/${await matchId("000000000001")}/void`,
+      { method: "POST" },
+    );
     expect(res.ratingsStale).toBe(true);
     // The cron carries on.
     while (!(await recomputeRatings(db(), config, new Date(), log, "eu")).done);
@@ -253,11 +398,17 @@ describe("admin: void", () => {
     await upload(matchLog({ rounds: 1, end: false }), "2026-09-01T20:00:00Z");
     const id = await matchId("000000000001");
     await adminOk(`matches/${id}/void`, { method: "POST" });
-    expect((await upload(matchLog(), "2026-09-01T20:00:00Z")).matches[0]).toMatchObject({ action: "replace", status: "void" });
+    expect((await upload(matchLog(), "2026-09-01T20:00:00Z")).matches[0]).toMatchObject({
+      action: "replace",
+      status: "void",
+    });
 
-    const res = await adminOk<{ match: { status: string }; ratingsStale: boolean }>(`matches/${id}/unvoid`, { method: "POST" });
+    const res = await adminOk<{ match: { status: string }; ratingsStale: boolean }>(
+      `matches/${id}/unvoid`,
+      { method: "POST" },
+    );
     expect(res).toMatchObject({ match: { status: "accepted" }, ratingsStale: false });
-    expect((await status(id))!.ratedAt).not.toBeNull();
+    expect(required(await status(id)).ratedAt).not.toBeNull();
     await expectUpToDate();
     expect((await actions()).map((a) => a.action)).toEqual(["match_void", "match_unvoid"]);
   });
@@ -266,10 +417,17 @@ describe("admin: void", () => {
     await upload(matchLog({ rounds: 1, end: false }), "2026-09-01T20:00:00Z");
     const id = await matchId("000000000001");
     await adminOk(`matches/${id}/void`, { method: "POST" });
-    const unranked = matchLog().replace("JOIN|1.00|4|Delta", "JOIN|1.00|4|Delta\r\n[00:00:01] UNRANKED|1.00|BOT");
-    expect((await upload(unranked, "2026-09-01T20:00:00Z")).matches[0]).toMatchObject({ status: "void" });
+    const unranked = matchLog().replace(
+      "JOIN|1.00|4|Delta",
+      "JOIN|1.00|4|Delta\r\n[00:00:01] UNRANKED|1.00|BOT",
+    );
+    expect((await upload(unranked, "2026-09-01T20:00:00Z")).matches[0]).toMatchObject({
+      status: "void",
+    });
 
-    const res = await adminOk<{ match: { status: string } }>(`matches/${id}/unvoid`, { method: "POST" });
+    const res = await adminOk<{ match: { status: string } }>(`matches/${id}/unvoid`, {
+      method: "POST",
+    });
     expect(res.match.status).toBe("rejected");
     expect(await ratingsTable()).toEqual([]);
   });
@@ -278,7 +436,13 @@ describe("admin: void", () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
     const id = await matchId("000000000001");
     // The guard: a status that changed after the read fails the whole batch.
-    const write = setMatchState(db(), id, "review", { status: "accepted", rejection: null }, { adminId: 1, action: "match_accept", matchId: id, at: "2026-09-01T00:00:00Z" });
+    const write = setMatchState(
+      db(),
+      id,
+      "review",
+      { status: "accepted", rejection: null },
+      { adminId: 1, action: "match_accept", matchId: id, at: "2026-09-01T00:00:00Z" },
+    );
     await expect(write).rejects.toSatisfy(isStale);
     expect(await actions()).toEqual([]);
     expect((await readState(db(), "eu")).staleFrom).toBeNull();
@@ -290,18 +454,29 @@ describe("admin: tournaments", () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
     await expectUpToDate();
     const id = await matchId("000000000001");
-    const moved = async () => (await ratingsTable()).map((r) => Math.abs((r.display as number) - defaults.displayCenter));
+    const moved = async () =>
+      (await ratingsTable()).map((r) => Math.abs((r.display as number) - defaults.displayCenter));
     const normal = await moved();
 
-    const res = await adminOk<{ match: { tournament: boolean }; ratingsStale: boolean }>(`matches/${id}/tournament`, { body: { tournament: true } });
+    const res = await adminOk<{ match: { tournament: boolean }; ratingsStale: boolean }>(
+      `matches/${id}/tournament`,
+      { body: { tournament: true } },
+    );
     expect(res).toMatchObject({ match: { tournament: true }, ratingsStale: false });
     await expectUpToDate();
     const tourney = await moved();
     expect(tourney).not.toEqual(normal);
     // The winner gets the standings bonus and the winner's bonus on top; nobody loses past their cap.
     expect(Math.max(...tourney)).toBeGreaterThan(Math.max(...normal));
-    for (const r of await ratingsTable()) expect(r.display as number).toBeGreaterThanOrEqual(defaults.displayCenter - tournamentMaxLoss(defaults.displayCenter, defaults));
-    expect((await actions()).at(-1)).toMatchObject({ action: "match_tournament", matchId: id, detail: { tournament: true } });
+    for (const r of await ratingsTable())
+      expect(r.display as number).toBeGreaterThanOrEqual(
+        defaults.displayCenter - tournamentMaxLoss(defaults.displayCenter, defaults),
+      );
+    expect((await actions()).at(-1)).toMatchObject({
+      action: "match_tournament",
+      matchId: id,
+      detail: { tournament: true },
+    });
 
     await adminOk(`matches/${id}/tournament`, { body: { tournament: false } });
     await expectUpToDate();
@@ -312,9 +487,13 @@ describe("admin: tournaments", () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
     const id = await matchId("000000000001");
     expect((await admin(`matches/${id}/tournament`, { body: {} })).status).toBe(400);
-    expect((await admin(`matches/${id}/tournament`, { body: { tournament: false } })).status).toBe(409);
+    expect((await admin(`matches/${id}/tournament`, { body: { tournament: false } })).status).toBe(
+      409,
+    );
     expect((await admin(`matches/${id}/tournament`)).status).toBe(405);
-    expect((await admin("matches/99999/tournament", { body: { tournament: true } })).status).toBe(404);
+    expect((await admin("matches/99999/tournament", { body: { tournament: true } })).status).toBe(
+      404,
+    );
   });
 
   it("refuses when another admin changed the flag first", async () => {
@@ -324,7 +503,12 @@ describe("admin: tournaments", () => {
     await adminOk(`matches/${id}/tournament`, { body: { tournament: true } });
     const before = await actions();
     // The guard: marking it again from a stale read fails the whole batch.
-    const write = setTournament(db(), id, true, { adminId: 1, action: "match_tournament", matchId: id, at: "2026-09-01T00:00:00Z" });
+    const write = setTournament(db(), id, true, {
+      adminId: 1,
+      action: "match_tournament",
+      matchId: id,
+      at: "2026-09-01T00:00:00Z",
+    });
     await expect(write).rejects.toSatisfy(isStale);
     expect(await actions()).toEqual(before);
   });
@@ -334,23 +518,40 @@ describe("admin: action log", () => {
   it("lists the newest actions first, with the admin's name", async () => {
     await adminOk("hosts/2/trust", { body: { trust: "trusted" } });
     await adminOk("hosts/1/revoke", { method: "POST" });
-    const { actions: list } = await adminOk<{ actions: { admin: string; action: string; detail: unknown }[] }>("actions");
+    const { actions: list } = await adminOk<{
+      actions: { admin: string; action: string; detail: unknown }[];
+    }>("actions");
     expect(list.map((a) => [a.admin, a.action])).toEqual([
       ["Ada", "host_revoke"],
       ["Ada", "host_trust"],
     ]);
-    expect(list[1]!.detail).toEqual({ from: "untrusted", to: "trusted" });
+    expect(required(list[1]).detail).toEqual({ from: "untrusted", to: "trusted" });
   });
 });
 
 describe("admin: rules", () => {
   const review = { status: "review" as const, rejection: null };
   it("decides which match actions are allowed", () => {
-    expect(matchTransition("accept", review, null)).toEqual({ ok: true, to: { status: "accepted", rejection: null } });
-    expect(matchTransition("reject", review, null)).toEqual({ ok: true, to: { status: "rejected", rejection: { code: "admin", message: "Rejected by an admin" } } });
-    expect(matchTransition("accept", { status: "rejected", rejection: { code: "unranked", message: "" } }, null).ok).toBe(false);
+    expect(matchTransition("accept", review, null)).toEqual({
+      ok: true,
+      to: { status: "accepted", rejection: null },
+    });
+    expect(matchTransition("reject", review, null)).toEqual({
+      ok: true,
+      to: { status: "rejected", rejection: { code: "admin", message: "Rejected by an admin" } },
+    });
+    expect(
+      matchTransition(
+        "accept",
+        { status: "rejected", rejection: { code: "unranked", message: "" } },
+        null,
+      ).ok,
+    ).toBe(false);
     expect(matchTransition("void", review, null).ok).toBe(false);
-    expect(matchTransition("unvoid", { status: "void", rejection: null }, null)).toEqual({ ok: true, to: { status: "accepted", rejection: null } });
+    expect(matchTransition("unvoid", { status: "void", rejection: null }, null)).toEqual({
+      ok: true,
+      to: { status: "accepted", rejection: null },
+    });
   });
 
   it("never un-revokes a host", () => {

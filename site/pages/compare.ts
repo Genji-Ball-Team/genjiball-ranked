@@ -13,7 +13,16 @@ import type { GbSearch, SearchItem, SearchQuery } from "@genji-ball-team/ui/sear
 import { api, inRegion, NotFound, playerLink } from "../lib/api";
 import { duelsLink, record, signed } from "../lib/duels";
 import { compareMax, comparedIds } from "../lib/early";
-import { count, killDeath, plural, rating, tierChip, tierName, title, winRate } from "../lib/format";
+import {
+  count,
+  killDeath,
+  plural,
+  rating,
+  tierChip,
+  tierName,
+  title,
+  winRate,
+} from "../lib/format";
 import { byId, html, Html, render } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import { site } from "../lib/site";
@@ -45,7 +54,8 @@ interface HeadToHead {
 }
 
 /** Everything compare shows of one player in this region. */
-type Compared = PlayerPage["player"] & Pick<PlayerPage, "eliminations" | "tourneyWins"> & { history: History; stats: Stats };
+type Compared = PlayerPage["player"] &
+  Pick<PlayerPage, "eliminations" | "tourneyWins"> & { history: History; stats: Stats };
 
 const compared = new Map<number, Promise<Compared>>();
 
@@ -113,7 +123,10 @@ const rows: Row[] = [
   {
     label: "K/D",
     tip: "Kills on other players a death by one (falls not counted)",
-    value: (p) => (p.eliminations.kills || p.eliminations.deaths ? p.eliminations.kills / Math.max(1, p.eliminations.deaths) : null),
+    value: (p) =>
+      p.eliminations.kills || p.eliminations.deaths
+        ? p.eliminations.kills / Math.max(1, p.eliminations.deaths)
+        : null,
     show: (_, p) => killDeath(p.eliminations.kills, p.eliminations.deaths),
     better: 1,
   },
@@ -131,7 +144,12 @@ const rows: Row[] = [
     show: fixed2,
     better: 1,
   },
-  { label: "Tourney wins", tip: "Tourneys in this region they won", value: (p) => p.tourneyWins || null, better: 1 },
+  {
+    label: "Tourney wins",
+    tip: "Tourneys in this region they won",
+    value: (p) => p.tourneyWins || null,
+    better: 1,
+  },
   { label: "Peak rating", value: (p) => p.history.peak?.rating ?? null, show: rating, better: 1 },
   {
     label: "Best win streak",
@@ -159,11 +177,18 @@ function compareTable(players: Compared[]): Html {
     const values = players.map((p) => row.value(p));
     const known = values.filter((v): v is number => v !== null);
     if (!known.length) return html``;
-    const best = row.better && known.length > 1 ? (row.better > 0 ? Math.max(...known) : Math.min(...known)) : null;
+    const best =
+      row.better && known.length > 1
+        ? row.better > 0
+          ? Math.max(...known)
+          : Math.min(...known)
+        : null;
     const cells = values.map(
       (v, i) =>
         html`<td class="num${v !== null && v === best ? " best" : ""}">${
-          v === null ? html`<span class="muted">–</span>` : (row.show ?? String)(v, players[i] as Compared)
+          v === null
+            ? html`<span class="muted">–</span>`
+            : (row.show ?? String)(v, players[i] as Compared)
         }</td>`,
     );
     return html`<tr><th scope="row"${row.tip && html` title="${row.tip}"`}>${row.label}</th>${cells}</tr>`;
@@ -191,7 +216,10 @@ async function headToHead(a: Compared, b: Compared, current: () => boolean): Pro
     const d = await api<HeadToHead>(`head-to-head?a=${a.id}&b=${b.id}&${inRegion()}`);
     if (!current()) return;
     if (!d.rounds && !d.a.kills && !d.b.kills) {
-      render(box, html`<gb-empty>${a.name} and ${b.name} haven't met in a rated round in ${site.label(site.region)} yet.</gb-empty>`);
+      render(
+        box,
+        html`<gb-empty>${a.name} and ${b.name} haven't met in a rated round in ${site.label(site.region)} yet.</gb-empty>`,
+      );
       return;
     }
     render(
@@ -211,9 +239,12 @@ async function headToHead(a: Compared, b: Compared, current: () => boolean): Pro
  * From `a`'s side: wins, score and the rating that moved between them.
  */
 async function duelsBox(a: Compared, b: Compared, current: () => boolean): Promise<void> {
-  const d = await api<PlayerDuels>(`players/${a.id}/duels?vs=${b.id}&${inRegion()}`).catch(() => null);
+  const d = await api<PlayerDuels>(`players/${a.id}/duels?vs=${b.id}&${inRegion()}`).catch(
+    () => null,
+  );
   if (!current() || !d?.duels) return;
-  const swing = (n: number) => html`<b class="num ${n > 0 ? "up" : n < 0 ? "down" : ""}">${signed(n)}</b>`;
+  const swing = (n: number) =>
+    html`<b class="num ${n > 0 ? "up" : n < 0 ? "down" : ""}">${signed(n)}</b>`;
   render(
     byId("duels-h2h"),
     html`<p class="facts"><span>${a.name} <span class="muted">vs</span> ${b.name}</span><span>${count(d.duels, "duel")} · <a href="${duelsLink(a.id)}">${a.name}'s duels</a></span></p>
@@ -253,7 +284,10 @@ function shareCard(players: Compared[]): CompareCard {
       winShare: p.rating?.rounds ? p.rating.wins / p.rating.rounds : null,
       killsPerRound: perRound(p.stats.kills, p.stats.rounds),
       peak: p.history.peak && p.history.peak.rating > 0 ? p.history.peak.rating : null,
-      points: p.history.points.map((point) => ({ rating: point.rating, t: Date.parse(point.playedAt) })),
+      points: p.history.points.map((point) => ({
+        rating: point.rating,
+        t: Date.parse(point.playedAt),
+      })),
     })),
   };
 }
@@ -265,7 +299,10 @@ function ratingChart(players: Compared[]): void {
   if (!shown.length) return;
   const chart = byId<GbCompareChart>("graph");
   const tiers = new Map<string, TierLine>();
-  for (const t of shown.flatMap((p): (Tier | null | undefined)[] => [p.rating?.siteTier, p.rating?.nextTier])) {
+  for (const t of shown.flatMap((p): (Tier | null | undefined)[] => [
+    p.rating?.siteTier,
+    p.rating?.nextTier,
+  ])) {
     const tier = tierName(t);
     if (t && tier) tiers.set(tier, { tier, label: t.label, threshold: t.threshold });
   }
@@ -306,7 +343,11 @@ async function comparePage(): Promise<void> {
     search.toggleAttribute("disabled", ids.length >= compareMax);
     search.setAttribute(
       "placeholder",
-      ids.length >= compareMax ? `${compareMax} players at most` : ids.length ? "Add another player" : "Add a player",
+      ids.length >= compareMax
+        ? `${compareMax} players at most`
+        : ids.length
+          ? "Add another player"
+          : "Add a player",
     );
     byId("h2h-section").hidden = true;
     byId("graph-section").hidden = true;
@@ -315,7 +356,10 @@ async function comparePage(): Promise<void> {
       title("Compare");
       byId("heading").textContent = "Compare";
       attach(headline, null);
-      loaded(table, html`<gb-empty>Add a player to start, then one or two more to compare them with.</gb-empty>`);
+      loaded(
+        table,
+        html`<gb-empty>Add a player to start, then one or two more to compare them with.</gb-empty>`,
+      );
       return;
     }
     table.setAttribute("aria-busy", "true");
@@ -365,7 +409,12 @@ async function comparePage(): Promise<void> {
         const rest = result.players.filter((p) => !ids.includes(p.id));
         found = new Map(
           rest.map((p): [SearchItem, number] => [
-            { name: p.name, tier: tierName(p.tier), note: p.matchedAlias ? `was ${p.matchedAlias}` : undefined, detail: rating(p.rating) },
+            {
+              name: p.name,
+              tier: tierName(p.tier),
+              note: p.matchedAlias ? `was ${p.matchedAlias}` : undefined,
+              detail: rating(p.rating),
+            },
             p.id,
           ]),
         );

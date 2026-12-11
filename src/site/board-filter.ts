@@ -18,23 +18,38 @@ export interface BoardFilter {
   max: number | null;
 }
 
-export type BoardFilterConfig = Pick<Config, "tiers" | "inactiveAfterDays" | "leaderboardFilterMaxDays">;
+export type BoardFilterConfig = Pick<
+  Config,
+  "tiers" | "inactiveAfterDays" | "leaderboardFilterMaxDays"
+>;
 
 /** The tier value for players below the first tier. */
 export const noTier = "none";
 
 /** True when the filter shows every player: the plain board. */
 export function isOpen(filter: BoardFilter): boolean {
-  return !filter.tiers.length && filter.played === null && filter.rounds === null && filter.min === null && filter.max === null;
+  return (
+    !filter.tiers.length &&
+    filter.played === null &&
+    filter.rounds === null &&
+    filter.min === null &&
+    filter.max === null
+  );
 }
 
 /**
  * The filter in `?tier=master,none&played=7&rounds=100&min=1500&max=2000`, or the message saying
  * what's wrong with it. `?active=1`, the old Everyone / Active switch, is `played=inactiveAfterDays`.
  */
-export function parseBoardFilter(params: URLSearchParams, config: BoardFilterConfig): BoardFilter | string {
+export function parseBoardFilter(
+  params: URLSearchParams,
+  config: BoardFilterConfig,
+): BoardFilter | string {
   const known = [noTier, ...config.tiers.map((t) => t.label.toLowerCase())];
-  const tiers = (params.get("tier") ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const tiers = (params.get("tier") ?? "")
+    .split(",")
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
   const unknown = tiers.find((t) => !known.includes(t));
   if (unknown) return `tier must be among ${known.join(", ")}, not "${unknown}"`;
 
@@ -42,9 +57,14 @@ export function parseBoardFilter(params: URLSearchParams, config: BoardFilterCon
     const value = params.get(name);
     if (value === null || value === "") return null;
     const n = pageNumber(value);
-    return n === null || n > max ? `${name} must be a whole number from 1${max < Infinity ? ` to ${max}` : ""}` : n;
+    return n === null || n > max
+      ? `${name} must be a whole number from 1${max < Infinity ? ` to ${max}` : ""}`
+      : n;
   };
-  const played = params.get("active") === "1" && !params.has("played") ? config.inactiveAfterDays : count("played", config.leaderboardFilterMaxDays);
+  const played =
+    params.get("active") === "1" && !params.has("played")
+      ? config.inactiveAfterDays
+      : count("played", config.leaderboardFilterMaxDays);
   const rounds = count("rounds");
   const rating = (name: string): number | null | string => {
     const value = params.get(name);
@@ -61,12 +81,16 @@ export function parseBoardFilter(params: URLSearchParams, config: BoardFilterCon
  * The display ratings the picked tiers cover, each `[from, below]` with null for no bound, lowest
  * first: a tier runs from its threshold to the next one's, `none` from nothing to the first.
  */
-export function tierRanges(picked: readonly string[], tiers: readonly Tier[]): [number | null, number | null][] {
+export function tierRanges(
+  picked: readonly string[],
+  tiers: readonly Tier[],
+): [number | null, number | null][] {
   const bounds = tiers.map((t) => t.threshold);
   const ranges: [number | null, number | null][] = [];
   if (picked.includes(noTier)) ranges.push([null, bounds[0] ?? null]);
   tiers.forEach((tier, i) => {
-    if (picked.includes(tier.label.toLowerCase())) ranges.push([tier.threshold, bounds[i + 1] ?? null]);
+    if (picked.includes(tier.label.toLowerCase()))
+      ranges.push([tier.threshold, bounds[i + 1] ?? null]);
   });
   return ranges;
 }

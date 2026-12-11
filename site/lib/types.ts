@@ -135,7 +135,9 @@ export interface RecentMatches {
   region: string;
   /** With `?player=`: whose matches these are. */
   player?: { id: number; name: string };
-  matches: (Omit<PlayerMatch, "ratingBefore" | "ratingAfter" | "place" | "roundWins"> & { players: RecentPlayer[] })[];
+  matches: (Omit<PlayerMatch, "ratingBefore" | "ratingAfter" | "place" | "roundWins"> & {
+    players: RecentPlayer[];
+  })[];
   hasMore: boolean;
 }
 
@@ -272,7 +274,11 @@ export interface Rules {
   newPlayerRatingByRegion: Record<string, number>;
   matchMaxChange: number;
   floor: number;
-  tournament: { maxGain: number; winnerBonus: number; maxLoss: { below: number | null; maxLoss: number }[] };
+  tournament: {
+    maxGain: number;
+    winnerBonus: number;
+    maxLoss: { below: number | null; maxLoss: number }[];
+  };
 }
 
 /** A player's side of a duel (`GET /api/duels`). */
@@ -336,7 +342,12 @@ export interface PlayerDuels {
   opponentScore: number;
   ratingChange: number;
   streak: { won: boolean; length: number } | null;
-  bestWin: { id: number; score: number; opponentScore: number; opponent: { id: number; name: string } } | null;
+  bestWin: {
+    id: number;
+    score: number;
+    opponentScore: number;
+    opponent: { id: number; name: string };
+  } | null;
   beatMost: Omit<DuelOpponent, "score" | "opponentScore" | "lastPlayedAt"> | null;
   beatenByMost: Omit<DuelOpponent, "score" | "opponentScore" | "lastPlayedAt"> | null;
   opponents: DuelOpponent[];

@@ -28,10 +28,17 @@ export async function fetchTitles(bot: Fetcher | undefined): Promise<TitleEntry[
 export function parseTitles(body: unknown): TitleEntry[] {
   const list = (body as { titles?: unknown } | null)?.titles;
   if (!Array.isArray(list)) return [];
-  return list.filter(
-    (e): e is TitleEntry =>
-      typeof e === "object" && e !== null && Number.isSafeInteger(e.playerId) && e.playerId > 0 && typeof e.region === "string" && typeof e.title === "string",
-  );
+  return list.filter((e: unknown): e is TitleEntry => {
+    if (typeof e !== "object" || e === null) return false;
+    const { playerId, region, title } = e as Record<string, unknown>;
+    return (
+      typeof playerId === "number" &&
+      Number.isSafeInteger(playerId) &&
+      playerId > 0 &&
+      typeof region === "string" &&
+      typeof title === "string"
+    );
+  });
 }
 
 /**
@@ -50,7 +57,10 @@ export function pickTitles<T extends { playerId: number; display: number }>(
     const picked = entries
       .filter((e) => e.region === region && e.title === label && !shown.has(e.playerId))
       .map((e) => rated.get(e.playerId))
-      .filter((r, i, all): r is T => r !== undefined && all.findIndex((o) => o?.playerId === r.playerId) === i)
+      .filter(
+        (r, i, all): r is T =>
+          r !== undefined && all.findIndex((o) => o?.playerId === r.playerId) === i,
+      )
       .sort((a, b) => b.display - a.display || a.playerId - b.playerId)
       .slice(0, max);
     picked.forEach((r) => shown.add(r.playerId));

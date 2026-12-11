@@ -35,12 +35,18 @@ export function parseHostAfkHeader(header: string | null, config: HostAfkConfig)
     for (const field of entry.slice(colon + 1).split(",")) {
       const round = field.trim();
       if (!round) continue;
-      if (!roundPattern.test(round)) return `X-Host-Afk: "${clip(round)}" isn't a round number (match ${key})`;
+      if (!roundPattern.test(round))
+        return `X-Host-Afk: "${clip(round)}" isn't a round number (match ${key})`;
       rounds.add(Number(round));
     }
-    if (rounds.size > config.hostAfkMaxRounds) return `X-Host-Afk: at most ${config.hostAfkMaxRounds} rounds a match (match ${key})`;
-    afk.set(key, [...rounds].sort((a, b) => a - b));
-    if (afk.size > config.hostMatchKeysMax) return `X-Host-Afk: at most ${config.hostMatchKeysMax} matches`;
+    if (rounds.size > config.hostAfkMaxRounds)
+      return `X-Host-Afk: at most ${config.hostAfkMaxRounds} rounds a match (match ${key})`;
+    afk.set(
+      key,
+      [...rounds].sort((a, b) => a - b),
+    );
+    if (afk.size > config.hostMatchKeysMax)
+      return `X-Host-Afk: at most ${config.hostMatchKeysMax} matches`;
   }
   return afk;
 }
@@ -88,7 +94,8 @@ export function hostPlayerIds(match: ParsedMatch): Set<number> {
   const ids = new Set(hosts.map((p) => p.id));
   for (const p of match.players) {
     if (ids.has(p.id)) continue;
-    if (hosts.some((h) => h.name === p.name && h.leaveTime !== null && p.joinTime >= h.leaveTime)) ids.add(p.id);
+    if (hosts.some((h) => h.name === p.name && h.leaveTime !== null && p.joinTime >= h.leaveTime))
+      ids.add(p.id);
   }
   return ids;
 }

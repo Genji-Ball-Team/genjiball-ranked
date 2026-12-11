@@ -8,11 +8,40 @@ import { start } from "../shell";
 
 // The site's pages, with the other names people try for them.
 const pages = [
-  { href: "/", label: "Leaderboard", names: ["leaderboard", "leaderboards", "ladder", "board", "rankings", "ranking", "ranked", "rank", "home", "index", "players", "top"] },
+  {
+    href: "/",
+    label: "Leaderboard",
+    names: [
+      "leaderboard",
+      "leaderboards",
+      "ladder",
+      "board",
+      "rankings",
+      "ranking",
+      "ranked",
+      "rank",
+      "home",
+      "index",
+      "players",
+      "top",
+    ],
+  },
   { href: "/live", label: "Live", names: ["live", "lobbies", "lobby", "now", "games"] },
-  { href: "/records", label: "Records", names: ["records", "record", "stats", "statistics", "bests"] },
-  { href: "/tourneys", label: "Tourneys", names: ["tourneys", "tourney", "tournaments", "tournament", "events", "cups"] },
-  { href: "/compare", label: "Compare players", names: ["compare", "versus", "vs", "head-to-head", "h2h"] },
+  {
+    href: "/records",
+    label: "Records",
+    names: ["records", "record", "stats", "statistics", "bests"],
+  },
+  {
+    href: "/tourneys",
+    label: "Tourneys",
+    names: ["tourneys", "tourney", "tournaments", "tournament", "events", "cups"],
+  },
+  {
+    href: "/compare",
+    label: "Compare players",
+    names: ["compare", "versus", "vs", "head-to-head", "h2h"],
+  },
 ];
 
 /** Edits (insert, delete, swap a letter, or swap two neighbours) from a to b. */
@@ -27,7 +56,8 @@ function distance(a: string, b: string): number {
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       set(i, j, Math.min(at(i - 1, j) + 1, at(i, j - 1) + 1, at(i - 1, j - 1) + cost));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) set(i, j, Math.min(at(i, j), at(i - 2, j - 2) + 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        set(i, j, Math.min(at(i, j), at(i - 2, j - 2) + 1));
     }
   }
   return at(a.length, b.length);
@@ -56,12 +86,17 @@ function guesses(path: string): { page?: (typeof pages)[number]; player?: string
   for (const page of forPlayer ? [] : pages) {
     for (const name of page.names) {
       const d = distance(first, name);
-      if (d <= Math.max(1, Math.floor(name.length / 3)) && (!best || d < best.d)) best = { page, d };
+      if (d <= Math.max(1, Math.floor(name.length / 3)) && (!best || d < best.d))
+        best = { page, d };
     }
   }
 
   // That, /@Name or just /Name: a player, most likely.
-  const name = forPlayer ? parts[1] : parts.length === 1 && !best ? head.replace(/^@/, "") : undefined;
+  const name = forPlayer
+    ? parts[1]
+    : parts.length === 1 && !best
+      ? head.replace(/^@/, "")
+      : undefined;
   const player = name && name.length <= 32 && !/\.\w{2,4}$/.test(name) ? name : undefined;
   return { page: best?.page, player };
 }

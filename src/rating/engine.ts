@@ -1,5 +1,6 @@
 import { rate } from "openskill";
 import type { Config, Tier } from "../config";
+import { defined } from "../defined";
 
 /**
  * The rating engine (#6). Pure: it takes rounds and returns ratings, and never touches D1.
@@ -44,7 +45,10 @@ export type RatingConfig = Pick<
 >;
 
 /** What turns mu into the leaderboard number. */
-export type DisplayConfig = Pick<RatingConfig, "ratingMu" | "displayCenter" | "displayScale" | "displayScaleAfter" | "displayFloor">;
+export type DisplayConfig = Pick<
+  RatingConfig,
+  "ratingMu" | "displayCenter" | "displayScale" | "displayScaleAfter" | "displayFloor"
+>;
 
 /** A match as the engine needs it. Player ids are `players.id`, not per-match log ids. */
 export interface RatingMatch {
@@ -116,11 +120,24 @@ export type Ratings = Map<number, PlayerRating>;
  * no `playedAt`, at `ratingMu`. From `displayScaleAfterFrom` on, their start is their `scaleBaseMu`.
  */
 export function newRating(config: RatingConfig, playedAt?: string): PlayerRating {
-  const lower = playedAt !== undefined && Date.parse(playedAt) >= Date.parse(config.ratingNewPlayerStartFrom);
-  const mu = lower ? config.ratingMu + (config.ratingNewPlayerStart - config.displayCenter) / config.displayScale : config.ratingMu;
+  const lower =
+    playedAt !== undefined && Date.parse(playedAt) >= Date.parse(config.ratingNewPlayerStartFrom);
+  const mu = lower
+    ? config.ratingMu + (config.ratingNewPlayerStart - config.displayCenter) / config.displayScale
+    : config.ratingMu;
   // From `displayScaleAfterFrom` on, everything they gain or lose is at `displayScaleAfter`.
-  const scaleAfter = playedAt !== undefined && Date.parse(playedAt) >= Date.parse(config.displayScaleAfterFrom);
-  return { mu, sigma: config.ratingSigma, rounds: 0, wins: 0, streak: 0, bestStreak: 0, lastPlayedAt: null, scaleBaseMu: scaleAfter ? mu : null };
+  const scaleAfter =
+    playedAt !== undefined && Date.parse(playedAt) >= Date.parse(config.displayScaleAfterFrom);
+  return {
+    mu,
+    sigma: config.ratingSigma,
+    rounds: 0,
+    wins: 0,
+    streak: 0,
+    bestStreak: 0,
+    lastPlayedAt: null,
+    scaleBaseMu: scaleAfter ? mu : null,
+  };
 }
 
 /**
@@ -129,8 +146,12 @@ export function newRating(config: RatingConfig, playedAt?: string): PlayerRating
  * `ratingRoundLossCapFromByRegion` has one, else the config as it is. Everything else is the same.
  */
 export function regionRatingConfig<T extends RatingConfig>(config: T, region: string): T {
-  const start = Object.hasOwn(config.ratingNewPlayerStartByRegion, region) ? config.ratingNewPlayerStartByRegion[region] : undefined;
-  const capFrom = Object.hasOwn(config.ratingRoundLossCapFromByRegion, region) ? config.ratingRoundLossCapFromByRegion[region] : undefined;
+  const start = Object.hasOwn(config.ratingNewPlayerStartByRegion, region)
+    ? config.ratingNewPlayerStartByRegion[region]
+    : undefined;
+  const capFrom = Object.hasOwn(config.ratingRoundLossCapFromByRegion, region)
+    ? config.ratingRoundLossCapFromByRegion[region]
+    : undefined;
   if (start === undefined && capFrom === undefined) return config;
   return {
     ...config,
@@ -140,15 +161,27 @@ export function regionRatingConfig<T extends RatingConfig>(config: T, region: st
 }
 
 /** Whether a match played at `playedAt` has the per-round loss cap (`ratingRoundLossCap`). */
-export function roundLossCapOn(config: Pick<RatingConfig, "ratingRoundLossCap" | "ratingRoundLossCapFrom">, playedAt?: string): boolean {
-  return config.ratingRoundLossCap > 0 && playedAt !== undefined && Date.parse(playedAt) >= Date.parse(config.ratingRoundLossCapFrom);
+export function roundLossCapOn(
+  config: Pick<RatingConfig, "ratingRoundLossCap" | "ratingRoundLossCapFrom">,
+  playedAt?: string,
+): boolean {
+  return (
+    config.ratingRoundLossCap > 0 &&
+    playedAt !== undefined &&
+    Date.parse(playedAt) >= Date.parse(config.ratingRoundLossCapFrom)
+  );
 }
 
 /**
  * Rates one round in place. `order` is the finishing order, winner first. A round with fewer than
  * two players, or a player listed twice, changes nothing and returns false.
  */
-export function rateRound(ratings: Ratings, order: readonly number[], config: RatingConfig, playedAt?: string): boolean {
+export function rateRound(
+  ratings: Ratings,
+  order: readonly number[],
+  config: RatingConfig,
+  playedAt?: string,
+): boolean {
   if (order.length < 2 || new Set(order).size !== order.length) return false;
 
   const n = config.ratingRoundsPerMatch;
@@ -159,13 +192,21 @@ export function rateRound(ratings: Ratings, order: readonly number[], config: Ra
     return { ...current, sigma: Math.sqrt(current.sigma ** 2 + tauSq) };
   });
 
-  const options = { mu: config.ratingMu, sigma: config.ratingSigma, beta: config.ratingBeta, tau: 0 };
-  const after = rate(before.map(({ mu, sigma }) => [{ mu, sigma }]), options);
+  const options = {
+    mu: config.ratingMu,
+    sigma: config.ratingSigma,
+    beta: config.ratingBeta,
+    tau: 0,
+  };
+  const after = rate(
+    before.map(({ mu, sigma }) => [{ mu, sigma }]),
+    options,
+  );
   const capped = roundLossCapOn(config, playedAt);
 
   order.forEach((id, i) => {
-    const prior = before[i]!;
-    const full = after[i]![0]!;
+    const prior = defined(before[i]);
+    const full = defined(defined(after[i])[0]);
     const streak = i === 0 ? prior.streak + 1 : 0;
     // Damping: mu moves 1/n of the way to the full update. Sigma takes the full update: damping it
     // too kept every regular's sigma near 6 however much they played, so the ratings never settled
@@ -175,7 +216,14 @@ export function rateRound(ratings: Ratings, order: readonly number[], config: Ra
       // Per-round loss cap: what they'd have gained winning this round (the others in the same
       // order behind them), damped the same way. They lose at most `ratingRoundLossCap` times that.
       const won = [i, ...order.map((_, j) => j).filter((j) => j !== i)];
-      const asWinner = rate(won.map((j) => [{ mu: before[j]!.mu, sigma: before[j]!.sigma }]), options)[0]![0]!;
+      const asWinner = defined(
+        defined(
+          rate(
+            won.map((j) => [{ mu: defined(before[j]).mu, sigma: defined(before[j]).sigma }]),
+            options,
+          )[0],
+        )[0],
+      );
       const winGain = Math.max(0, (asWinner.mu - prior.mu) / n);
       change = Math.max(change, -config.ratingRoundLossCap * winGain);
     }
@@ -202,7 +250,11 @@ export function rateRound(ratings: Ratings, order: readonly number[], config: Ra
  * the match. A tournament match rates its rounds the same way, then its standings and its own caps
  * (`rateTournament`).
  */
-export function rateMatch(ratings: Ratings, match: RatingMatch, config: RatingConfig): HistoryEntry[] {
+export function rateMatch(
+  ratings: Ratings,
+  match: RatingMatch,
+  config: RatingConfig,
+): HistoryEntry[] {
   if (match.duel) return rateDuel(ratings, match, match.duel, config);
   const scaleAfter = Date.parse(match.playedAt) >= Date.parse(config.displayScaleAfterFrom);
   const started = new Map<number, PlayerRating>();
@@ -224,18 +276,35 @@ export function rateMatch(ratings: Ratings, match: RatingMatch, config: RatingCo
     rated.push(order);
   }
   if (match.tournament) {
-    rateTournament(ratings, started, tournamentStandings(rated, match.kills ?? new Map(), config), config);
+    rateTournament(
+      ratings,
+      started,
+      tournamentStandings(rated, match.kills ?? new Map(), config),
+      config,
+    );
   } else {
-    for (const id of played) capChange(ratings.get(id)!, started.get(id)!, config.ratingMatchMaxChange, config.ratingMatchMaxChange, config);
+    for (const id of played)
+      capChange(
+        defined(ratings.get(id)),
+        defined(started.get(id)),
+        config.ratingMatchMaxChange,
+        config.ratingMatchMaxChange,
+        config,
+      );
   }
 
   return historyAfter(ratings, match, [...played], config);
 }
 
 /** Each player's rating after the match, as its history rows; their `lastPlayedAt` becomes the match's. */
-function historyAfter(ratings: Ratings, match: RatingMatch, players: readonly number[], config: RatingConfig): HistoryEntry[] {
+function historyAfter(
+  ratings: Ratings,
+  match: RatingMatch,
+  players: readonly number[],
+  config: RatingConfig,
+): HistoryEntry[] {
   return players.map((playerId) => {
-    const rating = ratings.get(playerId)!;
+    const rating = defined(ratings.get(playerId));
     rating.lastPlayedAt = match.playedAt;
     return {
       playerId,
@@ -263,12 +332,18 @@ export function duelChange(
   loserDisplay: number,
   winnerScore: number,
   loserScore: number,
-  config: Pick<RatingConfig, "duelEloDivisor" | "duelK" | "duelMarginMin" | "duelMaxChange" | "duelMinGain">,
+  config: Pick<
+    RatingConfig,
+    "duelEloDivisor" | "duelK" | "duelMarginMin" | "duelMaxChange" | "duelMinGain"
+  >,
 ): { gain: number; loss: number } {
   const expected = 1 / (1 + 10 ** ((loserDisplay - winnerDisplay) / config.duelEloDivisor));
   const margin = config.duelMarginMin + (winnerScore - loserScore) / winnerScore;
   const change = Math.min(config.duelMaxChange, Math.round(config.duelK * (1 - expected) * margin));
-  return { gain: Math.min(config.duelMaxChange, Math.max(config.duelMinGain, change)), loss: change };
+  return {
+    gain: Math.min(config.duelMaxChange, Math.max(config.duelMinGain, change)),
+    loss: change,
+  };
 }
 
 /**
@@ -277,7 +352,12 @@ export function duelChange(
  * rounds. A loser near `displayFloor` loses at most half the way down to it. A duel past the pair's
  * daily limit (`rated` false) changes nothing and has no history rows.
  */
-export function rateDuel(ratings: Ratings, match: RatingMatch, duel: Duel, config: RatingConfig): HistoryEntry[] {
+export function rateDuel(
+  ratings: Ratings,
+  match: RatingMatch,
+  duel: Duel,
+  config: RatingConfig,
+): HistoryEntry[] {
   if (!duel.rated || duel.winner === duel.loser) return [];
   const scaleAfter = Date.parse(match.playedAt) >= Date.parse(config.displayScaleAfterFrom);
   const players = [duel.winner, duel.loser];
@@ -286,10 +366,16 @@ export function rateDuel(ratings: Ratings, match: RatingMatch, duel: Duel, confi
     if (rating && scaleAfter && rating.scaleBaseMu === null) rating.scaleBaseMu = rating.mu;
     if (!rating) ratings.set(id, newRating(config, match.playedAt));
   }
-  const winner = ratings.get(duel.winner)!;
-  const loser = ratings.get(duel.loser)!;
+  const winner = defined(ratings.get(duel.winner));
+  const loser = defined(ratings.get(duel.loser));
   const from = { winner: displayExact(winner, config), loser: displayExact(loser, config) };
-  const { gain, loss } = duelChange(from.winner, from.loser, duel.winnerScore, duel.loserScore, config);
+  const { gain, loss } = duelChange(
+    from.winner,
+    from.loser,
+    duel.winnerScore,
+    duel.loserScore,
+    config,
+  );
   winner.mu = muForDisplay(from.winner + gain, winner.scaleBaseMu, config);
   const lowest = config.displayFloor + (from.loser - config.displayFloor) / 2;
   loser.mu = muForDisplay(Math.max(from.loser - loss, lowest), loser.scaleBaseMu, config);
@@ -306,7 +392,10 @@ export interface Standing {
 }
 
 /** What a rated round win is worth in a tournament's score, for a lobby of `players` at the start. */
-export function tournamentWinValue(players: number, config: Pick<RatingConfig, "tournamentWinValueGrowth">): number {
+export function tournamentWinValue(
+  players: number,
+  config: Pick<RatingConfig, "tournamentWinValueGrowth">,
+): number {
   return Math.round((players - 1) * (1 + players / config.tournamentWinValueGrowth)) + 1;
 }
 
@@ -324,7 +413,7 @@ export function tournamentStandings(
   const wins = new Map<number, number>();
   for (const order of rounds) {
     for (const id of order) if (!wins.has(id)) wins.set(id, 0);
-    wins.set(order[0]!, wins.get(order[0]!)! + 1);
+    wins.set(defined(order[0]), defined(wins.get(defined(order[0]))) + 1);
   }
   return [...wins]
     .map(([playerId, won]) => {
@@ -344,41 +433,65 @@ export function tournamentStandings(
  *    (`tournamentMaxLoss`, by their display rating before) below, where they started.
  * 3. Everyone first on score gets `tournamentWinnerBonus` display points on top.
  */
-export function rateTournament(ratings: Ratings, started: ReadonlyMap<number, PlayerRating>, standings: readonly Standing[], config: RatingConfig): void {
+export function rateTournament(
+  ratings: Ratings,
+  started: ReadonlyMap<number, PlayerRating>,
+  standings: readonly Standing[],
+  config: RatingConfig,
+): void {
   if (standings.length >= 2) {
     const before = standings.map(({ playerId }) => {
-      const current = ratings.get(playerId)!;
+      const current = defined(ratings.get(playerId));
       return { mu: current.mu, sigma: Math.sqrt(current.sigma ** 2 + config.ratingTau ** 2) };
     });
-    const rank = standings.map(({ score }) => 1 + standings.filter((other) => other.score > score).length);
+    const rank = standings.map(
+      ({ score }) => 1 + standings.filter((other) => other.score > score).length,
+    );
     const after = rate(
       before.map(({ mu, sigma }) => [{ mu, sigma }]),
       { mu: config.ratingMu, sigma: config.ratingSigma, beta: config.ratingBeta, tau: 0, rank },
     );
     standings.forEach(({ playerId }, i) => {
-      const rating = ratings.get(playerId)!;
-      const full = after[i]![0]!;
-      rating.mu = before[i]!.mu + (full.mu - before[i]!.mu) * config.tournamentBonusWeight;
+      const rating = defined(ratings.get(playerId));
+      const full = defined(defined(after[i])[0]);
+      rating.mu =
+        defined(before[i]).mu + (full.mu - defined(before[i]).mu) * config.tournamentBonusWeight;
       rating.sigma = full.sigma;
     });
   }
 
   for (const { playerId } of standings) {
-    const start = started.get(playerId)!;
-    capChange(ratings.get(playerId)!, start, tournamentMaxLoss(displayRating(start, config), config), config.tournamentMaxGain, config);
+    const start = defined(started.get(playerId));
+    capChange(
+      defined(ratings.get(playerId)),
+      start,
+      tournamentMaxLoss(displayRating(start, config), config),
+      config.tournamentMaxGain,
+      config,
+    );
   }
 
   const best = standings[0]?.score;
   for (const { playerId, score } of standings) {
     if (score !== best) continue;
-    const rating = ratings.get(playerId)!;
-    rating.mu = muForDisplay(displayExact(rating, config) + config.tournamentWinnerBonus, rating.scaleBaseMu, config);
+    const rating = defined(ratings.get(playerId));
+    rating.mu = muForDisplay(
+      displayExact(rating, config) + config.tournamentWinnerBonus,
+      rating.scaleBaseMu,
+      config,
+    );
   }
 }
 
 /** The most display points a player rated `display` before a tournament can lose in it. */
-export function tournamentMaxLoss(display: number, config: Pick<RatingConfig, "tournamentMaxLoss" | "tournamentMaxLossBands">): number {
-  return config.tournamentMaxLossBands.find((band) => display < band.below)?.maxLoss ?? config.tournamentMaxLoss;
+export function tournamentMaxLoss(
+  display: number,
+  config: Pick<RatingConfig, "tournamentMaxLoss" | "tournamentMaxLossBands">,
+): number {
+  return (
+    config.tournamentMaxLossBands.find((band) => display < band.below)?.maxLoss ??
+    config.tournamentMaxLoss
+  );
 }
 
 /**
@@ -387,7 +500,13 @@ export function tournamentMaxLoss(display: number, config: Pick<RatingConfig, "t
  * streaks stay as the match left them). The display only depends on mu, so that's `muForDisplay`.
  * A loss cap that reaches `displayFloor` never applies: the display can't get below it.
  */
-export function capChange(rating: PlayerRating, started: PlayerRating, maxLoss: number, maxGain: number, config: RatingConfig): void {
+export function capChange(
+  rating: PlayerRating,
+  started: PlayerRating,
+  maxLoss: number,
+  maxGain: number,
+  config: RatingConfig,
+): void {
   const from = displayRating(started, config);
   const change = displayRating(rating, config) - from;
   if (change > maxGain) rating.mu = muForDisplay(from + maxGain, rating.scaleBaseMu, config);
@@ -405,7 +524,10 @@ export function compareMatches(a: RatingMatch, b: RatingMatch): number {
  * matches that count (accepted, not void; legacy included). The same matches always give the
  * same ratings, whatever order they are passed in.
  */
-export function recompute(matches: readonly RatingMatch[], config: RatingConfig): {
+export function recompute(
+  matches: readonly RatingMatch[],
+  config: RatingConfig,
+): {
   ratings: Ratings;
   history: HistoryEntry[];
 } {
@@ -425,12 +547,18 @@ export function recompute(matches: readonly RatingMatch[], config: RatingConfig)
  * of falling without end. Sigma doesn't count: a number that took off z·sigma would rise as sigma
  * shrinks, so players would climb by playing more, not by getting better.
  */
-export function displayRating(rating: Pick<PlayerRating, "mu"> & Partial<Pick<PlayerRating, "scaleBaseMu">>, config: DisplayConfig): number {
+export function displayRating(
+  rating: Pick<PlayerRating, "mu"> & Partial<Pick<PlayerRating, "scaleBaseMu">>,
+  config: DisplayConfig,
+): number {
   return Math.max(config.displayFloor, Math.round(displayExact(rating, config)));
 }
 
 /** `displayRating` before rounding. */
-function displayExact(rating: Pick<PlayerRating, "mu"> & Partial<Pick<PlayerRating, "scaleBaseMu">>, config: DisplayConfig): number {
+function displayExact(
+  rating: Pick<PlayerRating, "mu"> & Partial<Pick<PlayerRating, "scaleBaseMu">>,
+  config: DisplayConfig,
+): number {
   const x = straightDisplay(rating.mu, rating.scaleBaseMu ?? null, config);
   if (x >= 0) return config.displayCenter + x;
   const room = config.displayCenter - config.displayFloor;
@@ -449,9 +577,14 @@ function straightDisplay(mu: number, scaleBaseMu: number | null, config: Display
 /** The mu that `displayExact` turns into `display` for this `scaleBaseMu`; `display` must be above `displayFloor`. */
 function muForDisplay(display: number, scaleBaseMu: number | null, config: RatingConfig): number {
   const room = config.displayCenter - config.displayFloor;
-  const x = display >= config.displayCenter ? display - config.displayCenter : room * Math.log((display - config.displayFloor) / room);
+  const x =
+    display >= config.displayCenter
+      ? display - config.displayCenter
+      : room * Math.log((display - config.displayFloor) / room);
   if (scaleBaseMu === null) return config.ratingMu + x / config.displayScale;
-  return scaleBaseMu + (x - straightDisplay(scaleBaseMu, scaleBaseMu, config)) / config.displayScaleAfter;
+  return (
+    scaleBaseMu + (x - straightDisplay(scaleBaseMu, scaleBaseMu, config)) / config.displayScaleAfter
+  );
 }
 
 /** The highest tier the display rating reaches, or null below the first. `tiers` is lowest first. */

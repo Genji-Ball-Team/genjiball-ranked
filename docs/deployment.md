@@ -6,14 +6,14 @@ Run every command from the `genjiball-ranked` folder. `npx wrangler` is Cloudfla
 
 ## What runs where
 
-| | Production | Test server |
-|---|---|---|
-| Site | genjiball.us | test.genjiball.us |
-| Worker | `genjiball-ranked` | `genjiball-ranked-test` |
-| D1 database | `genjiball-ranked` | `genjiball-ranked-test` |
+|                                 | Production         | Test server             |
+| ------------------------------- | ------------------ | ----------------------- |
+| Site                            | genjiball.us       | test.genjiball.us       |
+| Worker                          | `genjiball-ranked` | `genjiball-ranked-test` |
+| D1 database                     | `genjiball-ranked` | `genjiball-ranked-test` |
 | R2 bucket (tourney screenshots) | `genjiball-proofs` | `genjiball-proofs-test` |
-| Cron | every 10 minutes | every 10 minutes |
-| Deploy | `npm run deploy` | `npm run deploy:test` |
+| Cron                            | every 10 minutes   | every 10 minutes        |
+| Deploy                          | `npm run deploy`   | `npm run deploy:test`   |
 
 - One Cloudflare account, the Genji Ball one (the genjiball.us zone). `account_id` in `wrangler.toml` pins it, so a deploy can't go to another account.
 - The test server is `[env.test]` in `wrangler.toml`. The two share no data.

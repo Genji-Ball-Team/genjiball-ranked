@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "description": "Genji Ball Ranked: API, rating engine and website (Cloudflare Workers + D1)",
   "scripts": {
+    "prepare": "gb-hooks install",
     "dev": "wrangler dev",
     "build:site": "node scripts/build-site.mjs",
     "dev:site": "node scripts/build-site.mjs --watch",
@@ -17,16 +18,18 @@
     "tune:rating": "esbuild scripts/tune-rating.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.wrangler/tune-rating.mjs && node .wrangler/tune-rating.mjs",
     "ratings:dry-run": "esbuild scripts/ratings-dry-run.ts --bundle --platform=node --format=esm --log-level=warning --outfile=.wrangler/ratings-dry-run.mjs && node .wrangler/ratings-dry-run.mjs",
     "cf-typegen": "wrangler types --include-runtime false",
-    "typecheck": "tsc --noEmit && tsc -p site",
-    "lint": "eslint .",
+    "typecheck": "tsc --noEmit && tsc -p site && tsc -p scripts",
+    "lint": "prettier --check . && oxlint && gb-size",
     "test": "node scripts/build-site.mjs && vitest run && node --test test/*.node.mjs",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "format": "prettier --write ."
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Genji-Ball-Team/genjiball-ranked.git"
   },
   "type": "module",
+  "prettier": "@genji-ball-team/style/prettier",
   "bugs": {
     "url": "https://github.com/Genji-Ball-Team/genjiball-ranked/issues"
   },
@@ -34,12 +37,14 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@cloudflare/workers-types": "^5.20261019.1",
-    "@eslint/js": "^10.0.1",
+    "@genji-ball-team/style": "^2.0.0",
     "@genji-ball-team/ui": "^0.4.0",
+    "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
-    "eslint": "^10.13.0",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.72.0",
+    "oxlint": "^1.97.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2",
     "vitest": "^4.1.11",
     "wrangler": "^4.151.2"
   },

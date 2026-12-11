@@ -1,4 +1,5 @@
 import { findRegion, notARegion, type Region } from "./config";
+import { defined } from "./defined";
 
 /** An API error: `{ "error": "<code>", "message": "<for people>" }` (docs/api.md). */
 export interface ApiError {
@@ -6,7 +7,12 @@ export interface ApiError {
   message: string;
 }
 
-export function fail(status: number, error: string, message: string, headers?: Record<string, string>): Response {
+export function fail(
+  status: number,
+  error: string,
+  message: string,
+  headers?: Record<string, string>,
+): Response {
   return Response.json({ error, message } satisfies ApiError, { status, headers });
 }
 
@@ -25,18 +31,29 @@ export interface RegionSource {
  * says what it is: the first region (`first`, the default for a public read), null (`none`: every
  * region, or the host's home region, as the route documents), or a `400` (`required`).
  */
-export function askedRegion(request: Request, regions: readonly Region[], options?: RegionSource & { missing?: "first" | "required" }): Region | Response;
-export function askedRegion(request: Request, regions: readonly Region[], options: RegionSource & { missing: "none" }): Region | null | Response;
 export function askedRegion(
   request: Request,
   regions: readonly Region[],
-  { from = "query", missing = "first" }: RegionSource & { missing?: "first" | "none" | "required" } = {},
+  options?: RegionSource & { missing?: "first" | "required" },
+): Region | Response;
+export function askedRegion(
+  request: Request,
+  regions: readonly Region[],
+  options: RegionSource & { missing: "none" },
+): Region | null | Response;
+export function askedRegion(
+  request: Request,
+  regions: readonly Region[],
+  {
+    from = "query",
+    missing = "first",
+  }: RegionSource & { missing?: "first" | "none" | "required" } = {},
 ): Region | null | Response {
   const query = from === "header" ? null : new URL(request.url).searchParams.get("region");
   const asked = query ?? (from === "query" ? null : request.headers.get("X-Region"));
   const field = from === "header" ? "X-Region" : "region";
   if (asked === null) {
-    if (missing === "first") return regions[0]!;
+    if (missing === "first") return defined(regions[0]);
     return missing === "none" ? null : fail(400, "bad_request", `${field} is required`);
   }
   return findRegion(regions, asked) ?? fail(400, "bad_request", notARegion(regions, field));
@@ -58,7 +75,7 @@ export function pageNumber(value: string | null): number | null {
 }
 
 /** Whether the text has a control character (a tab, a newline, ...): none are in a game name, and they'd garble the lists. */
-// eslint-disable-next-line no-control-regex
+// oxlint-disable-next-line eslint/no-control-regex
 export const hasControlCharacter = (text: string): boolean => /[\u0000-\u001f\u007f]/.test(text);
 
 /** The token of `Authorization: Bearer <token>`, or null. */
@@ -75,12 +92,17 @@ export function jsonObject(text: string, shape?: string): Record<string, unknown
   } catch {
     return `The body must be JSON${hint}`;
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return `The body must be a JSON object${hint}`;
+  if (typeof data !== "object" || data === null || Array.isArray(data))
+    return `The body must be a JSON object${hint}`;
   return data as Record<string, unknown>;
 }
 
 /** The body as a JSON object (`jsonObject`), or what's wrong with it, also when it passes `limit` bytes. */
-export async function readJsonObject(request: Request, limit: number, shape: string): Promise<Record<string, unknown> | string> {
+export async function readJsonObject(
+  request: Request,
+  limit: number,
+  shape: string,
+): Promise<Record<string, unknown> | string> {
   const bytes = await readLimited(request, limit);
   if (!bytes) return `The body is larger than ${limit} bytes`;
   return jsonObject(new TextDecoder().decode(bytes), shape);
@@ -92,7 +114,8 @@ export async function readJsonObject(request: Request, limit: number, shape: str
  */
 export async function readLimited(request: Request, limit: number): Promise<Uint8Array | null> {
   if (!request.body) return new Uint8Array();
-  const reader = request.body.getReader();
+  // The Workers types give a request body no chunk type; a request's chunks are bytes.
+  const reader = (request.body as ReadableStream<Uint8Array>).getReader();
   const parts: Uint8Array[] = [];
   let size = 0;
   for (;;) {

@@ -1,5 +1,5 @@
 import { fail, notAllowed } from "../http";
-import { checkDuels, planDuels, type DuelInput, type DuelPlayer } from "../duels/plan";
+import { checkDuels, planDuels, type DuelInput } from "../duels/plan";
 import { countRatedToday, findPlayersByName, writeDuels } from "../duels/store";
 import { regionRatingConfig } from "../rating/engine";
 import { anyStale, readRatings } from "../rating/store";
@@ -21,7 +21,11 @@ import { BadRequest, body, regionField, type Context } from "./request";
  * Undo a duel by voiding its match (`POST /api/admin/matches/:id/void`): the ratings are recomputed
  * from it, as for any match.
  */
-export async function handleDuelAdmin(ctx: Context, request: Request, path: readonly string[]): Promise<Response | null> {
+export async function handleDuelAdmin(
+  ctx: Context,
+  request: Request,
+  path: readonly string[],
+): Promise<Response | null> {
   if (path.length === 2 && path[1] === "preview") {
     return request.method === "POST" ? await preview(ctx, await body(request)) : notAllowed("POST");
   }
@@ -38,13 +42,18 @@ async function plan(ctx: Context, data: Record<string, unknown>) {
   if (typeof duels === "string") throw new BadRequest(duels);
   const keys = duels.flatMap((d) => [nameKey(d.winner), nameKey(d.loser)]);
   const dayStart = `${isoSeconds(ctx.now).slice(0, 10)}T00:00:00Z`;
-  const [known, ratedToday] = await Promise.all([findPlayersByName(ctx.db, keys), countRatedToday(ctx.db, region, dayStart)]);
+  const [known, ratedToday] = await Promise.all([
+    findPlayersByName(ctx.db, keys),
+    countRatedToday(ctx.db, region, dayStart),
+  ]);
   samePlayer(duels, known);
   const ids = [...new Set([...known.values()].map((p) => p.id))];
   const ratings = await readRatings(ctx.db, region, ids);
   const config = regionRatingConfig(ctx.config, region);
-  const planned = planDuels(duels, known as ReadonlyMap<string, DuelPlayer>, ratings, ratedToday, config, isoSeconds(ctx.now));
-  const newPlayers = [...new Map(keys.filter((k) => !known.has(k)).map((k) => [k, nameOf(duels, k)])).values()];
+  const planned = planDuels(duels, known, ratings, ratedToday, config, isoSeconds(ctx.now));
+  const newPlayers = [
+    ...new Map(keys.filter((k) => !known.has(k)).map((k) => [k, nameOf(duels, k)])).values(),
+  ];
   return { region, planned, newPlayers };
 }
 
@@ -75,11 +84,17 @@ async function preview(ctx: Context, data: Record<string, unknown>): Promise<Res
 async function save(ctx: Context, data: Record<string, unknown>): Promise<Response> {
   const { region, planned, newPlayers } = await plan(ctx, data);
   const allowed = new Set(
-    (Array.isArray(data.newPlayers) ? data.newPlayers : []).filter((n): n is string => typeof n === "string").map((n) => nameKey(n.trim())),
+    (Array.isArray(data.newPlayers) ? data.newPlayers : [])
+      .filter((n): n is string => typeof n === "string")
+      .map((n) => nameKey(n.trim())),
   );
   const unconfirmed = newPlayers.filter((name) => !allowed.has(nameKey(name)));
   if (unconfirmed.length) {
-    return fail(409, "conflict", `No player has the name ${unconfirmed.join(", ")}. Check the spelling, or add them as new players`);
+    return fail(
+      409,
+      "conflict",
+      `No player has the name ${unconfirmed.join(", ")}. Check the spelling, or add them as new players`,
+    );
   }
 
   const at = isoSeconds(ctx.now);
@@ -97,10 +112,19 @@ async function save(ctx: Context, data: Record<string, unknown>): Promise<Respon
   // Rated now, on top of the ratings: they're the newest matches. The cron does it if this fails.
   let ratingsStale = true;
   try {
-    if (ctx.queries.left() > 1) await rateNewMatches(ctx.db, ctx.config, ctx.now, ctx.log, region, ids.length);
+    if (ctx.queries.left() > 1)
+      await rateNewMatches(ctx.db, ctx.config, ctx.now, ctx.log, region, ids.length);
     ratingsStale = await anyStale(ctx.db);
   } catch (error) {
     ctx.log.error("rating after duels failed", { region, error: String(error) });
   }
-  return Response.json({ region, duels: planned.map((d, i) => ({ id: ids[i] ?? null, ...d })), newPlayers, ratingsStale }, { status: 201 });
+  return Response.json(
+    {
+      region,
+      duels: planned.map((d, i) => ({ id: ids[i] ?? null, ...d })),
+      newPlayers,
+      ratingsStale,
+    },
+    { status: 201 },
+  );
 }

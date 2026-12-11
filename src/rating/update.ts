@@ -30,6 +30,7 @@ import {
   type CandidateMatch,
   type MatchRef,
 } from "./store";
+import { defined } from "../defined";
 
 /**
  * Keeps the ratings in D1 up to date (docs/rating.md, "Ratings in the database").
@@ -46,7 +47,11 @@ import {
  * region's matches and ratings, and `updateRatings` runs them for each region.
  */
 
-export type UpdateConfig = RatingConfig & Pick<Config, "ratingIncompleteGraceHours" | "ratingMatchesPerRun" | "regions" | "minRankedRounds">;
+export type UpdateConfig = RatingConfig &
+  Pick<
+    Config,
+    "ratingIncompleteGraceHours" | "ratingMatchesPerRun" | "regions" | "minRankedRounds"
+  >;
 
 export interface RateNewResult {
   /** Matches rated on top of the current ratings. */
@@ -82,7 +87,11 @@ export const rateNewQueries = 15;
 export const recomputeQueries = 18;
 
 /** A match counts once it's complete, or once its grace period has passed. */
-export function counts(match: Pick<CandidateMatch, "complete" | "playedAt">, config: Pick<UpdateConfig, "ratingIncompleteGraceHours">, now: Date): boolean {
+export function counts(
+  match: Pick<CandidateMatch, "complete" | "playedAt">,
+  config: Pick<UpdateConfig, "ratingIncompleteGraceHours">,
+  now: Date,
+): boolean {
   if (match.complete) return true;
   return Date.parse(match.playedAt) <= now.getTime() - config.ratingIncompleteGraceHours * hourMs;
 }
@@ -95,22 +104,38 @@ export async function rateNewMatches(
   region: string,
   budget = config.ratingMatchesPerRun,
 ): Promise<RateNewResult> {
-  const [state, unrated, newest] = await Promise.all([readState(db, region), readUnrated(db, region), readNewestRated(db, region)]);
+  const [state, unrated, newest] = await Promise.all([
+    readState(db, region),
+    readUnrated(db, region),
+    readNewestRated(db, region),
+  ]);
   const due = unrated.filter((match) => counts(match, config, now));
   const isLate = (match: MatchRef) => newest !== null && compareRefs(match, newest) < 0;
   // A late match already inside the stale range needs nothing more.
-  const late = due.filter((match) => isLate(match) && !(state.staleFrom && compareRefs(match, state.staleFrom) >= 0));
+  const late = due.filter(
+    (match) => isLate(match) && !(state.staleFrom && compareRefs(match, state.staleFrom) >= 0),
+  );
   const fresh = due.filter((match) => !isLate(match)).slice(0, Math.max(0, budget));
   if (!late.length && !fresh.length) return { rated: 0, late: 0, conflict: false };
 
   const stamp = isoSeconds(now);
   const statements = [lockStatement(db, region, state.version)];
   if (late.length) {
-    statements.push(staleFromStatement(db, region, late[0]!, stamp));
-    log.info("late matches: ratings stale", { region, from: late[0], matches: late.map((m) => m.id) });
+    statements.push(staleFromStatement(db, region, defined(late[0]), stamp));
+    log.info("late matches: ratings stale", {
+      region,
+      from: late[0],
+      matches: late.map((m) => m.id),
+    });
   }
   if (fresh.length) {
-    const [rounds, kills] = await Promise.all([readRounds(db, fresh.map((m) => m.id)), readKills(db, fresh)]);
+    const [rounds, kills] = await Promise.all([
+      readRounds(
+        db,
+        fresh.map((m) => m.id),
+      ),
+      readKills(db, fresh),
+    ]);
     const players = [...new Set([...[...rounds.values()].flat(2), ...duelPlayers(fresh)])];
     const ratings = await readRatings(db, region, players);
     const writes = planRerate(
@@ -124,7 +149,11 @@ export async function rateNewMatches(
     );
     statements.push(
       ...writeStatements(db, region, writes),
-      ratedAtStatement(db, fresh.map((m) => m.id), stamp),
+      ratedAtStatement(
+        db,
+        fresh.map((m) => m.id),
+        stamp,
+      ),
       boardPlayersStatement(db, region, config.minRankedRounds),
     );
   }
@@ -133,7 +162,10 @@ export async function rateNewMatches(
     await db.batch(statements);
   } catch (error) {
     if (!isConflict(error)) throw error;
-    log.info("rating conflict: another rating write came first", { region, matches: fresh.map((m) => m.id) });
+    log.info("rating conflict: another rating write came first", {
+      region,
+      matches: fresh.map((m) => m.id),
+    });
     return { rated: 0, late: 0, conflict: true };
   }
   if (fresh.length) log.info("matches rated", { region, matches: fresh.map((m) => m.id) });
@@ -161,16 +193,30 @@ export async function recomputeRatings(
   const next = accepted[size] ?? null;
   const batch = accepted.slice(0, size);
   const counted = batch.filter((match) => counts(match, config, now));
-  const notCounted = batch.filter((match) => match.rated && !counts(match, config, now)).map((m) => m.id);
+  const notCounted = batch
+    .filter((match) => match.rated && !counts(match, config, now))
+    .map((m) => m.id);
   const dropped = [...notCounted, ...(await readNoLongerAccepted(db, region, from, next))];
 
   const [rounds, kills, history] = await Promise.all([
-    readRounds(db, counted.map((m) => m.id)),
+    readRounds(
+      db,
+      counted.map((m) => m.id),
+    ),
     readKills(db, counted),
     readHistory(db, region, [...batch.map((m) => m.id), ...dropped]),
   ]);
-  const players = [...new Set([...[...rounds.values()].flat(2), ...duelPlayers(counted), ...history.map((entry) => entry.playerId)])];
-  const [start, ratings] = await Promise.all([readRatingsBefore(db, region, players, from), readRatings(db, region, players)]);
+  const players = [
+    ...new Set([
+      ...[...rounds.values()].flat(2),
+      ...duelPlayers(counted),
+      ...history.map((entry) => entry.playerId),
+    ]),
+  ];
+  const [start, ratings] = await Promise.all([
+    readRatingsBefore(db, region, players, from),
+    readRatings(db, region, players),
+  ]);
   const writes = planRerate(
     {
       start,
@@ -218,7 +264,11 @@ export async function recomputeRatings(
  * stale from the earliest of them in it; the cron recomputes them, or call `recomputeRatings`
  * straight away.
  */
-export async function markMatchesChanged(db: D1Database, matchIds: readonly number[], now: Date): Promise<void> {
+export async function markMatchesChanged(
+  db: D1Database,
+  matchIds: readonly number[],
+  now: Date,
+): Promise<void> {
   if (matchIds.length) await staleFromMatchesStatement(db, matchIds, isoSeconds(now)).run();
 }
 

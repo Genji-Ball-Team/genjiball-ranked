@@ -6,7 +6,9 @@ import { site } from "./site";
 
 /** The Duels tab, or one player's duel stats there, in this page's region. */
 export const duelsLink = (playerId?: number, region = site.region): string =>
-  playerId === undefined ? `/duels?${inRegion(region)}` : `/duels?player=${playerId}&${inRegion(region)}`;
+  playerId === undefined
+    ? `/duels?${inRegion(region)}`
+    : `/duels?player=${playerId}&${inRegion(region)}`;
 
 /**
  * Two crossed blades, drawn like the library's icons (a 1.75px rounded line on a 24px grid, in

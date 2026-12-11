@@ -6,6 +6,7 @@
 // head script draws the last visit's banners first (earlyBanners): their text in custom properties on
 // <html>, drawn by site.css before the header. Once /api/server answers, the real ones take over.
 import type { BannerFlags, Site } from "./region";
+import { required } from "./defined";
 
 /** Each banner's text, or null for none. */
 function texts(flags: BannerFlags, site: Site): { test: string | null; updating: string | null } {
@@ -51,7 +52,7 @@ export function showBanners(site: Site): void {
   const draw = (): void => {
     // Until /api/server answers, the early banners follow the region the page shows.
     if (!answered) return earlyBanners(site);
-    const shown = texts(site.flags!, site);
+    const shown = texts(required(site.flags), site);
     banner("updating-banner", shown.updating);
     banner("test-banner", shown.test);
     // In the same frame as the real ones, so the page doesn't move when they swap.

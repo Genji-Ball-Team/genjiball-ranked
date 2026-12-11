@@ -12,7 +12,10 @@ import type { Config } from "./config";
  * routes behind a token (`privateRoutes`) never get CORS headers, and are never cached.
  */
 
-export type PublicConfig = Pick<Config, "publicCacheSeconds" | "corsMaxAgeSeconds" | "publicEdgeCache">;
+export type PublicConfig = Pick<
+  Config,
+  "publicCacheSeconds" | "corsMaxAgeSeconds" | "publicEdgeCache"
+>;
 
 /**
  * First path segments of the public read routes: `/api/<segment>` and everything under it. A new
@@ -38,7 +41,7 @@ export const publicReadRoutes: readonly string[] = [
 ];
 
 /**
- * The query parameters the public read routes read (src/site/handler.ts, src/site/boardFilter.ts),
+ * The query parameters the public read routes read (src/site/handler.ts, src/site/board-filter.ts),
  * by first path segment, in the order the edge cache's key lists them. Any other parameter changes
  * nothing in the answer, so it's left out of the key: `?x=1` doesn't cost a new set of D1 reads. A
  * route that starts reading a parameter adds it here, or every value of it gets the first one's answer.
@@ -126,7 +129,11 @@ export function isPrivate(pathname: string): boolean {
 export function withPrivateHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set("Cache-Control", "no-store");
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 /** The answer to an `OPTIONS` on a public route: a CORS preflight allowing `GET` and `HEAD` from anywhere. */
@@ -145,7 +152,11 @@ export function preflight(config: PublicConfig): Response {
 }
 
 /** Adds the public headers to a public route's answer: CORS, `Cache-Control`, `ETag`; a `304` when the client's copy is current. */
-export async function withPublicHeaders(request: Request, response: Response, config: PublicConfig): Promise<Response> {
+export async function withPublicHeaders(
+  request: Request,
+  response: Response,
+  config: PublicConfig,
+): Promise<Response> {
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", "*");
   headers.set("Access-Control-Expose-Headers", exposedHeaders);
@@ -155,17 +166,23 @@ export async function withPublicHeaders(request: Request, response: Response, co
     headers.set("Cache-Control", "no-store");
     return new Response(response.body, init);
   }
-  if (!headers.has("Cache-Control")) headers.set("Cache-Control", `public, max-age=${config.publicCacheSeconds}`);
+  if (!headers.has("Cache-Control"))
+    headers.set("Cache-Control", `public, max-age=${config.publicCacheSeconds}`);
 
   let body: ReadableStream | ArrayBuffer | null = response.body;
-  if (response.status === 200 && !headers.has("ETag") && headers.get("Content-Type")?.startsWith("application/json")) {
+  if (
+    response.status === 200 &&
+    !headers.has("ETag") &&
+    headers.get("Content-Type")?.startsWith("application/json")
+  ) {
     body = await response.arrayBuffer();
     headers.set("ETag", await weakEtag(body));
   }
   const etag = headers.get("ETag");
   if (response.status === 200 && etag && matchesEtag(request.headers.get("If-None-Match"), etag)) {
     if (body instanceof ReadableStream) await body.cancel();
-    for (const name of ["Content-Type", "Content-Length", "Content-Disposition"]) headers.delete(name);
+    for (const name of ["Content-Type", "Content-Length", "Content-Disposition"])
+      headers.delete(name);
     return new Response(null, { status: 304, headers });
   }
   return new Response(body, init);
@@ -188,7 +205,8 @@ export async function withEdgeCache(
   config: PublicConfig,
   answer: () => Promise<Response>,
 ): Promise<Response> {
-  if (!config.publicEdgeCache || !["GET", "HEAD"].includes(request.method)) return withPublicHeaders(request, await answer(), config);
+  if (!config.publicEdgeCache || !["GET", "HEAD"].includes(request.method))
+    return withPublicHeaders(request, await answer(), config);
   const key = new Request(edgeCacheKey(new URL(request.url)), { method: "GET" });
   const cache = caches.default;
   const kept = await cache.match(key).catch(() => undefined);
@@ -213,7 +231,13 @@ const edgeLifetimeHeader = "GB-Edge-Lifetime";
 function edgeLifetime(response: Response): number | null {
   const control = response.headers.get("Cache-Control") ?? "";
   const maxAge = Number(/\bmax-age=(\d+)/.exec(control)?.[1] ?? 0);
-  if (response.status !== 200 || !/\bpublic\b/.test(control) || /no-store|private/.test(control) || maxAge <= 0) return null;
+  if (
+    response.status !== 200 ||
+    !/\bpublic\b/.test(control) ||
+    /no-store|private/.test(control) ||
+    maxAge <= 0
+  )
+    return null;
   return maxAge;
 }
 

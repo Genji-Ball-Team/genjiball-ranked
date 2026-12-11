@@ -9,16 +9,26 @@ import { runInNewContext } from "node:vm";
 import { buildSync } from "esbuild";
 
 const bundle = (file, options = {}) =>
-  buildSync({ entryPoints: [fileURLToPath(new URL(file, import.meta.url))], bundle: true, format: "iife", write: false, ...options })
-    .outputFiles[0].text;
+  buildSync({
+    entryPoints: [fileURLToPath(new URL(file, import.meta.url))],
+    bundle: true,
+    format: "iife",
+    write: false,
+    ...options,
+  }).outputFiles[0].text;
 const head = bundle("../site/head.ts");
 const banners = bundle("../site/lib/banners.ts", { globalName: "banners" });
-const regions = [{ id: "eu", label: "Europe" }, { id: "na", label: "North America" }];
+const regions = [
+  { id: "eu", label: "Europe" },
+  { id: "na", label: "North America" },
+];
 
 // The body's paragraphs, top first, as `class: text`; `early()`, the head script's banners on <html>.
 function page(server, stored = {}) {
   const body = [];
-  const storage = new Map(Object.entries(stored).map(([key, value]) => [key, JSON.stringify(value)]));
+  const storage = new Map(
+    Object.entries(stored).map(([key, value]) => [key, JSON.stringify(value)]),
+  );
   const style = new Map();
   const element = () => {
     const p = {
@@ -30,7 +40,10 @@ function page(server, stored = {}) {
     return p;
   };
   const document = {
-    documentElement: { dataset: {}, style: { setProperty: (name, value) => style.set(name, value) } },
+    documentElement: {
+      dataset: {},
+      style: { setProperty: (name, value) => style.set(name, value) },
+    },
     addEventListener() {},
     querySelector: (selector) => body.find((p) => selector === `body > .${p.className}`) ?? null,
     createElement: element,
@@ -40,14 +53,34 @@ function page(server, stored = {}) {
     URL,
     URLSearchParams,
     Intl: { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: "Europe/Amsterdam" }) }) },
-    localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
-    location: { pathname: "/match", search: "?region=eu", href: "https://example.com/match?region=eu", replace() {} },
+    localStorage: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
+    location: {
+      pathname: "/match",
+      search: "?region=eu",
+      href: "https://example.com/match?region=eu",
+      replace() {},
+    },
     document,
     fetch: async () => ({ ok: true, json: async () => ({ regions, ...server }) }),
   };
-  const site = runInNewContext(`var window = globalThis;\n${head}\n${banners}\nbanners.showBanners(window.gbSite);\nwindow.gbSite;`, context);
-  const early = () => (document.documentElement.dataset.banners ?? "").split(" ").filter(Boolean).map((name) => `${name}: ${style.get(`--${name}-banner`)}`);
-  return { site, shown: () => body.map((p) => `${p.className}: ${p.textContent}`), early, stored: (key) => JSON.parse(storage.get(key) ?? "null") };
+  const site = runInNewContext(
+    `var window = globalThis;\n${head}\n${banners}\nbanners.showBanners(window.gbSite);\nwindow.gbSite;`,
+    context,
+  );
+  const early = () =>
+    (document.documentElement.dataset.banners ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((name) => `${name}: ${style.get(`--${name}-banner`)}`);
+  return {
+    site,
+    shown: () => body.map((p) => `${p.className}: ${p.textContent}`),
+    early,
+    stored: (key) => JSON.parse(storage.get(key) ?? "null"),
+  };
 }
 
 const settle = async (site) => {
@@ -75,11 +108,16 @@ test("a region the page took before /api/server answered gets its banner once it
   site.use("na");
   assert.deepEqual(shown(), []);
   await settle(site);
-  assert.deepEqual(shown(), ["updating-banner: North America ratings are being recalculated. Some numbers may not match until it's done."]);
+  assert.deepEqual(shown(), [
+    "updating-banner: North America ratings are being recalculated. Some numbers may not match until it's done.",
+  ]);
 });
 
 test("a later visit draws the last visit's banners from the head script, then the real ones replace them", async () => {
-  const { site, shown, early } = page({ ratingsUpdating: [], testServer: true }, { regions, banners: { testServer: true, ratingsUpdating: ["eu"] } });
+  const { site, shown, early } = page(
+    { ratingsUpdating: [], testServer: true },
+    { regions, banners: { testServer: true, ratingsUpdating: ["eu"] } },
+  );
   assert.deepEqual(early(), [
     'test: "Test server: ratings here aren\'t real."',
     'updating: "Europe ratings are being recalculated. Some numbers may not match until it\'s done."',
@@ -99,10 +137,15 @@ test("the flags are kept for the next visit, and a first visit draws none early"
 });
 
 test("before /api/server answers, the early ratings banner follows the region the page takes", async () => {
-  const { site, early } = page({ ratingsUpdating: ["na"] }, { regions, banners: { testServer: false, ratingsUpdating: ["na"] } });
+  const { site, early } = page(
+    { ratingsUpdating: ["na"] },
+    { regions, banners: { testServer: false, ratingsUpdating: ["na"] } },
+  );
   site.own = true;
   assert.deepEqual(early(), []);
   site.show("na");
-  assert.deepEqual(early(), ['updating: "North America ratings are being recalculated. Some numbers may not match until it\'s done."']);
+  assert.deepEqual(early(), [
+    'updating: "North America ratings are being recalculated. Some numbers may not match until it\'s done."',
+  ]);
   await settle(site);
 });

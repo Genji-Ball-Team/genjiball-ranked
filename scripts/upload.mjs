@@ -11,7 +11,9 @@ import { requireSecureServer, startedAt } from "./shared.mjs";
 const [server, ...files] = process.argv.slice(2);
 const token = process.env.GENJIBALL_HOST_TOKEN?.trim();
 if (!server || files.length === 0 || !token) {
-  console.error("Usage: GENJIBALL_HOST_TOKEN=<host token> npm run upload -- <server URL> <log file>...");
+  console.error(
+    "Usage: GENJIBALL_HOST_TOKEN=<host token> npm run upload -- <server URL> <log file>...",
+  );
   process.exit(1);
 }
 
@@ -19,7 +21,9 @@ if (!server || files.length === 0 || !token) {
 const url = new URL("/api/upload", server);
 requireSecureServer(url, server);
 
-const sorted = files.map((file) => ({ file, started: startedAt(file) })).sort((a, b) => a.started - b.started);
+const sorted = files
+  .map((file) => ({ file, started: startedAt(file) }))
+  .sort((a, b) => a.started - b.started);
 let failed = 0;
 for (const { file, started } of sorted) {
   let res;
@@ -51,6 +55,8 @@ for (const { file, started } of sorted) {
     const why = m.rejection?.code ?? (m.reviewReasons?.length ? m.reviewReasons.join(",") : "");
     return `${m.matchKey} ${m.action} ${m.status}${why ? ` (${why})` : ""}`;
   });
-  console.log(`${basename(file)}: ${body.result}${matches.length ? `\n  ${matches.join("\n  ")}` : ""}`);
+  console.log(
+    `${basename(file)}: ${body.result}${matches.length ? `\n  ${matches.join("\n  ")}` : ""}`,
+  );
 }
 process.exit(failed ? 1 : 0);

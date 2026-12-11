@@ -23,23 +23,40 @@ export type Transition = { ok: true; to: MatchState } | { ok: false; message: st
  * - `unvoid`: it counts again, unless the log itself was rejected (a longer copy that arrived while
  *   it was void and has an `UNRANKED` line, say): that rejection comes back.
  */
-export function matchTransition(action: MatchAction, from: MatchState, reason: string | null): Transition {
+export function matchTransition(
+  action: MatchAction,
+  from: MatchState,
+  reason: string | null,
+): Transition {
   const refuse = (message: string): Transition => ({ ok: false, message });
   switch (action) {
     case "accept":
-      if (from.status === "review" || (from.status === "rejected" && from.rejection?.code === adminRejection)) {
+      if (
+        from.status === "review" ||
+        (from.status === "rejected" && from.rejection?.code === adminRejection)
+      ) {
         return { ok: true, to: { status: "accepted", rejection: null } };
       }
       return refuse("Only a match in review, or one an admin rejected, can be accepted");
     case "reject":
-      if (from.status !== "review") return refuse("Only a match in review can be rejected. Void an accepted one");
-      return { ok: true, to: { status: "rejected", rejection: { code: adminRejection, message: reason ?? "Rejected by an admin" } } };
+      if (from.status !== "review")
+        return refuse("Only a match in review can be rejected. Void an accepted one");
+      return {
+        ok: true,
+        to: {
+          status: "rejected",
+          rejection: { code: adminRejection, message: reason ?? "Rejected by an admin" },
+        },
+      };
     case "void":
       if (from.status !== "accepted") return refuse("Only an accepted match can be voided");
       return { ok: true, to: { status: "void", rejection: from.rejection } };
     case "unvoid":
       if (from.status !== "void") return refuse("The match isn't void");
-      return { ok: true, to: { status: from.rejection ? "rejected" : "accepted", rejection: from.rejection } };
+      return {
+        ok: true,
+        to: { status: from.rejection ? "rejected" : "accepted", rejection: from.rejection },
+      };
   }
 }
 

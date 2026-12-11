@@ -21,7 +21,12 @@ import { deleteScreenshot, storeScreenshot, type ScreenshotConfig } from "./uplo
 export type HostTourneyConfig = ScreenshotConfig & CodeConfig & Pick<Config, "regions">;
 
 /** `GET /api/host/tourneys[?region=eu]`. */
-export async function handleHostTourneys(request: Request, db: D1Database, config: HostTourneyConfig, now: Date): Promise<Response> {
+export async function handleHostTourneys(
+  request: Request,
+  db: D1Database,
+  config: HostTourneyConfig,
+  now: Date,
+): Promise<Response> {
   if (request.method !== "GET") return notAllowed("GET");
   const host = await authHost(request, db);
   if (host instanceof Response) return host;
@@ -41,10 +46,19 @@ export async function handleHostTourneys(request: Request, db: D1Database, confi
  * reassignment, verification, cancellation or region move during the R2 upload makes it a 409 and
  * the uploaded object is queued for deletion.
  */
-export async function handleHostTourneyLobby(request: Request, db: D1Database, proofs: R2Bucket, config: HostTourneyConfig, log: Logger): Promise<Response> {
-  const path = /^\/api\/host\/lobbies\/([1-9]\d{0,15})\/screenshot\/?$/.exec(new URL(request.url).pathname);
+export async function handleHostTourneyLobby(
+  request: Request,
+  db: D1Database,
+  proofs: R2Bucket,
+  config: HostTourneyConfig,
+  log: Logger,
+): Promise<Response> {
+  const path = /^\/api\/host\/lobbies\/([1-9]\d{0,15})\/screenshot\/?$/.exec(
+    new URL(request.url).pathname,
+  );
   if (!path) return fail(404, "not_found", "No such host route");
-  if (request.method !== "PUT" && request.method !== "DELETE") return notAllowed("PUT, DELETE", "Use PUT or DELETE");
+  if (request.method !== "PUT" && request.method !== "DELETE")
+    return notAllowed("PUT, DELETE", "Use PUT or DELETE");
   const host = await authHost(request, db);
   if (host instanceof Response) return host;
   const region = requestedRegion(request, config);
@@ -66,9 +80,16 @@ export async function handleHostTourneyLobby(request: Request, db: D1Database, p
     at: isoSeconds(now),
   });
   if (request.method === "PUT") {
-    const stored = await storeScreenshot(c, lobby, request, (image) => action("lobby_screenshot", image));
+    const stored = await storeScreenshot(c, lobby, request, (image) =>
+      action("lobby_screenshot", image),
+    );
     if (stored instanceof Response) return stored;
-    log.info("host: screenshot", { host: host.id, lobby: id, bytes: stored.bytes, type: stored.type });
+    log.info("host: screenshot", {
+      host: host.id,
+      lobby: id,
+      bytes: stored.bytes,
+      type: stored.type,
+    });
   } else {
     const failed = await deleteScreenshot(c, lobby, action("lobby_screenshot_delete"));
     if (failed) return failed;
@@ -81,17 +102,27 @@ export async function handleHostTourneyLobby(request: Request, db: D1Database, p
 
 /** Why this host can't change the lobby's screenshot, or null when it can. */
 function refuse(lobby: HostLobbyRow, host: Host, region: Region | null): Response | null {
-  if (lobby.hostId !== host.id) return fail(403, "not_assigned", "This lobby isn't assigned to you");
+  if (lobby.hostId !== host.id)
+    return fail(403, "not_assigned", "This lobby isn't assigned to you");
   if (region && region.id !== lobby.region) {
     return fail(409, "wrong_region", `This lobby is played in ${lobby.region}, not ${region.id}`);
   }
-  if (lobby.tourneyStatus === "cancelled") return fail(409, "conflict", "The tourney was cancelled");
-  if (lobby.verifiedAt !== null) return fail(409, "verified", "An admin has verified this screenshot: ask an admin to change it");
+  if (lobby.tourneyStatus === "cancelled")
+    return fail(409, "conflict", "The tourney was cancelled");
+  if (lobby.verifiedAt !== null)
+    return fail(
+      409,
+      "verified",
+      "An admin has verified this screenshot: ask an admin to change it",
+    );
   return null;
 }
 
 /** The region the host asked for (`?region=`, else `X-Region`), null for none, or a 400 for an unknown one. */
-const requestedRegion = (request: Request, config: Pick<Config, "regions">): Region | null | Response =>
+const requestedRegion = (
+  request: Request,
+  config: Pick<Config, "regions">,
+): Region | null | Response =>
   askedRegion(request, config.regions, { from: "either", missing: "none" });
 
 /** A lobby as its host sees it. `code` is null outside the code window. */
@@ -101,7 +132,13 @@ export function hostLobbyView(l: HostLobbyRow, config: CodeConfig, now: Date) {
     label: l.label,
     region: l.region,
     roundLimit: roundLimitOf(l.roundLimit, config),
-    tourney: { id: l.tourneyId, name: l.tourneyName, region: l.region, startsAt: l.tourneyStartsAt, status: l.tourneyStatus },
+    tourney: {
+      id: l.tourneyId,
+      name: l.tourneyName,
+      region: l.region,
+      startsAt: l.tourneyStartsAt,
+      status: l.tourneyStatus,
+    },
     matchId: l.matchId,
     screenshot: screenshotUrl(l.screenshotKey),
     screenshotExpired: l.screenshotKey === null && l.screenshotExpiredAt !== null,

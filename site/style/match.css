@@ -1,63 +1,198 @@
 /* Match: its chips beside the heading, the facts in a line, the winner, the standings, then the rounds
    grid. Both tables sit straight on the page; the rounds grid keeps the names in place as it scrolls. */
-.flags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-inline-end: auto; }
-.match-facts { list-style: none; padding: 0; }
-/* Until the match loads: the facts' line, three on a phone where they wrap. */
-.match-facts:has(gb-skeleton) { align-content: center; min-block-size: 1lh; }
-.match-facts a { color: var(--fg); text-decoration-color: var(--green); text-underline-offset: 3px; }
-.recap { margin-block-start: 28px; }
-/* Placeholders as tall as what comes: the winner, then a table's head and eight rows (most lobbies). */
-.recap[data-loading] { display: grid; gap: 6px; padding-block-end: 6px; }
-.recap gb-skeleton { min-block-size: 30px; }
-.recap gb-skeleton.thead { min-block-size: 26px; }
-.recap gb-skeleton.podium { min-block-size: 67px; margin-block-end: 14px; }
-@media (pointer: coarse) {
-  .recap gb-skeleton { min-block-size: 34px; }
-  .recap gb-skeleton.thead { min-block-size: 30px; }
-  /* The Share button beside the heading is a touch target's height. */
-  .headline:has(> #flags) { min-block-size: 40px; }
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: auto;
 }
-@media (max-width: 640px) { .match-facts:has(gb-skeleton) { min-block-size: calc(3lh + 8px); } }
-.recap gb-table { --gb-table-bg: var(--bg); }
-.recap .name a { color: var(--fg); font-size: 1rem; font-weight: 600; font-stretch: var(--title-width); text-decoration: none; }
-.recap .name a:hover { text-decoration: underline; }
-#result { margin-block-start: 0; }
+.match-facts {
+  list-style: none;
+  padding: 0;
+}
+/* Until the match loads: the facts' line, three on a phone where they wrap. */
+.match-facts:has(gb-skeleton) {
+  align-content: center;
+  min-block-size: 1lh;
+}
+.match-facts a {
+  color: var(--fg);
+  text-decoration-color: var(--green);
+  text-underline-offset: 3px;
+}
+.recap {
+  margin-block-start: 28px;
+}
+/* Placeholders as tall as what comes: the winner, then a table's head and eight rows (most lobbies). */
+.recap[data-loading] {
+  display: grid;
+  gap: 6px;
+  padding-block-end: 6px;
+}
+.recap gb-skeleton {
+  min-block-size: 30px;
+}
+.recap gb-skeleton.thead {
+  min-block-size: 26px;
+}
+.recap gb-skeleton.podium {
+  min-block-size: 67px;
+  margin-block-end: 14px;
+}
+@media (pointer: coarse) {
+  .recap gb-skeleton {
+    min-block-size: 34px;
+  }
+  .recap gb-skeleton.thead {
+    min-block-size: 30px;
+  }
+  /* The Share button beside the heading is a touch target's height. */
+  .headline:has(> #flags) {
+    min-block-size: 40px;
+  }
+}
+@media (max-width: 640px) {
+  .match-facts:has(gb-skeleton) {
+    min-block-size: calc(3lh + 8px);
+  }
+}
+.recap gb-table {
+  --gb-table-bg: var(--bg);
+}
+.recap .name a {
+  color: var(--fg);
+  font-size: 1rem;
+  font-weight: 600;
+  font-stretch: var(--title-width);
+  text-decoration: none;
+}
+.recap .name a:hover {
+  text-decoration: underline;
+}
+#result {
+  margin-block-start: 0;
+}
 
 /* The winner: earned, so the cup and the name are gold. */
-.recap .podium { display: flex; align-items: center; gap: 14px; margin-block-end: 20px; }
-.recap .podium gb-icon { inline-size: 36px; block-size: 36px; color: var(--gold); }
-.recap .podium div { display: flex; flex-direction: column; gap: 2px; }
-.recap .podium .label { color: var(--muted); }
-.recap .podium b { color: var(--gold);  font-size: var(--heading-size); font-weight: var(--heading-weight); font-stretch: var(--heading-width); line-height: 1.15; }
-.recap .podium b a { color: inherit; text-decoration: none; }
-.recap .podium b a:hover { text-decoration: underline; }
-.recap .podium small { color: var(--muted); font-size: var(--body-size); }
+.recap .podium {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-block-end: 20px;
+}
+.recap .podium gb-icon {
+  inline-size: 36px;
+  block-size: 36px;
+  color: var(--gold);
+}
+.recap .podium div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.recap .podium .label {
+  color: var(--muted);
+}
+.recap .podium b {
+  color: var(--gold);
+  font-size: var(--heading-size);
+  font-weight: var(--heading-weight);
+  font-stretch: var(--heading-width);
+  line-height: 1.15;
+}
+.recap .podium b a {
+  color: inherit;
+  text-decoration: none;
+}
+.recap .podium b a:hover {
+  text-decoration: underline;
+}
+.recap .podium small {
+  color: var(--muted);
+  font-size: var(--body-size);
+}
 
-.standings .name { inline-size: 100%; }
-.standings tr.first > td:first-child { color: var(--gold); font-weight: 700; }
-.standings .change gb-delta { margin-inline-start: 4px; font-size: var(--compact-size); }
+.standings .name {
+  inline-size: 100%;
+}
+.standings tr.first > td:first-child {
+  color: var(--gold);
+  font-weight: 700;
+}
+.standings .change gb-delta {
+  margin-inline-start: 4px;
+  font-size: var(--compact-size);
+}
 
 /* A column a round: the place, a filled square for the winner, faint for left or away, hatched when
    the round isn't rated. */
-.rounds .r { min-inline-size: 2rem; padding-inline: 4px; text-align: center; color: var(--muted); }
-.rounds td.r.won { color: var(--bg); font-weight: 700; }
-.rounds td.r.won span { display: inline-block; min-inline-size: 1.5rem; border-radius: var(--r-chip); background: var(--up); }
-.rounds td.r.left { color: color-mix(in oklab, var(--muted) 55%, transparent); }
-.rounds .r.unrated { color: color-mix(in oklab, var(--muted) 55%, transparent); background-image: repeating-linear-gradient(135deg, transparent 0 4px, #ffffff06 4px 8px); }
-.rounds thead th.r.unrated { text-decoration: line-through; }
+.rounds .r {
+  min-inline-size: 2rem;
+  padding-inline: 4px;
+  text-align: center;
+  color: var(--muted);
+}
+.rounds td.r.won {
+  color: var(--bg);
+  font-weight: 700;
+}
+.rounds td.r.won span {
+  display: inline-block;
+  min-inline-size: 1.5rem;
+  border-radius: var(--r-chip);
+  background: var(--up);
+}
+.rounds td.r.left {
+  color: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+.rounds .r.unrated {
+  color: color-mix(in oklab, var(--muted) 55%, transparent);
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, #ffffff06 4px 8px);
+}
+.rounds thead th.r.unrated {
+  text-decoration: line-through;
+}
 /* The rating view: each round's change, then what the match did after them and the total. */
-.rounds-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; }
-.rounds td.r.change { color: var(--soft); }
-.rounds td.r.change.up { color: var(--up); }
-.rounds td.r.change.down { color: var(--down); }
-.rounds .r.end { border-inline-start: 1px solid var(--line); padding-inline: 8px; }
-.rounds td.r.total { font-weight: 700; }
+.rounds-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 24px;
+}
+.rounds td.r.change {
+  color: var(--soft);
+}
+.rounds td.r.change.up {
+  color: var(--up);
+}
+.rounds td.r.change.down {
+  color: var(--down);
+}
+.rounds .r.end {
+  border-inline-start: 1px solid var(--line);
+  padding-inline: 8px;
+}
+.rounds td.r.total {
+  font-weight: 700;
+}
 
 /* A phone drops the New chip and puts the change under the rating; the table itself drops touches
    and streak, then deflects, when they still don't fit (data-priority), so the rating needs no scrolling. */
 @media (max-width: 640px) {
-  .standings .change gb-chip { display: none; }
-  .standings .name { inline-size: auto; }
-  .standings :is(th, td) { padding-inline: 8px; }
-  .standings .change gb-delta { display: block; margin-inline-start: 0; line-height: 1.1; }
+  .standings .change gb-chip {
+    display: none;
+  }
+  .standings .name {
+    inline-size: auto;
+  }
+  .standings :is(th, td) {
+    padding-inline: 8px;
+  }
+  .standings .change gb-delta {
+    display: block;
+    margin-inline-start: 0;
+    line-height: 1.1;
+  }
 }

@@ -8,7 +8,11 @@ describe("queryBudget", () => {
     const { db } = budget;
     expect(await db.prepare("SELECT ?1 AS n").bind(7).first("n")).toBe(7);
     await db.prepare("SELECT 1").all();
-    await db.batch([db.prepare("SELECT 1"), db.prepare("SELECT ?").bind(2), db.prepare("SELECT 3")]);
+    await db.batch([
+      db.prepare("SELECT 1"),
+      db.prepare("SELECT ?").bind(2),
+      db.prepare("SELECT 3"),
+    ]);
     expect(budget.used()).toBe(5);
     expect(budget.left()).toBe(5);
   });

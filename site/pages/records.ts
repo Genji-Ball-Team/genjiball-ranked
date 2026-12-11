@@ -14,6 +14,7 @@ import { byId, html, render, type Html } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import { site } from "../lib/site";
 import { start } from "../shell";
+import { defined } from "../lib/defined";
 
 /** A record: its value, who set it, and where (a match, and the round in it, when it has them). */
 interface RecordEntry {
@@ -42,7 +43,13 @@ interface Records {
   records: RecordLists;
   /** The match records again, from this month's matches only. */
   month: { since: string; records: RecordLists };
-  activity: { days: number; matches: number; rounds: number; players: number; perDay: ActivityDay[] };
+  activity: {
+    days: number;
+    matches: number;
+    rounds: number;
+    players: number;
+    perDay: ActivityDay[];
+  };
   topHosts: { name: string; matches: number }[];
 }
 
@@ -51,12 +58,32 @@ const playedOn = (r: RecordEntry): Html | "" =>
   r.matchId && r.playedAt ? html`<a href="${matchLink(r.matchId)}">${date(r.playedAt)}</a>` : "";
 
 // The records, in the order the page shows them: what it is, the value as shown, and where it was set.
-const recordList: { key: string; label: string; show: (r: RecordEntry) => string; where: (r: RecordEntry) => Html | string }[] = [
-  { key: "highestRating", label: "Highest rating", show: (r) => rating(r.value), where: (r) => html`after the match of ${playedOn(r)}` },
+const recordList: {
+  key: string;
+  label: string;
+  show: (r: RecordEntry) => string;
+  where: (r: RecordEntry) => Html | string;
+}[] = [
+  {
+    key: "highestRating",
+    label: "Highest rating",
+    show: (r) => rating(r.value),
+    where: (r) => html`after the match of ${playedOn(r)}`,
+  },
   { key: "winStreak", label: "Longest win streak", show: (r) => num(r.value), where: () => "" },
-  { key: "matchWins", label: "Most rounds won in a match", show: (r) => num(r.value), where: playedOn },
+  {
+    key: "matchWins",
+    label: "Most rounds won in a match",
+    show: (r) => num(r.value),
+    where: playedOn,
+  },
   { key: "matchKills", label: "Most kills in a match", show: (r) => num(r.value), where: playedOn },
-  { key: "roundDeflects", label: "Most deflects in a round", show: (r) => num(r.value), where: (r) => html`round ${r.round}, ${playedOn(r)}` },
+  {
+    key: "roundDeflects",
+    label: "Most deflects in a round",
+    show: (r) => num(r.value),
+    where: (r) => html`round ${r.round}, ${playedOn(r)}`,
+  },
   { key: "mostWins", label: "Most rounds won", show: (r) => num(r.value), where: () => "" },
   { key: "mostRounds", label: "Most rounds played", show: (r) => num(r.value), where: () => "" },
 ];
@@ -64,12 +91,14 @@ const recordList: { key: string; label: string; show: (r: RecordEntry) => string
 /** The records that exist, each as a tile: the record, its value in gold (earned) and who set it, then the next best. */
 function recordRows(d: Records, lists: RecordLists, empty: string): Html {
   const set = recordList.filter((r) => lists[r.key]?.length);
-  if (!set.length) return html`<li><gb-empty>${d.updatedAt ? empty : "The records are being counted. Check back in an hour."}</gb-empty></li>`;
+  if (!set.length)
+    return html`<li><gb-empty>${d.updatedAt ? empty : "The records are being counted. Check back in an hour."}</gb-empty></li>`;
   return html`${set.map(({ key, label, show, where }) => {
-    const [r, ...rest] = lists[key]!;
-    const at = where(r!);
+    const [best, ...rest] = defined(lists[key]);
+    const r = defined(best);
+    const at = where(r);
     return html`<li><span class="what">${label}</span>
-      <span class="best"><b class="value num">${show(r!)}</b><a class="who" href="${playerLink(r!.player.id)}">${r!.player.name}</a></span>
+      <span class="best"><b class="value num">${show(r)}</b><a class="who" href="${playerLink(r.player.id)}">${r.player.name}</a></span>
       ${at && html`<small class="where">${at}</small>`}
       ${rest.length > 0 && html`<ol class="runners" start="2">${rest.map((o) => html`<li><a href="${playerLink(o.player.id)}">${o.player.name}</a><span class="num">${show(o)}</span></li>`)}</ol>`}</li>`;
   })}`;
@@ -90,13 +119,18 @@ function periods(d: Records): void {
   period.hidden = !d.updatedAt;
   period.value = "all";
   period.addEventListener("change", draw);
-  loaded(box, recordRows(d, d.records, `No records in ${where} yet: they come with the first matches.`));
+  loaded(
+    box,
+    recordRows(d, d.records, `No records in ${where} yet: they come with the first matches.`),
+  );
 }
 
 const day = (iso: string, long = false): string =>
   new Date(`${iso}T12:00:00Z`).toLocaleDateString(
     undefined,
-    long ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" },
+    long
+      ? { weekday: "short", month: "short", day: "numeric" }
+      : { month: "short", day: "numeric" },
   );
 
 /** Rated rounds a day, oldest first, each bar's tooltip with the day's matches and players too. */
@@ -126,7 +160,8 @@ function topHosts(hosts: Records["topHosts"]): void {
   render(
     byId("hosts"),
     html`${hosts.map(
-      (h, i) => html`<li><span class="pos num">${i + 1}</span><b>${h.name}</b><span class="num">${count(h.matches, "match", "matches")}</span></li>`,
+      (h, i) =>
+        html`<li><span class="pos num">${i + 1}</span><b>${h.name}</b><span class="num">${count(h.matches, "match", "matches")}</span></li>`,
     )}`,
   );
 }

@@ -19,7 +19,8 @@ export function h(tag: string, props?: Props | null, ...children: Child[]): HTML
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(props ?? {})) {
     if (value === null || value === undefined || value === false) continue;
-    if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2), value);
+    if (key.startsWith("on") && typeof value === "function")
+      el.addEventListener(key.slice(2), value);
     else el.setAttribute(key, value === true ? "" : String(value));
   }
   el.append(...nodes(children));
@@ -75,7 +76,9 @@ export function ago(iso: string): string {
 
 /** A time as "3 hours ago", the full date on hover. */
 export const time = (iso: string | null | undefined, never = "never"): HTMLElement =>
-  iso ? h("time", { datetime: iso, title: longTime(iso) }, ago(iso)) : h("span", { class: "faint" }, never);
+  iso
+    ? h("time", { datetime: iso, title: longTime(iso) }, ago(iso))
+    : h("span", { class: "faint" }, never);
 
 /** Times are entered in the admin's own time zone and sent as UTC. */
 export function localInput(iso: string): string {
@@ -84,4 +87,5 @@ export function localInput(iso: string): string {
   return d.toISOString().slice(0, 16);
 }
 
-export const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string, many: string): string =>
+  `${n} ${n === 1 ? one : many}`;

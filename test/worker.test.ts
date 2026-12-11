@@ -50,7 +50,9 @@ describe("worker", () => {
 describe("robots on the test server", () => {
   it("keeps search engines out and has no sitemap", async () => {
     const config = { testServer: true, regions: [{ id: "eu", label: "Europe" }] };
-    expect(await robotsTxt(config, "https://test.example").text()).toBe("User-agent: *\nDisallow: /\n");
+    expect(await robotsTxt(config, "https://test.example").text()).toBe(
+      "User-agent: *\nDisallow: /\n",
+    );
     expect(sitemapXml(config, "https://test.example").status).toBe(404);
   });
 });

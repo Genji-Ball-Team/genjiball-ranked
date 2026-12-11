@@ -1,5 +1,5 @@
 // The leaderboard (index.html): the region's players by rating, in tier bands, a page at a time, and
-// the filter that picks which of them show (lib/boardFilter.ts).
+// the filter that picks which of them show (lib/board-filter.ts).
 import "@genji-ball-team/ui/button.js";
 import "@genji-ball-team/ui/chip.js";
 import "@genji-ball-team/ui/chip-select.js";
@@ -15,7 +15,7 @@ import type { GbPager } from "@genji-ball-team/ui/pager.js";
 import type { GbPopover } from "@genji-ball-team/ui/popover.js";
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import { api, inRegion, playerLink } from "../lib/api";
-import { boardParams, boardQuery } from "../lib/boardFilter";
+import { boardParams, boardQuery } from "../lib/board-filter";
 import { ago, date, num, rating, tierChip, tierName, title, winRate } from "../lib/format";
 import { byId, html, raw, render, type Html } from "../lib/html";
 import { loaded, pastEnd, showError } from "../lib/load";
@@ -24,6 +24,7 @@ import { site } from "../lib/site";
 import type { BoardFilter, Leaderboard, PlayerPage, TitleName, Titles } from "../lib/types";
 import { start } from "../shell";
 import { rowLooks, titleChip, titleFx } from "../titles";
+import { defined, required } from "../lib/defined";
 
 /**
  * The rows, with a band heading wherever the tier changes. A table for screen readers (`tableRoles`):
@@ -41,7 +42,9 @@ function ladder(players: Row[], titles: Map<number, TitleName>, days: number): H
     if (p.siteTier?.label !== band) {
       band = p.siteTier?.label;
       head = html`<li class="band" role="row"><span role="cell" aria-colspan="${columns}">${
-        p.siteTier ? html`${tierChip(p.siteTier)}<span class="num">${num(p.siteTier.threshold)}+</span>` : "No tier yet"
+        p.siteTier
+          ? html`${tierChip(p.siteTier)}<span class="num">${num(p.siteTier.threshold)}+</span>`
+          : "No tier yet"
       }</span></li>`;
     }
     return html`${head}${entry(p, titles.get(p.id), days)}`;
@@ -52,7 +55,9 @@ function ladder(players: Row[], titles: Map<number, TitleName>, days: number): H
 
 /** The rating change over the last days: "new" for a player with no rating back then. */
 function change(p: Row): Html {
-  return p.change === null ? html`<span class="muted">new</span>` : html`<gb-delta value="${p.change}"></gb-delta>`;
+  return p.change === null
+    ? html`<span class="muted">new</span>`
+    : html`<gb-delta value="${p.change}"></gb-delta>`;
 }
 
 /**
@@ -74,12 +79,14 @@ function entry(p: Row, titled: TitleName | undefined, days: number): Html {
       inactive && html`<small class="inactive-note">${inactive}</small>`
     }<small class="stats">${inactive ? `Inactive · ${num(p.rounds)} rounds` : `${num(p.rounds)} rounds · ${winRate(p.wins, p.rounds)} won`}</small></span>
     <span class="rating num${p.rating > 0 ? "" : " floor"}" ${cell}>${rating(p.rating)}${
-      p.change ? html`<small class="stats"><gb-delta value="${p.change}"></gb-delta><span class="sr"> in ${days} days</span></small>` : ""
+      p.change
+        ? html`<small class="stats"><gb-delta value="${p.change}"></gb-delta><span class="sr"> in ${days} days</span></small>`
+        : ""
     }</span>
     <span class="num" ${cell}>${change(p)}</span>
     <span class="num muted" ${cell}>${num(p.rounds)}</span>
     <span class="num muted" ${cell}>${winRate(p.wins, p.rounds)}</span>
-    <span class="muted played" ${cell}>${ago(p.lastPlayedAt)}</span>${look && html`<span class="fx" aria-hidden="true">${raw(titleFx(titled!, "row"))}</span>`}</li>`;
+    <span class="muted played" ${cell}>${ago(p.lastPlayedAt)}</span>${look && html`<span class="fx" aria-hidden="true">${raw(titleFx(titled, "row"))}</span>`}</li>`;
 }
 
 /** The board as a table while it has rows; a plain list for a placeholder, an empty board or an error. */
@@ -124,7 +131,9 @@ async function jumpToMe(pageSize: number): Promise<void> {
 }
 
 /** The tier options, best first as on the board, then the players below the first tier. */
-const tierOptions = [...tiers].reverse().map((t) => ({ value: t, label: t[0]!.toUpperCase() + t.slice(1) }));
+const tierOptions = [...tiers]
+  .reverse()
+  .map((t) => ({ value: t, label: defined(t[0]).toUpperCase() + t.slice(1) }));
 const noTier = { value: "none", label: "No tier" };
 
 /** A set part of the filter, as a removable pill: what it's about, what it's set to, and the parameters it clears. */
@@ -139,13 +148,21 @@ function setParts(filter: BoardFilter): Part[] {
   const parts: Part[] = [];
   if (picked.length) {
     // Best first, as the board and the chips show them.
-    const names = [...tierOptions, noTier].filter((t) => picked.includes(t.value)).map((t) => t.label);
+    const names = [...tierOptions, noTier]
+      .filter((t) => picked.includes(t.value))
+      .map((t) => t.label);
     parts.push({ name: "Tier", value: names.join(", "), clears: ["tier"] });
   }
-  if (played !== null) parts.push({ name: "Played", value: `last ${played} days`, clears: ["played", "active"] });
+  if (played !== null)
+    parts.push({ name: "Played", value: `last ${played} days`, clears: ["played", "active"] });
   if (rounds !== null) parts.push({ name: "Rounds", value: `${num(rounds)}+`, clears: ["rounds"] });
   if (min !== null || max !== null) {
-    const range = min !== null && max !== null ? `${num(min)}–${num(max)}` : min !== null ? `${num(min)}+` : `up to ${num(max!)}`;
+    const range =
+      min !== null && max !== null
+        ? `${num(min)}–${num(max)}`
+        : min !== null
+          ? `${num(min)}+`
+          : `up to ${num(required(max))}`;
     parts.push({ name: "Rating", value: range, clears: ["min", "max"] });
   }
   return parts;
@@ -158,13 +175,17 @@ function showFilter(filter: BoardFilter, matched: number | null): void {
   for (const name of ["rounds", "min", "max"] as const) {
     const input = byId<HTMLInputElement>(`filter-${name}`);
     // Not while it's being typed in: the answer is to an older value.
-    if (document.activeElement !== input) input.value = filter[name] === null ? "" : String(filter[name]);
+    if (document.activeElement !== input)
+      input.value = filter[name] === null ? "" : String(filter[name]);
   }
   const parts = setParts(filter);
   const count = byId("filter-count");
   count.textContent = String(parts.length);
   count.hidden = !parts.length;
-  byId("filter-open").setAttribute("aria-label", parts.length ? `Filter, ${parts.length} set` : "Filter");
+  byId("filter-open").setAttribute(
+    "aria-label",
+    parts.length ? `Filter, ${parts.length} set` : "Filter",
+  );
   render(
     byId("filter-pills"),
     html`${parts.map(
@@ -174,7 +195,8 @@ function showFilter(filter: BoardFilter, matched: number | null): void {
   );
   const line = byId("matched");
   line.hidden = matched === null;
-  line.textContent = matched === null ? "" : `${num(matched)} ${matched === 1 ? "player" : "players"}`;
+  line.textContent =
+    matched === null ? "" : `${num(matched)} ${matched === 1 ? "player" : "players"}`;
 }
 
 /** The filter as the controls are set, in the order the API echoes it (`none`, then the tiers lowest first). */
@@ -189,7 +211,8 @@ function controlsQuery(): URLSearchParams {
     // What the API wouldn't take (a fraction, rounds below 1) is left out rather than failing the board.
     const typed = byId<HTMLInputElement>(`filter-${name}`).value.trim();
     const value = Math.trunc(Number(typed));
-    if (typed !== "" && Number.isFinite(value) && (name !== "rounds" || value >= 1)) query.set(name, String(value));
+    if (typed !== "" && Number.isFinite(value) && (name !== "rounds" || value >= 1))
+      query.set(name, String(value));
   }
   return query;
 }
@@ -226,10 +249,12 @@ async function leaderboardPage(): Promise<void> {
         board.players.length
           ? ladder(board.players, titled, board.changeDays)
           : page > 1
-          ? pastEnd(page, `?${inRegion()}${filter}`)
-          : html`<li><gb-empty>${
-              board.matched === null ? "No one has enough rated rounds for the leaderboard yet." : "No players match this filter."
-            }</gb-empty></li>`,
+            ? pastEnd(page, `?${inRegion()}${filter}`)
+            : html`<li><gb-empty>${
+                board.matched === null
+                  ? "No one has enough rated rounds for the leaderboard yet."
+                  : "No players match this filter."
+              }</gb-empty></li>`,
       );
       showFilter(board.filter, board.matched);
       byId("change-days").textContent = `${board.changeDays} days`;
@@ -240,12 +265,15 @@ async function leaderboardPage(): Promise<void> {
       // rating writes' (a minute behind at most), so the pages go at least as far as `hasMore` says.
       const players = board.matched ?? board.total;
       pager.pages =
-        players === null || !board.players.length ? 0 : Math.max(Math.ceil(players / board.pageSize), board.hasMore ? page + 1 : page);
+        players === null || !board.players.length
+          ? 0
+          : Math.max(Math.ceil(players / board.pageSize), board.hasMore ? page + 1 : page);
       pager.page = page;
       pager.hidden = page === 1 && !board.hasMore;
       if (!answered) {
         answered = true;
-        if (location.hash === "#me") document.getElementById("me")?.scrollIntoView({ block: "center" });
+        if (location.hash === "#me")
+          document.getElementById("me")?.scrollIntoView({ block: "center" });
         void jumpToMe(board.pageSize);
       }
     } catch (error) {
@@ -270,10 +298,11 @@ async function leaderboardPage(): Promise<void> {
   // Every change applies at once: Done only closes the box (a number being typed applies as it loses focus).
   byId("filter-done").addEventListener("click", () => byId<GbPopover>("filter-popover").hide());
   byId("filter-pills").addEventListener("click", (event) => {
-    const pill = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-clears]") : null;
+    const pill =
+      event.target instanceof Element ? event.target.closest<HTMLElement>("[data-clears]") : null;
     if (!pill) return;
     const query = new URLSearchParams(location.search);
-    for (const name of pill.dataset.clears!.split(",")) query.delete(name);
+    for (const name of defined(pill.dataset.clears).split(",")) query.delete(name);
     apply(query);
     byId("filter-open").focus();
   });

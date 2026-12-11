@@ -7,8 +7,20 @@ import { createLogger } from "../src/log";
 import { displayRating, duelChange, newRating, rateDuel, type Ratings } from "../src/rating/engine";
 import { readState } from "../src/rating/store";
 import { recomputeRatings } from "../src/rating/update";
-import { adminFetch, adminJson, get, historyTable, hoursAgo, matchId, matchLog, playerId, ratingsTable, uploadLog } from "./helpers";
+import {
+  adminFetch,
+  adminJson,
+  get,
+  historyTable,
+  hoursAgo,
+  matchId,
+  matchLog,
+  playerId,
+  ratingsTable,
+  uploadLog,
+} from "./helpers";
 import { handleSite } from "../src/site/handler";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -18,22 +30,55 @@ const hostToken = "host-token";
 beforeEach(async () => {
   // Storage is isolated per test file, not per test.
   const tables = [
-    "admin_actions", "duels", "events", "round_players", "rounds", "match_players", "rating_history", "ratings", "matches", "uploads", "aliases",
-    "players", "admins", "hosts",
+    "admin_actions",
+    "duels",
+    "events",
+    "round_players",
+    "rounds",
+    "match_players",
+    "rating_history",
+    "ratings",
+    "matches",
+    "uploads",
+    "aliases",
+    "players",
+    "admins",
+    "hosts",
   ];
   await db().batch([
     ...tables.map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL"),
-    db().prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)").bind(await sha256(adminToken)),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'eu host', ?, 'trusted', 'eu')").bind(await sha256(hostToken)),
+    db().prepare(
+      "UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL",
+    ),
+    db()
+      .prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)")
+      .bind(await sha256(adminToken)),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'eu host', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(hostToken)),
   ]);
 });
 
-const admin = <T = Record<string, unknown>>(path: string, body?: unknown, status?: number) => adminJson<T>(adminToken, path, body, undefined, status);
-const duel = (winner: string, loser: string, winnerScore = 15, loserScore = 10) => ({ winner, loser, winnerScore, loserScore });
+const admin = <T = Record<string, unknown>>(path: string, body?: unknown, status?: number) =>
+  adminJson<T>(adminToken, path, body, undefined, status);
+const duel = (winner: string, loser: string, winnerScore = 15, loserScore = 10) => ({
+  winner,
+  loser,
+  winnerScore,
+  loserScore,
+});
 
 interface Saved {
-  duels: { id: number; rated: boolean; winnerBefore: number; winnerAfter: number; loserBefore: number; loserAfter: number }[];
+  duels: {
+    id: number;
+    rated: boolean;
+    winnerBefore: number;
+    winnerAfter: number;
+    loserBefore: number;
+    loserAfter: number;
+  }[];
   newPlayers: string[];
   ratingsStale: boolean;
 }
@@ -43,7 +88,12 @@ async function save(region: string, duels: unknown[], newPlayers: string[] = [])
 }
 
 const display = async (name: string) =>
-  (await db().prepare("SELECT display FROM ratings WHERE player_id = ? AND board = 'eu'").bind(await playerId(name)).first<{ display: number }>())?.display;
+  (
+    await db()
+      .prepare("SELECT display FROM ratings WHERE player_id = ? AND board = 'eu'")
+      .bind(await playerId(name))
+      .first<{ display: number }>()
+  )?.display;
 
 describe("duelChange", () => {
   it("gives equal ratings 15-10 about ten each way", () => {
@@ -75,20 +125,39 @@ describe("rateDuel", () => {
       [1, newRating(defaults, playedAt)],
       [2, newRating(defaults, playedAt)],
     ]);
-    ratings.get(1)!.rounds = 7;
-    const before = { a: displayRating(ratings.get(1)!, defaults), b: displayRating(ratings.get(2)!, defaults), sigma: ratings.get(1)!.sigma };
-    const history = rateDuel(ratings, match, { winner: 1, loser: 2, winnerScore: 15, loserScore: 10, rated: true }, defaults);
+    required(ratings.get(1)).rounds = 7;
+    const before = {
+      a: displayRating(required(ratings.get(1)), defaults),
+      b: displayRating(required(ratings.get(2)), defaults),
+      sigma: required(ratings.get(1)).sigma,
+    };
+    const history = rateDuel(
+      ratings,
+      match,
+      { winner: 1, loser: 2, winnerScore: 15, loserScore: 10, rated: true },
+      defaults,
+    );
     expect(history.map((h) => h.playerId).sort()).toEqual([1, 2]);
-    const after = { a: displayRating(ratings.get(1)!, defaults), b: displayRating(ratings.get(2)!, defaults) };
+    const after = {
+      a: displayRating(required(ratings.get(1)), defaults),
+      b: displayRating(required(ratings.get(2)), defaults),
+    };
     expect(after.a).toBeGreaterThan(before.a);
     expect(after.b).toBeLessThanOrEqual(before.b);
-    expect(ratings.get(1)!.sigma).toBe(before.sigma);
-    expect(ratings.get(1)!.rounds).toBe(7);
+    expect(required(ratings.get(1)).sigma).toBe(before.sigma);
+    expect(required(ratings.get(1)).rounds).toBe(7);
   });
 
   it("changes nothing for a duel that isn't rated", () => {
     const ratings: Ratings = new Map();
-    expect(rateDuel(ratings, match, { winner: 1, loser: 2, winnerScore: 15, loserScore: 10, rated: false }, defaults)).toEqual([]);
+    expect(
+      rateDuel(
+        ratings,
+        match,
+        { winner: 1, loser: 2, winnerScore: 15, loserScore: 10, rated: false },
+        defaults,
+      ),
+    ).toEqual([]);
     expect(ratings.size).toBe(0);
   });
 
@@ -97,8 +166,16 @@ describe("rateDuel", () => {
       [1, newRating(defaults, playedAt)],
       [2, newRating(defaults, playedAt)],
     ]);
-    for (let i = 0; i < 40; i++) rateDuel(ratings, match, { winner: 1, loser: 2, winnerScore: 15, loserScore: 0, rated: true }, defaults);
-    expect(displayRating(ratings.get(2)!, defaults)).toBeGreaterThanOrEqual(defaults.displayFloor);
+    for (let i = 0; i < 40; i++)
+      rateDuel(
+        ratings,
+        match,
+        { winner: 1, loser: 2, winnerScore: 15, loserScore: 0, rated: true },
+        defaults,
+      );
+    expect(displayRating(required(ratings.get(2)), defaults)).toBeGreaterThanOrEqual(
+      defaults.displayFloor,
+    );
   });
 });
 
@@ -116,7 +193,14 @@ describe("checkDuels", () => {
 });
 
 describe("duelStats", () => {
-  const row = (id: number, won: boolean, opponent: number, score: number, opponentScore: number, change: number): PlayerDuelRow => ({
+  const row = (
+    id: number,
+    won: boolean,
+    opponent: number,
+    score: number,
+    opponentScore: number,
+    change: number,
+  ): PlayerDuelRow => ({
     id,
     playedAt: `2026-11-05T12:00:${String(60 - id).padStart(2, "0")}Z`,
     won,
@@ -129,8 +213,23 @@ describe("duelStats", () => {
 
   it("sums the record and finds who they beat most and who beat them most", () => {
     // Newest first.
-    const s = duelStats([row(1, true, 2, 15, 3, 12), row(2, true, 2, 15, 9, 8), row(3, false, 3, 12, 15, -9), row(4, true, 3, 15, 14, 5)], 30);
-    expect(s).toMatchObject({ wins: 3, losses: 1, score: 57, opponentScore: 41, ratingChange: 16, streak: { won: true, length: 2 } });
+    const s = duelStats(
+      [
+        row(1, true, 2, 15, 3, 12),
+        row(2, true, 2, 15, 9, 8),
+        row(3, false, 3, 12, 15, -9),
+        row(4, true, 3, 15, 14, 5),
+      ],
+      30,
+    );
+    expect(s).toMatchObject({
+      wins: 3,
+      losses: 1,
+      score: 57,
+      opponentScore: 41,
+      ratingChange: 16,
+      streak: { won: true, length: 2 },
+    });
     expect(s.beatMost).toMatchObject({ id: 2, wins: 2, losses: 0, change: 20 });
     expect(s.beatenByMost).toMatchObject({ id: 3, wins: 1, losses: 1 });
     expect(s.bestWin).toMatchObject({ id: 1, score: 15, opponentScore: 3 });
@@ -140,34 +239,57 @@ describe("duelStats", () => {
 describe("admin duels", () => {
   it("previews without writing, and refuses an unknown name unless it's added", async () => {
     await uploadLog(matchLog(), hostToken, hoursAgo(2));
-    const preview = await admin<{ duels: { rated: boolean }[]; newPlayers: string[] }>("duels/preview", { region: "eu", duels: [duel("Alpha", "Nachos")] });
+    const preview = await admin<{ duels: { rated: boolean }[]; newPlayers: string[] }>(
+      "duels/preview",
+      { region: "eu", duels: [duel("Alpha", "Nachos")] },
+    );
     expect(preview.newPlayers).toEqual(["Nachos"]);
-    expect(preview.duels[0]!.rated).toBe(true);
+    expect(required(preview.duels[0]).rated).toBe(true);
     expect(await db().prepare("SELECT COUNT(*) AS n FROM duels").first()).toEqual({ n: 0 });
-    expect((await adminFetch(adminToken, "duels", { region: "eu", duels: [duel("Alpha", "Nachos")] })).status).toBe(409);
+    expect(
+      (await adminFetch(adminToken, "duels", { region: "eu", duels: [duel("Alpha", "Nachos")] }))
+        .status,
+    ).toBe(409);
   });
 
   it("saves duels, rates them, and lists them on the Duels tab and the player's stats", async () => {
     await uploadLog(matchLog(), hostToken, hoursAgo(2));
     const alpha = await display("Alpha");
-    const res = await save("eu", [duel("Alpha", "Nachos", 15, 12), duel("Bravo", "Alpha", 15, 3)], ["Nachos"]);
+    const res = await save(
+      "eu",
+      [duel("Alpha", "Nachos", 15, 12), duel("Bravo", "Alpha", 15, 3)],
+      ["Nachos"],
+    );
     expect(res.ratingsStale).toBe(false);
     expect(res.duels).toHaveLength(2);
     // The new player starts where a new EU player does, and keeps the name as their alias.
     const nachos = await playerId("Nachos");
-    expect(await db().prepare("SELECT name_key FROM aliases WHERE player_id = ?").bind(nachos).first()).toEqual({ name_key: "nachos" });
-    const first = res.duels[0]!;
+    expect(
+      await db().prepare("SELECT name_key FROM aliases WHERE player_id = ?").bind(nachos).first(),
+    ).toEqual({ name_key: "nachos" });
+    const first = required(res.duels[0]);
     expect(first.winnerBefore).toBe(alpha);
-    expect(await display("Alpha")).toBe(res.duels[1]!.loserAfter);
+    expect(await display("Alpha")).toBe(required(res.duels[1]).loserAfter);
 
-    const list = await get<{ duels: { id: number; winner: { name: string }; winnerScore: number; loserScore: number }[]; hasMore: boolean }>("duels?region=eu");
+    const list = await get<{
+      duels: { id: number; winner: { name: string }; winnerScore: number; loserScore: number }[];
+      hasMore: boolean;
+    }>("duels?region=eu");
     expect(list.duels.map((d) => [d.winner.name, d.winnerScore, d.loserScore])).toEqual([
       ["Bravo", 15, 3],
       ["Alpha", 15, 12],
     ]);
-    const stats = await get<{ duels: number; wins: number; losses: number; score: number; opponentScore: number }>(`players/${await playerId("Alpha")}/duels?region=eu`);
+    const stats = await get<{
+      duels: number;
+      wins: number;
+      losses: number;
+      score: number;
+      opponentScore: number;
+    }>(`players/${await playerId("Alpha")}/duels?region=eu`);
     expect(stats).toMatchObject({ duels: 2, wins: 1, losses: 1, score: 18, opponentScore: 27 });
-    const vs = await get<{ duels: number }>(`players/${await playerId("Alpha")}/duels?region=eu&vs=${nachos}`);
+    const vs = await get<{ duels: number }>(
+      `players/${await playerId("Alpha")}/duels?region=eu&vs=${nachos}`,
+    );
     expect(vs.duels).toBe(1);
     // Other regions don't see them.
     expect((await get<{ duels: unknown[] }>("duels?region=na")).duels).toEqual([]);
@@ -176,13 +298,25 @@ describe("admin duels", () => {
   it("keeps duels out of matches, the feed, records and match pages", async () => {
     await uploadLog(matchLog(), hostToken, hoursAgo(2));
     const res = await save("eu", [duel("Alpha", "Bravo")]);
-    const id = res.duels[0]!.id;
-    expect((await get<{ matches: { id: number }[] }>("recent?region=eu")).matches.map((m) => m.id)).not.toContain(id);
-    expect((await get<{ matches: { id: number }[] }>(`players/${await playerId("Alpha")}/matches?region=eu`)).matches.map((m) => m.id)).not.toContain(id);
+    const id = required(res.duels[0]).id;
+    expect(
+      (await get<{ matches: { id: number }[] }>("recent?region=eu")).matches.map((m) => m.id),
+    ).not.toContain(id);
+    expect(
+      (
+        await get<{ matches: { id: number }[] }>(
+          `players/${await playerId("Alpha")}/matches?region=eu`,
+        )
+      ).matches.map((m) => m.id),
+    ).not.toContain(id);
     await get(`matches/${id}?region=eu`, 404);
-    expect(await db().prepare("SELECT feed_seq FROM matches WHERE id = ?").bind(id).first()).toEqual({ feed_seq: null });
+    expect(
+      await db().prepare("SELECT feed_seq FROM matches WHERE id = ?").bind(id).first(),
+    ).toEqual({ feed_seq: null });
     // The history marks the point as a duel.
-    const history = await get<{ points: { matchId: number; duel?: boolean }[] }>(`players/${await playerId("Alpha")}/history?region=eu`);
+    const history = await get<{ points: { matchId: number; duel?: boolean }[] }>(
+      `players/${await playerId("Alpha")}/history?region=eu`,
+    );
     expect(history.points.find((p) => p.matchId === id)?.duel).toBe(true);
     // The duel host isn't listed with the hosts.
     const hosts = await admin<{ hosts: { name: string }[] }>("hosts");
@@ -192,14 +326,22 @@ describe("admin duels", () => {
   it("rates every duel by default, however often a pair duels", async () => {
     await uploadLog(matchLog(), hostToken, hoursAgo(2));
     expect(defaults.duelPairDailyRatedLimit).toBe(0);
-    const res = await save("eu", Array.from({ length: 5 }, () => duel("Alpha", "Bravo")));
+    const res = await save(
+      "eu",
+      Array.from({ length: 5 }, () => duel("Alpha", "Bravo")),
+    );
     expect(res.duels.map((d) => d.rated)).toEqual(Array(5).fill(true));
   });
 
   it("with a daily limit, rates only the first duels of a pair a day", () => {
     const config = { ...defaults, duelPairDailyRatedLimit: 2 };
     const plan = planDuels(
-      [duel("Alpha", "Bravo"), duel("Bravo", "Alpha"), duel("Alpha", "Bravo"), duel("Alpha", "Charlie")],
+      [
+        duel("Alpha", "Bravo"),
+        duel("Bravo", "Alpha"),
+        duel("Alpha", "Bravo"),
+        duel("Alpha", "Charlie"),
+      ],
       new Map(),
       new Map(),
       new Map(),
@@ -217,11 +359,15 @@ describe("admin duels", () => {
     expect(rated.ratings).not.toEqual(before.ratings);
 
     const config = loadConfig(env);
-    await db().prepare("UPDATE rating_state SET stale_played_at = '', stale_match_id = 0, stale_since = '2026-01-01T00:00:00Z' WHERE board = 'eu'").run();
+    await db()
+      .prepare(
+        "UPDATE rating_state SET stale_played_at = '', stale_match_id = 0, stale_since = '2026-01-01T00:00:00Z' WHERE board = 'eu'",
+      )
+      .run();
     while (!(await recomputeRatings(db(), config, new Date(), log, "eu")).done);
     expect({ ratings: await ratingsTable(), history: await historyTable() }).toEqual(rated);
 
-    await admin(`matches/${res.duels[0]!.id}/void`, { reason: "Duel undone" });
+    await admin(`matches/${required(res.duels[0]).id}/void`, { reason: "Duel undone" });
     while (!(await recomputeRatings(db(), config, new Date(), log, "eu")).done);
     expect((await readState(db(), "eu")).staleFrom).toBeNull();
     expect({ ratings: await ratingsTable(), history: await historyTable() }).toEqual(before);
@@ -230,14 +376,37 @@ describe("admin duels", () => {
 
   it("refuses a duel as a tournament", async () => {
     const res = await save("eu", [duel("Alpha", "Bravo")], ["Alpha", "Bravo"]);
-    expect((await adminFetch(adminToken, `matches/${res.duels[0]!.id}/tournament`, { tournament: true })).status).toBe(409);
+    expect(
+      (
+        await adminFetch(adminToken, `matches/${required(res.duels[0]).id}/tournament`, {
+          tournament: true,
+        })
+      ).status,
+    ).toBe(409);
   });
 });
 
 describe("a player's recent list", () => {
-  type Page = { matches: { id: number }[]; duels: { id: number; won: boolean; score: number; opponentScore: number; opponent: { name: string } }[]; moreMatches?: boolean; hasMore?: boolean; nextBefore: number | null };
+  type Page = {
+    matches: { id: number }[];
+    duels: {
+      id: number;
+      won: boolean;
+      score: number;
+      opponentScore: number;
+      opponent: { name: string };
+    }[];
+    moreMatches?: boolean;
+    hasMore?: boolean;
+    nextBefore: number | null;
+  };
   const read = async (path: string, playerRecentMatches: number) =>
-    (await (await handleSite(new Request(`https://example.com/api/${path}`), db(), { ...defaults, playerRecentMatches }))!.json()) as Page;
+    await required(
+      await handleSite(new Request(`https://example.com/api/${path}`), db(), {
+        ...defaults,
+        playerRecentMatches,
+      }),
+    ).json<Page>();
 
   it("has their duels among their matches, by id", async () => {
     await uploadLog(matchLog({ key: "000000000001" }), hostToken, hoursAgo(3));
@@ -247,31 +416,62 @@ describe("a player's recent list", () => {
     const second = await matchId("000000000002");
     const page = await get<Page>(`players/${await playerId("Bravo")}`);
     expect(page.matches.map((m) => m.id)).toEqual([second, first]);
-    expect(page.duels).toEqual([expect.objectContaining({ id: d!.id, won: false, score: 7, opponentScore: 15, opponent: expect.objectContaining({ name: "Alpha" }) })]);
+    expect(page.duels).toEqual([
+      expect.objectContaining({
+        id: required(d).id,
+        won: false,
+        score: 7,
+        opponentScore: 15,
+        opponent: expect.objectContaining({ name: "Alpha" }),
+      }),
+    ]);
     expect(page.moreMatches).toBe(false);
   });
 
   it("pages matches and duels together, each page ending at its oldest id", async () => {
     await uploadLog(matchLog({ key: "000000000001" }), hostToken, hoursAgo(3));
     const match = await matchId("000000000001");
-    const [older, newer] = (await save("eu", [duel("Alpha", "Bravo"), duel("Bravo", "Alpha")])).duels;
+    const [older, newer] = (await save("eu", [duel("Alpha", "Bravo"), duel("Bravo", "Alpha")]))
+      .duels;
     const alpha = await playerId("Alpha");
     // A page of one: the newer duel, then the older, then the match below both.
     const first = await read(`players/${alpha}`, 1);
-    expect([first.matches.map((m) => m.id), first.duels.map((x) => x.id), first.moreMatches, first.nextBefore]).toEqual([[], [newer!.id], true, newer!.id]);
+    expect([
+      first.matches.map((m) => m.id),
+      first.duels.map((x) => x.id),
+      first.moreMatches,
+      first.nextBefore,
+    ]).toEqual([[], [required(newer).id], true, required(newer).id]);
     const rest = await read(`players/${alpha}/matches?before=${first.nextBefore}`, 1);
-    expect([rest.matches.map((m) => m.id), rest.duels.map((x) => x.id), rest.hasMore, rest.nextBefore]).toEqual([[match], [older!.id], false, null]);
+    expect([
+      rest.matches.map((m) => m.id),
+      rest.duels.map((x) => x.id),
+      rest.hasMore,
+      rest.nextBefore,
+    ]).toEqual([[match], [required(older).id], false, null]);
   });
 
   it("gives the next page's cursor when a page holds only duels", async () => {
     await uploadLog(matchLog({ key: "000000000001" }), hostToken, hoursAgo(3));
     const match = await matchId("000000000001");
-    const saved = (await save("eu", [duel("Alpha", "Bravo"), duel("Bravo", "Alpha"), duel("Alpha", "Bravo")])).duels;
+    const saved = (
+      await save("eu", [duel("Alpha", "Bravo"), duel("Bravo", "Alpha"), duel("Alpha", "Bravo")])
+    ).duels;
     const alpha = await playerId("Alpha");
     // Pages of two: two duels and no match, though there are more.
     const first = await read(`players/${alpha}/matches`, 2);
-    expect([first.matches, first.duels.map((x) => x.id), first.hasMore, first.nextBefore]).toEqual([[], [saved[2]!.id, saved[1]!.id], true, saved[1]!.id]);
+    expect([first.matches, first.duels.map((x) => x.id), first.hasMore, first.nextBefore]).toEqual([
+      [],
+      [required(saved[2]).id, required(saved[1]).id],
+      true,
+      required(saved[1]).id,
+    ]);
     const rest = await read(`players/${alpha}/matches?before=${first.nextBefore}`, 2);
-    expect([rest.matches.map((m) => m.id), rest.duels.map((x) => x.id), rest.hasMore, rest.nextBefore]).toEqual([[match], [saved[0]!.id], false, null]);
+    expect([
+      rest.matches.map((m) => m.id),
+      rest.duels.map((x) => x.id),
+      rest.hasMore,
+      rest.nextBefore,
+    ]).toEqual([[match], [required(saved[0]).id], false, null]);
   });
 });
