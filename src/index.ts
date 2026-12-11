@@ -20,7 +20,7 @@ import { updateRecords } from "./records/update";
 import { withSecurityHeaders } from "./security";
 import { handleSite } from "./site/handler";
 import { isPreviewAgent, pagePreview, previewPages, withPreview } from "./site/preview";
-import { handleBotSignups } from "./tourney/botSignups";
+import { handleBotSignups } from "./tourney/bot-signups";
 import { expireOld } from "./tourney/expiry";
 import { handleHostTourneyLobby, handleHostTourneys } from "./tourney/host";
 import { handleSignup } from "./tourney/signups";

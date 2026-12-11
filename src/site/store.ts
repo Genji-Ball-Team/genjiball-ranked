@@ -1,4 +1,4 @@
-import { workshopStringMax } from "./rankTags";
+import { workshopStringMax } from "./rank-tags";
 import type { FormRound, StoredHistoryRow } from "./history";
 import type { PlayerRating } from "../rating/engine";
 import { defined, required } from "../defined";
@@ -46,7 +46,7 @@ export interface LeaderboardRow extends RatingRow {
   displayBefore: number | null;
 }
 
-/** Which of the board's players a leaderboard page shows (src/site/boardFilter.ts), as SQL values. */
+/** Which of the board's players a leaderboard page shows (src/site/board-filter.ts), as SQL values. */
 export interface LeaderboardWhere {
   /** Display ratings in any of these `[from, below]` ranges (null for no bound); null for any. */
   tierRanges: [number | null, number | null][] | null;
@@ -639,7 +639,7 @@ export interface MatchDetail {
   /**
    * Each player's whole rating before the match (their last `rating_history` row before it in the
    * match's region), by player id; a player without one is left out. To replay the match's rounds
-   * (src/site/roundChanges.ts).
+   * (src/site/round-changes.ts).
    */
   ratingsBefore: Map<number, PlayerRating>;
 }

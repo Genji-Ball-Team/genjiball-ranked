@@ -2,7 +2,7 @@
 // still loading, rather than once it runs. `api()` (lib/api.ts) takes the answer for the same path;
 // a path no page asks for (the region changed once /api/server answered) is only a wasted read.
 
-import { boardQuery } from "./boardFilter";
+import { boardQuery } from "./board-filter";
 
 /** At most this many players: the chart tells three lines apart by stroke, and a fourth would be one too many. */
 export const compareMax = 3;

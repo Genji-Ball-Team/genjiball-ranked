@@ -3,7 +3,7 @@ import { sameRating, type StoredRating } from "./plan";
 /**
  * What a recompute would change on a leaderboard (#33): the stored ratings against the recomputed
  * ones, per player. Pure, like the engine: the dry-run recompute (`npm run ratings:dry-run`,
- * `./dryRun.ts`) reads both and asks here.
+ * `./dry-run.ts`) reads both and asks here.
  */
 
 /** A player's place on one side of the diff. */

@@ -5,7 +5,7 @@ import { dayMs, isoSeconds, secondsBefore } from "../time";
 import { nameKey } from "../upload/plan";
 import { capacityOf } from "../tourney/code";
 import { screenshotUrl, isScreenshotKey } from "../tourney/screenshot";
-import { countSignups, listSignupNames } from "../tourney/signupStore";
+import { countSignups, listSignupNames } from "../tourney/signup-store";
 import { signupSummary } from "../tourney/signups";
 import {
   countTourneyWins,
@@ -25,10 +25,10 @@ import { staleRegions } from "../rating/store";
 import { duelStats } from "../duels/plan";
 import { listDuels, listPlayerDuels, listPlayerDuelsBetween } from "../duels/store";
 import { displayRating, type RatingConfig } from "../rating/engine";
-import { roundChanges, type RoundChanges } from "./roundChanges";
+import { roundChanges, type RoundChanges } from "./round-changes";
 import { downsample, peakOf, recentForm, type HistoryConfig } from "./history";
-import { isOpen, parseBoardFilter, tierRanges, type BoardFilter } from "./boardFilter";
-import { rankTags, type RankTagsConfig } from "./rankTags";
+import { isOpen, parseBoardFilter, tierRanges, type BoardFilter } from "./board-filter";
+import { rankTags, type RankTagsConfig } from "./rank-tags";
 import { fetchTitles, pickTitles } from "./titles";
 import { gameTiers, nextTier, standing, tierOf } from "./standing";
 import {
@@ -316,7 +316,7 @@ function found(body: object | null, notFound: string): Response {
   return body ? Response.json(body) : fail(404, "not_found", notFound);
 }
 
-/** A leaderboard page, of the players `filter` picks (src/site/boardFilter.ts), each at their place on the whole board. */
+/** A leaderboard page, of the players `filter` picks (src/site/board-filter.ts), each at their place on the whole board. */
 async function leaderboard(
   db: D1Database,
   config: SiteConfig,

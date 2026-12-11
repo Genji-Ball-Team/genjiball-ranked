@@ -115,7 +115,7 @@ export async function readNewestRated(db: D1Database, board: string): Promise<Ma
 
 /**
  * The columns of a `CandidateMatch` (read with `toCandidate`): the recompute and the dry-run
- * recompute script (`src/rating/dryRun.ts`) read matches the same way.
+ * recompute script (`src/rating/dry-run.ts`) read matches the same way.
  */
 export const candidateColumns = `id, played_at AS playedAt, complete, rated_at IS NOT NULL AS rated, tournament,
   CASE WHEN duel = 1 THEN (SELECT json_object('winnerScore', d.winner_score, 'loserScore', d.loser_score, 'rated', d.rated,

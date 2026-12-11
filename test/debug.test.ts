@@ -4,7 +4,7 @@ import { handleAdmin } from "../src/admin/handler";
 import { defaults, loadConfig } from "../src/config";
 import { createLogger } from "../src/log";
 import { diffRatings } from "../src/rating/diff";
-import { countedMatches, dryRunDiff, dryRunSql, sqlRegion } from "../src/rating/dryRun";
+import { countedMatches, dryRunDiff, dryRunSql, sqlRegion } from "../src/rating/dry-run";
 import type { StoredRating } from "../src/rating/plan";
 import type { CandidateRow, KillRow, RoundRow } from "../src/rating/store";
 import { updateRatings } from "../src/rating/update";

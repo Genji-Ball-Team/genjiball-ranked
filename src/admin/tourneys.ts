@@ -8,7 +8,7 @@ import {
   isSignupChanged,
   listSignups,
   setSignupRemoved,
-} from "../tourney/signupStore";
+} from "../tourney/signup-store";
 import { signupSummary } from "../tourney/signups";
 import { flushScreenshotDeletions } from "../tourney/expiry";
 import {

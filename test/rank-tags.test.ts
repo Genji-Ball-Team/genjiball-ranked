@@ -2,7 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { defaults } from "../src/config";
 import { handleSite } from "../src/site/handler";
-import { rankTags, type RankTags } from "../src/site/rankTags";
+import { rankTags, type RankTags } from "../src/site/rank-tags";
 import type { RatingRow } from "../src/site/store";
 import { required } from "../src/defined";
 

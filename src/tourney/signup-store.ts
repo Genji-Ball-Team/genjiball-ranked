@@ -128,7 +128,7 @@ export interface SignupRow {
   removedAt: string | null;
   /** The admin who removed it. */
   removedBy: string | null;
-  /** The Discord user who signed up from the bot, or claimed the name (`./botSignups.ts`). */
+  /** The Discord user who signed up from the bot, or claimed the name (`./bot-signups.ts`). */
   discordUserId: string | null;
 }
 

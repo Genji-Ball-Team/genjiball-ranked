@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { defaults } from "../src/config";
 import { sha256 } from "../src/bytes";
 import { createLogger } from "../src/log";
-import { handleBotSignups } from "../src/tourney/botSignups";
+import { handleBotSignups } from "../src/tourney/bot-signups";
 import { adminJson, passThrough } from "./helpers";
 import { required } from "../src/defined";
 

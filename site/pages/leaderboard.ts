@@ -1,5 +1,5 @@
 // The leaderboard (index.html): the region's players by rating, in tier bands, a page at a time, and
-// the filter that picks which of them show (lib/boardFilter.ts).
+// the filter that picks which of them show (lib/board-filter.ts).
 import "@genji-ball-team/ui/button.js";
 import "@genji-ball-team/ui/chip.js";
 import "@genji-ball-team/ui/chip-select.js";
@@ -15,7 +15,7 @@ import type { GbPager } from "@genji-ball-team/ui/pager.js";
 import type { GbPopover } from "@genji-ball-team/ui/popover.js";
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import { api, inRegion, playerLink } from "../lib/api";
-import { boardParams, boardQuery } from "../lib/boardFilter";
+import { boardParams, boardQuery } from "../lib/board-filter";
 import { ago, date, num, rating, tierChip, tierName, title, winRate } from "../lib/format";
 import { byId, html, raw, render, type Html } from "../lib/html";
 import { loaded, pastEnd, showError } from "../lib/load";

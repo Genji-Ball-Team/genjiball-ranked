@@ -8,7 +8,7 @@ import type { ParsedMatch } from "../parser/types";
 import { rateNewMatches, rateNewQueries, type UpdateConfig } from "../rating/update";
 import { hourMs, isoSeconds } from "../time";
 import { roundLimitOf } from "../tourney/code";
-import { parseHostAfkHeader, type HostAfk } from "./hostAfk";
+import { parseHostAfkHeader, type HostAfk } from "./host-afk";
 import {
   matchRows,
   planUpload,
@@ -45,7 +45,7 @@ import { defined, required } from "../defined";
  * - `X-Region` (optional): the region the matches were hosted in (#47). Without it, the host's home
  *   region; a host with neither gets `no_region`.
  * - `X-Host-Afk` (optional): the rounds the host was AFK in, per match,
- *   `<matchKey>:<round>,<round>[;<matchKey>:...]` (`hostAfk.ts`). The host is dropped from their
+ *   `<matchKey>:<round>,<round>[;<matchKey>:...]` (`host-afk.ts`). The host is dropped from their
  *   rating. A match keeps the union of every upload's rounds.
  *
  * The response says what happened to each match in the file (`UploadResponse`).

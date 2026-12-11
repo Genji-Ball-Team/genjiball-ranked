@@ -41,7 +41,7 @@ export const publicReadRoutes: readonly string[] = [
 ];
 
 /**
- * The query parameters the public read routes read (src/site/handler.ts, src/site/boardFilter.ts),
+ * The query parameters the public read routes read (src/site/handler.ts, src/site/board-filter.ts),
  * by first path segment, in the order the edge cache's key lists them. Any other parameter changes
  * nothing in the answer, so it's left out of the key: `?x=1` doesn't cost a new set of D1 reads. A
  * route that starts reading a parameter adds it here, or every value of it gets the first one's answer.

@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { handleAdmin } from "../src/admin/handler";
-import { playerIdColumns, writeMerge } from "../src/admin/playerStore";
+import { playerIdColumns, writeMerge } from "../src/admin/player-store";
 import { isStale } from "../src/admin/store";
 import { defaults } from "../src/config";
 import { createLogger } from "../src/log";

@@ -4,7 +4,7 @@ import { fail, hasControlCharacter, notAllowed, positiveId, readJsonObject } fro
 import type { Logger } from "../log";
 import { hourMs, isoSeconds } from "../time";
 import { nameKey } from "../upload/plan";
-import { insertSignup, readSignupState, type SignupState } from "./signupStore";
+import { insertSignup, readSignupState, type SignupState } from "./signup-store";
 import { required } from "../defined";
 
 /**
@@ -142,7 +142,7 @@ async function readName(
   return typeof body === "string" ? { error: body } : checkName(body.name, config);
 }
 
-/** The trimmed in-game name, or what's wrong with it. Also checks the Discord bot's (`./botSignups.ts`). */
+/** The trimmed in-game name, or what's wrong with it. Also checks the Discord bot's (`./bot-signups.ts`). */
 export function checkName(
   name: unknown,
   config: Pick<Config, "playerNameMaxLength">,

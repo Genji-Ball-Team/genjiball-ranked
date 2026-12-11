@@ -294,7 +294,7 @@ Lobby mutations return `409 conflict` if another edit, replacement, expiry or lo
 
 ### Debug tools
 
-For finding out why a log was parsed, judged or rated the way it was (#33). Code: `src/admin/debug.ts`, `src/rating/dryRun.ts`, `scripts/ratings-dry-run.ts`. With `LOG_LEVEL=debug` the server also logs each uploaded match's action, status, rejection, review reasons, host AFK rounds (stored, and those that dropped the host) and skipped lines.
+For finding out why a log was parsed, judged or rated the way it was (#33). Code: `src/admin/debug.ts`, `src/rating/dry-run.ts`, `scripts/ratings-dry-run.ts`. With `LOG_LEVEL=debug` the server also logs each uploaded match's action, status, rejection, review reasons, host AFK rounds (stored, and those that dropped the host) and skipped lines.
 
 **Dry-run parse: `POST /api/admin/parse`.** The body is a log file, as with an upload, at most `maxUploadBytes` (past it, or empty, `upload` says the upload's `413`/`400` and nothing is parsed). It's parsed and planned exactly as an upload would be, through the same code, and nothing is written. Query, all optional:
 
@@ -353,7 +353,7 @@ curl -X POST "https://genjiball.us/api/admin/ratings/recompute?region=eu&from=45
 
 It rates nothing itself: the cron (every 10 minutes) recomputes `ratingMatchesPerRun` matches a run until it's done ([rating.md](rating.md), "Ratings in the database"), so the request stays inside the free plan's 10 ms of CPU. New matches are still rated meanwhile. `region` is required (`400` without it, or for one that isn't a region); the other region is never touched. `dryRun` gets a `400`: the dry run is a script. Use it after a rating config or engine change, or when the dry run finds drift.
 
-**Dry-run recompute: `npm run ratings:dry-run -- --region eu`.** On your computer, not in the Worker: a whole region from scratch doesn't fit a Worker's CPU time on the free plan. It reads the region's accepted matches, the rated rounds of those that count and the stored ratings with read-only `SELECT`s through `wrangler d1 execute`, rates them from scratch with the engine and the config of the checkout, and prints who would move. Nothing is written. Which matches count (accepted, complete or past `ratingIncompleteGraceHours`), their order (`played_at`, then id) and tournament weighting are the recompute's own: it shares `counts`, the match and round queries' columns and grouping, and the engine with the server (`src/rating/dryRun.ts`).
+**Dry-run recompute: `npm run ratings:dry-run -- --region eu`.** On your computer, not in the Worker: a whole region from scratch doesn't fit a Worker's CPU time on the free plan. It reads the region's accepted matches, the rated rounds of those that count and the stored ratings with read-only `SELECT`s through `wrangler d1 execute`, rates them from scratch with the engine and the config of the checkout, and prints who would move. Nothing is written. Which matches count (accepted, complete or past `ratingIncompleteGraceHours`), their order (`played_at`, then id) and tournament weighting are the recompute's own: it shares `counts`, the match and round queries' columns and grouping, and the engine with the server (`src/rating/dry-run.ts`).
 
 | Option                 |                                                                                                                                                             |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -465,7 +465,7 @@ Body `{ "name": "Kenzo" }`: spaces around it dropped, at most `playerNameMaxLeng
 
 ## Discord bot sign-ups: `/api/bot/tourneys/:id/signups`
 
-The Discord bot's Register and Unregister buttons sign players up here, so the Tourneys page and Discord show one list (Genji-Ball-Team/Discord-Bot). Behind the bot's token: `Authorization: Bearer <BOT_TOKEN>` (a wrangler secret, [deployment.md](deployment.md)); `401 unauthorized` without it, and for everyone while it isn't set. Private: no CORS, `Cache-Control: no-store`. Code: `src/tourney/botSignups.ts`.
+The Discord bot's Register and Unregister buttons sign players up here, so the Tourneys page and Discord show one list (Genji-Ball-Team/Discord-Bot). Behind the bot's token: `Authorization: Bearer <BOT_TOKEN>` (a wrangler secret, [deployment.md](deployment.md)); `401 unauthorized` without it, and for everyone while it isn't set. Private: no CORS, `Cache-Control: no-store`. Code: `src/tourney/bot-signups.ts`.
 
 | Route                                                 | Does                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -500,7 +500,7 @@ The bot's `GET /titles` answers `{ titles: [{ playerId, region, title }] }`; mal
 
 ## Rank tags: `GET /api/rank-tags?region=eu`
 
-What the host tool builds the game's `RANKS - generated` rule from (GenjiBall-CE [`docs/rank-tags.md`](https://github.com/Genji-Ball-Team/GenjiBall-CE/blob/v1.3.3R/docs/rank-tags.md)), from the ratings of the region the host hosts in (`?region=`, the first of `regions` without it; the answer's `region` says which). Public, cached for `rankTagsCacheSeconds` (1 h). Code: `src/site/rankTags.ts`.
+What the host tool builds the game's `RANKS - generated` rule from (GenjiBall-CE [`docs/rank-tags.md`](https://github.com/Genji-Ball-Team/GenjiBall-CE/blob/v1.3.3R/docs/rank-tags.md)), from the ratings of the region the host hosts in (`?region=`, the first of `regions` without it; the answer's `region` says which). Public, cached for `rankTagsCacheSeconds` (1 h). Code: `src/site/rank-tags.ts`.
 
 ```json
 {

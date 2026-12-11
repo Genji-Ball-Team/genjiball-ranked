@@ -7,7 +7,7 @@ import {
   parseHostAfkHeader,
   unionRounds,
   withHostAfk,
-} from "../src/upload/hostAfk";
+} from "../src/upload/host-afk";
 import { planUpload, type StoredCopy } from "../src/upload/plan";
 import example from "./fixtures/ranked-log-example.txt?raw";
 import { required } from "../src/defined";

@@ -1,6 +1,6 @@
 import type { Config } from "../config";
 import type { ParsedMatch } from "../parser/types";
-import { dropsHost, unionRounds, withHostAfk, type HostAfk } from "./hostAfk";
+import { dropsHost, unionRounds, withHostAfk, type HostAfk } from "./host-afk";
 
 /**
  * What an upload does to the database, decided before anything is written. Pure: the endpoint

@@ -6,7 +6,7 @@
 // It reads the region's accepted matches, their rated rounds and the stored ratings with read-only
 // SELECTs through `wrangler d1 execute` (local D1 by default, `--remote` for the deployed one), rates
 // them from scratch here with the engine and the config in this checkout, and prints who would move.
-// The queries and the logic are the server's (src/rating/dryRun.ts). Bundled by esbuild (see
+// The queries and the logic are the server's (src/rating/dry-run.ts). Bundled by esbuild (see
 // package.json), so it can import src/ directly.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { defaults } from "../src/config";
 import type { PlayerDiff } from "../src/rating/diff";
-import { countedMatches, dryRunDiff, dryRunSql, sqlRegion } from "../src/rating/dryRun";
+import { countedMatches, dryRunDiff, dryRunSql, sqlRegion } from "../src/rating/dry-run";
 import { regionRatingConfig } from "../src/rating/engine";
 import type { StoredRating } from "../src/rating/plan";
 import type { CandidateRow, KillRow, RoundRow } from "../src/rating/store";

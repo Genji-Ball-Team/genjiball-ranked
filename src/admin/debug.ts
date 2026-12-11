@@ -21,7 +21,7 @@ import { actionStatement, findHostById } from "./store";
 /**
  * Debug tools for admins (#33, docs/api.md "Debug tools"): what the server makes of a log file,
  * writing nothing, and a recompute of one region's ratings. The dry-run recompute runs outside the
- * Worker: `npm run ratings:dry-run` (`src/rating/dryRun.ts`).
+ * Worker: `npm run ratings:dry-run` (`src/rating/dry-run.ts`).
  */
 
 /** `?name=1` / `true` on, `0` / `false` / left out off. */
