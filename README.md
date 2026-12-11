@@ -29,7 +29,8 @@ Rating recomputation processes 100 matches per run by default, intended for the 
 | Command                                                            | Use                                                                                                                 |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `npm run dev`                                                      | Run the Worker and website locally                                                                                  |
-| `npm run check`                                                    | Typecheck, lint and test. What CI runs                                                                              |
+| `npm run check`                                                    | Typecheck (TypeScript 7), lint (Prettier, Oxlint, file sizes) and test. What CI runs                                |
+| `npm run format`                                                   | Format the repo with Prettier                                                                                       |
 | `npm test`                                                         | Tests only: Vitest in the Workers runtime with a local D1, then the Node tests for the browser scripts              |
 | `npm run db:migrate:local`                                         | Apply migrations to the local D1                                                                                    |
 | `npm run admin:token -- <name>`                                    | Make an admin token, and the SQL file that adds the admin                                                           |

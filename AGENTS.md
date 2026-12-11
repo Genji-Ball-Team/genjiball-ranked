@@ -9,11 +9,20 @@ The ranked server: one Cloudflare Worker (TypeScript) that serves the API and th
 | `npm ci`                   | Install                                                                           |
 | `npm run dev`              | Run locally with a local D1                                                       |
 | `npm run check`            | Typecheck, lint and test. What CI runs. **It must pass before a change is done.** |
+| `npm run format`           | Prettier over the repo                                                            |
 | `npm run db:migrate:local` | Apply migrations to the local D1                                                  |
 
 Tests run inside the Workers runtime (`@cloudflare/vitest-pool-workers`) with every migration applied, so a test can use `env.DB` directly. The `compatibility_date` in `wrangler.toml` can't be newer than the runtime in the installed wrangler supports, or the tests fail to start.
 
 The website is TypeScript and HTML in `site/`, built into `public/` (`scripts/build-site.mjs`): the pages are `site/html/`, and their scripts and styles get hashed names. The region head script and the banners also have Node tests (`test/*.node.mjs`), bundled with esbuild and run with browser globals stubbed. `npm run test` runs both suites.
+
+## Code style
+
+Follow the team's [STYLE.md](https://github.com/Genji-Ball-Team/.github/blob/main/STYLE.md); `@genji-ball-team/style` holds the config, so it's the same in every repo. `npm run check` typechecks with TypeScript 7 (the Worker, `site/` and `scripts/`, each with its own tsconfig) and lints with Prettier, Oxlint (`oxlint.config.ts`, type-aware rules included) and `gb-size`. `npm install` adds a pre-commit hook that runs them on the staged files.
+
+- No `!`: `defined(x)` (`src/defined.ts`, `site/lib/defined.ts`) when the code makes sure a value isn't undefined, `required(x)` when it can't be null either. Both throw, since a missing value there is a bug.
+- Files over 600 lines are listed in `.size-exceptions`, to be split. Nothing new goes on it.
+- `site/html/` and the ``html`...` `` templates aren't reformatted by Prettier: they're the markup the pages serve.
 
 ## Config: no magic numbers
 

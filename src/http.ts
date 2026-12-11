@@ -75,7 +75,7 @@ export function pageNumber(value: string | null): number | null {
 }
 
 /** Whether the text has a control character (a tab, a newline, ...): none are in a game name, and they'd garble the lists. */
-// eslint-disable-next-line no-control-regex
+// oxlint-disable-next-line eslint/no-control-regex
 export const hasControlCharacter = (text: string): boolean => /[\u0000-\u001f\u007f]/.test(text);
 
 /** The token of `Authorization: Bearer <token>`, or null. */
