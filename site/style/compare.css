@@ -2,7 +2,13 @@
    head and the chart. Players are told apart by name, not colour. */
 .picker { max-width: 20rem; margin-block: 20px 24px; }
 .compare { margin-block-end: 8px; }
-.compare gb-skeleton { margin-block-end: 6px; }
+/* The names, then a placeholder for each of the table's twelve rows, each the row's height. */
+.compare gb-skeleton { min-block-size: 43px; margin-block-end: 6px; }
+.compare gb-skeleton.thead { min-block-size: 66px; }
+@media (max-width: 640px) {
+  .compare gb-skeleton { min-block-size: 40px; }
+  .compare gb-skeleton.thead { min-block-size: 57px; }
+}
 .compare .scroll { overflow-x: auto; }
 .versus { width: 100%; border-collapse: collapse; }
 .versus th, .versus td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
