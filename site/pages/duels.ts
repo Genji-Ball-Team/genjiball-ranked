@@ -54,7 +54,6 @@ async function duelsList(): Promise<void> {
   const box = byId("duels");
   // A player's duel stats: the search's results lead there.
   const search = byId<GbSearch>("find-duels");
-  search.hidden = false;
   findPlayers(search, (id) => duelsLink(id));
   try {
     const d = await api<Duels>(`duels?${inRegion()}`);
@@ -105,6 +104,8 @@ function rival(label: string, o: PlayerDuels["beatMost"]): Html {
 
 async function playerStats(id: string): Promise<void> {
   const box = byId("duels");
+  // The search is the list's: in the HTML from the start, as most visits are to the list.
+  byId("find-duels").hidden = true;
   byId("stats-view").hidden = false;
   byId("about").hidden = false;
   try {
