@@ -164,6 +164,19 @@ function signOut(message: string | null = null): void {
 }
 app.signOut = signOut;
 
+// Signing in failed for another reason than the token (a 500, the network, /api/server): the token
+// is kept, in this tab and in the box, so "Sign in" (or reloading) tries it again. A 401 signs out
+// in api() before this runs.
+function signInFailed(error: unknown): void {
+  if (!app.token) return;
+  byId("app").hidden = true;
+  byId("signin").hidden = false;
+  byId<HTMLInputElement>("token").value = app.token;
+  const box = byId("signin-error");
+  box.textContent = `Couldn't sign in: ${messageOf(error)}. Try again.`;
+  box.hidden = false;
+}
+
 byId<HTMLFormElement>("signin-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const input = byId<HTMLInputElement>("token");
@@ -173,9 +186,7 @@ byId<HTMLFormElement>("signin-form").addEventListener("submit", (event) => {
   input.value = "";
   button.setAttribute("busy", "");
   signIn()
-    .catch((e: unknown) => {
-      if (app.token) signOut(messageOf(e));
-    })
+    .catch(signInFailed)
     .finally(() => button.removeAttribute("busy"));
 });
 byId("signin-button").addEventListener("click", () => byId<HTMLFormElement>("signin-form").requestSubmit());
@@ -202,5 +213,5 @@ site.server
   })
   .catch(() => undefined);
 
-if (app.token) signIn().catch((e: unknown) => signOut(messageOf(e)));
+if (app.token) signIn().catch(signInFailed);
 else signOut();
