@@ -1,0 +1,9 @@
+package-lock.json
+# The website's build (scripts/build-site.mjs), and wrangler's state.
+public/
+.wrangler/
+# The log fixtures are the spec's example logs, copied unchanged.
+test/fixtures/
+# The pages are served as they are, so reformatting them changes what every visitor gets: format
+# them in a change of their own that's checked in a browser.
+site/html/
