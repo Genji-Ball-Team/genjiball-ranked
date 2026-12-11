@@ -48,7 +48,9 @@ body { display: flex; flex-direction: column; border-top: 3px solid var(--green)
 .regions { flex: none; }
 .top gb-nav { margin-inline-start: auto; min-width: 0; }
 
-main { flex: 1; padding-block: 32px 48px; }
+/* At least the screen under the header (3px strip, 57px bar), so the footer starts below the fold
+   rather than showing in the first paint and being pushed down as the page loads. */
+main { flex: 1; min-block-size: calc(100svh - 60px); padding-block: 32px 48px; }
 
 /* A page's heading, with what it's about (a grey region chip) beside it and its search on the right. */
 .headline { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-block-end: 16px; }
