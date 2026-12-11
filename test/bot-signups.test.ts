@@ -151,6 +151,44 @@ describe("the bot's sign-ups", () => {
     expect(await pageNames(id)).toEqual(["Tidal"]);
   });
 
+  it("answers conflict, not a 500, when the user signs up meanwhile while claiming a name", async () => {
+    const id = await newTourney();
+    await pageSignUp(id, "Kenzo");
+    const post = (name: string, database: D1Database) =>
+      handleBotSignups(
+        new Request(`${site}/api/bot/tourneys/${id}/signups`, {
+          method: "POST",
+          body: JSON.stringify({ signups: [{ discordUserId: kenzo, name }] }),
+          headers: { Authorization: `Bearer ${botToken}` },
+        }),
+        database,
+        defaults,
+        botToken,
+        createLogger("error"),
+      );
+    // Between this claim's read and its write, the same user signs up under another name.
+    let batches = 0;
+    const racing = new Proxy(db(), {
+      get(target, prop) {
+        if (prop === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            if (++batches === 2) expect((await post("Kenzo2", target)).status).toBe(201);
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const res = await post("Kenzo", racing);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Registered;
+    expect(statuses(body)).toEqual(["conflict"]);
+    expect(body.signups.count).toBe(2);
+    const linked = await db().prepare("SELECT name FROM tourney_signups WHERE tourney_id = ? AND discord_user_id = ?").bind(id, kenzo).all();
+    expect(linked.results).toEqual([{ name: "Kenzo2" }]);
+  });
+
   it("lets a Discord user claim a name signed up from the page, but not another Discord user's", async () => {
     const id = await newTourney();
     await pageSignUp(id, "Kenzo");
