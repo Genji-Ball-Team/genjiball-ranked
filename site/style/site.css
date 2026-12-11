@@ -351,9 +351,11 @@ gb-chip.void { color: var(--down); }
 @media (max-width: 640px) {
   .top, main, .foot { padding-inline: 16px; }
   main { padding-block-start: 24px; }
-  body:has(.tabbar) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-  body:has(.tabbar) .top gb-nav, body:has(.tabbar) .find { display: none; }
-  body:has(.tabbar) .regions { margin-inline-start: auto; }
+  /* Every page but admin gets the tab bar (shell.ts), so its room is kept and the header's nav and
+     search are hidden from the first paint, not once the script has built the bar. */
+  body:not(.admin) { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  body:not(.admin) .top gb-nav, body:not(.admin) .find { display: none; }
+  body:not(.admin) .regions { margin-inline-start: auto; }
   /* The tab bar: the nav's look (muted, the current one in `fg` with a green icon), in thumb reach. */
   .tabbar {
     position: fixed; inset: auto 0 0; z-index: 10; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px;
