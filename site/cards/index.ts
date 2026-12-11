@@ -10,8 +10,8 @@ import type { ShareCard } from "./types";
 
 type Draw<T, P extends string> = (
   ctx: CanvasRenderingContext2D,
-  W: number,
-  H: number,
+  cardWidth: number,
+  cardHeight: number,
   card: T,
   tall: boolean,
   on: Show<P>,
@@ -44,9 +44,11 @@ export function drawCard(
   tall: boolean,
   picked: readonly string[],
 ): void {
-  const { width: W, height: H } = ctx.canvas;
+  const { width: cardWidth, height: cardHeight } = ctx.canvas;
   const s: Style = styles[style];
-  if (card.kind === "player") s.playerCard(ctx, W, H, card, tall, showFor(card, picked));
-  else if (card.kind === "match") s.matchCard(ctx, W, H, card, tall, showFor(card, picked));
-  else s.compareCard(ctx, W, H, card, tall, showFor(card, picked));
+  if (card.kind === "player")
+    s.playerCard(ctx, cardWidth, cardHeight, card, tall, showFor(card, picked));
+  else if (card.kind === "match")
+    s.matchCard(ctx, cardWidth, cardHeight, card, tall, showFor(card, picked));
+  else s.compareCard(ctx, cardWidth, cardHeight, card, tall, showFor(card, picked));
 }
