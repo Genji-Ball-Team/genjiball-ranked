@@ -1,7 +1,9 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { listPlayerDuelsBetween } from "../src/duels/store";
+import { defaults } from "../src/config";
 import { readHistory, readRatingsBefore } from "../src/rating/store";
+import { readRecordsInput } from "../src/records/store";
 import { listFormRounds, listRatedRegions, listRivals } from "../src/site/store";
 
 /**
@@ -30,6 +32,26 @@ function counting() {
         },
       };
     },
+  } as unknown as D1Database;
+  return { db: wrapped, counter };
+}
+
+/** `env.DB` that adds up the rows every statement read, alone (`.all()`) or in a batch. */
+function countingAll() {
+  const counter = { rows: 0 };
+  const count = <T extends { meta: { rows_read: number } }>(result: T): T => {
+    counter.rows += result.meta.rows_read;
+    return result;
+  };
+  const wrapped = {
+    prepare: (sql: string) => ({
+      bind: (...values: unknown[]) => {
+        const bound = db().prepare(sql).bind(...values);
+        const all = bound.all.bind(bound);
+        return Object.assign(bound, { all: async () => count(await all()) });
+      },
+    }),
+    batch: async (statements: D1PreparedStatement[]) => (await db().batch(statements)).map(count),
   } as unknown as D1Database;
   return { db: wrapped, counter };
 }
@@ -142,6 +164,33 @@ describe("reads stay small", () => {
     // About 400 pairs and the shown names: the window functions read each pair about 4 times.
     expect(counter.rows).toBeLessThan(450);
     expect(await listRivals(db(), "eu", 2, 5)).toEqual({ mostEliminated: [], mostEliminatedBy: [], eliminations: { kills: 0, deaths: 0 } });
+  });
+
+  it("ranks the career records from one read of the board's ratings, as the sorts did", async () => {
+    // 3,000 rated players: ties, zeros, and a different order for each column.
+    await db()
+      .prepare("UPDATE ratings SET best_streak = (player_id * 7) % 23, rounds = (player_id * 11) % 997, wins = (player_id * 3) % 101 WHERE board = 'eu'")
+      .run();
+    const top = defaults.recordsTop;
+    // The queries it replaces, for the expected answer.
+    const career = async (column: string) =>
+      (
+        await db()
+          .prepare(
+            `SELECT r.${column} AS value, r.player_id AS id, p.name FROM ratings r JOIN players p ON p.id = r.player_id
+             WHERE r.board = 'eu' AND r.${column} > 0 ORDER BY r.${column} DESC, r.player_id LIMIT ?1`,
+          )
+          .bind(top)
+          .all<{ value: number; id: number; name: string }>()
+      ).results.map(({ value, id, name }) => ({ value, player: { id, name } }));
+    const { db: counted, counter } = countingAll();
+    const input = await readRecordsInput(counted, "eu", "2026-01-01", new Date("2026-02-01T00:00:00Z"), defaults);
+    expect(input.records.winStreak).toEqual(await career("best_streak"));
+    expect(input.records.mostRounds).toEqual(await career("rounds"));
+    expect(input.records.mostWins).toEqual(await career("wins"));
+    expect(input.records.mostRounds).toHaveLength(top);
+    // The board once, and the holders' names: a sort per column read it about 5 times.
+    expect(counter.rows).toBeLessThan(4000);
   });
 
   it("finds a player's duels among a page of their matches from that id range only", async () => {
