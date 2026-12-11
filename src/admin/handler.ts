@@ -1,6 +1,6 @@
 import { queryBudget } from "../budget";
 import { sha256 } from "../bytes";
-import { bearerToken, fail, notAllowed, positiveId } from "../http";
+import { askedRegion, bearerToken, fail, notAllowed, positiveId } from "../http";
 import type { Logger } from "../log";
 import { ratingVersionStatement, staleFromMatchesStatement } from "../rating/store";
 import { isoSeconds } from "../time";
@@ -81,8 +81,9 @@ export async function handleAdmin(request: Request, database: D1Database, proofs
         const params = new URL(request.url).searchParams;
         const status = params.get("status") ?? "review";
         if (!(statuses as string[]).includes(status)) return fail(400, "bad_request", `status must be one of ${statuses.join(", ")}`);
-        const region = params.has("region") ? regionField(params.get("region"), config, "region") : null;
-        return Response.json({ matches: await listMatches(db, status as MatchStatus, region, config.adminListLimit) });
+        const region = askedRegion(request, config.regions, { missing: "none" });
+        if (region instanceof Response) return region;
+        return Response.json({ matches: await listMatches(db, status as MatchStatus, region?.id ?? null, config.adminListLimit) });
       }
       if (id !== null && path.length === 2) {
         if (method !== "GET") return notAllowed("GET");
@@ -325,10 +326,11 @@ async function importLegacy(ctx: Context, request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const hostId = positiveId(params.get("host"));
   if (hostId === null) throw new BadRequest("host=<host id> is required");
-  const asked = params.has("region") ? regionField(params.get("region"), ctx.config, "region") : null;
+  const asked = askedRegion(request, ctx.config.regions, { missing: "none" });
+  if (asked instanceof Response) return asked;
   const host = await findHostById(ctx.db, hostId);
   if (!host) return fail(404, "not_found", "No such host");
-  const region = asked ?? host.region;
+  const region = asked?.id ?? host.region;
   if (!region) throw new BadRequest("The host has no home region: add region=<region>");
 
   const bytes = await readBody(request, ctx.config);

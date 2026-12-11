@@ -1,13 +1,13 @@
 import { sha256 } from "../bytes";
-import { findRegion, notARegion } from "../config";
-import { fail, positiveId } from "../http";
+import type { Region } from "../config";
+import { askedRegion, fail, positiveId } from "../http";
 import type { ParsedMatch } from "../parser/types";
 import { fromStart, staleFromStatement, stateRowStatement, type MatchRef } from "../rating/store";
 import { isoSeconds } from "../time";
 import { hostRegion, parseFile, planRegion, rateLimit, readBody, result, tourneyContext } from "../upload/handler";
 import { isRated, planUpload, type MatchPlan } from "../upload/plan";
 import { findStoredCopies, findUploadByHash, type Host } from "../upload/store";
-import { BadRequest, regionField, type Context } from "./request";
+import { BadRequest, type Context } from "./request";
 import { actionStatement, findHostById } from "./store";
 
 /**
@@ -57,12 +57,13 @@ export async function dryRunParse(ctx: Context, request: Request): Promise<Respo
 
   // The real handlers' checks, in their order: host, region and rate limit before the body.
   let region: string | null = null;
+  let asked: Region | null | Response;
   let stop: Simulated | null = null;
   if (legacy) {
     if (!host) stop = { status: 400, error: "bad_request", message: "host=<host id> is required" };
-    else if (rawRegion !== null && !findRegion(ctx.config.regions, rawRegion)) {
-      stop = { status: 400, error: "bad_request", message: notARegion(ctx.config.regions, "region") };
-    } else if (!(region = findRegion(ctx.config.regions, rawRegion)?.id ?? host.region)) {
+    else if ((asked = askedRegion(request, ctx.config.regions, { missing: "none" })) instanceof Response) {
+      stop = await simulated(asked);
+    } else if (!(region = asked?.id ?? host.region)) {
       stop = { status: 400, error: "bad_request", message: "The host has no home region: add region=<region>" };
     }
   } else if (host?.trust === "revoked") {
@@ -203,8 +204,9 @@ function fileWarnings(matches: readonly ParsedMatch[], graceHours: number): stri
 export async function recomputeRegion(ctx: Context, request: Request): Promise<Response> {
   const params = new URL(request.url).searchParams;
   if (params.has("dryRun")) throw new BadRequest("The dry run is a script now: npm run ratings:dry-run -- --region <region> (docs/api.md)");
-  if (!params.has("region")) throw new BadRequest("region is required");
-  const region = regionField(params.get("region"), ctx.config, "region");
+  const asked = askedRegion(request, ctx.config.regions, { missing: "required" });
+  if (asked instanceof Response) return asked;
+  const region = asked.id;
   const from = params.has("from") ? await recomputeFrom(ctx, params.get("from")!, region) : fromStart;
   const fromMatch = from === fromStart ? undefined : from.id;
 

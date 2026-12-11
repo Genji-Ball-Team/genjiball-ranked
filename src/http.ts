@@ -1,3 +1,5 @@
+import { findRegion, notARegion, type Region } from "./config";
+
 /** An API error: `{ "error": "<code>", "message": "<for people>" }` (docs/api.md). */
 export interface ApiError {
   error: string;
@@ -6,6 +8,38 @@ export interface ApiError {
 
 export function fail(status: number, error: string, message: string, headers?: Record<string, string>): Response {
   return Response.json({ error, message } satisfies ApiError, { status, headers });
+}
+
+/** Where `askedRegion` reads a request's region. */
+export interface RegionSource {
+  /**
+   * `query`: `?region=` (the default). `header`: `X-Region` (an upload, a lobby heartbeat).
+   * `either`: `?region=`, else `X-Region` (a host's tourney lobbies).
+   */
+  from?: "query" | "header" | "either";
+}
+
+/**
+ * The region a request asks for (#47): one of `regions`, or the `400 bad_request` for one that isn't
+ * (its message names `X-Region` when that's all that's read, else `region`). Without one, `missing`
+ * says what it is: the first region (`first`, the default for a public read), null (`none`: every
+ * region, or the host's home region, as the route documents), or a `400` (`required`).
+ */
+export function askedRegion(request: Request, regions: readonly Region[], options?: RegionSource & { missing?: "first" | "required" }): Region | Response;
+export function askedRegion(request: Request, regions: readonly Region[], options: RegionSource & { missing: "none" }): Region | null | Response;
+export function askedRegion(
+  request: Request,
+  regions: readonly Region[],
+  { from = "query", missing = "first" }: RegionSource & { missing?: "first" | "none" | "required" } = {},
+): Region | null | Response {
+  const query = from === "header" ? null : new URL(request.url).searchParams.get("region");
+  const asked = query ?? (from === "query" ? null : request.headers.get("X-Region"));
+  const field = from === "header" ? "X-Region" : "region";
+  if (asked === null) {
+    if (missing === "first") return regions[0]!;
+    return missing === "none" ? null : fail(400, "bad_request", `${field} is required`);
+  }
+  return findRegion(regions, asked) ?? fail(400, "bad_request", notARegion(regions, field));
 }
 
 /** The 405 for a method the route doesn't take. `allow` is the `Allow` header: `GET, POST`. */

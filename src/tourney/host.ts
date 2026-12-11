@@ -1,5 +1,5 @@
-import { findRegion, notARegion, type Config, type Region } from "../config";
-import { fail, notAllowed } from "../http";
+import type { Config, Region } from "../config";
+import { askedRegion, fail, notAllowed } from "../http";
 import type { Logger } from "../log";
 import { isoSeconds } from "../time";
 import { authHost } from "../upload/handler";
@@ -91,11 +91,8 @@ function refuse(lobby: HostLobbyRow, host: Host, region: Region | null): Respons
 }
 
 /** The region the host asked for (`?region=`, else `X-Region`), null for none, or a 400 for an unknown one. */
-function requestedRegion(request: Request, config: Pick<Config, "regions">): Region | null | Response {
-  const asked = new URL(request.url).searchParams.get("region") ?? request.headers.get("X-Region");
-  if (asked === null) return null;
-  return findRegion(config.regions, asked) ?? fail(400, "bad_request", notARegion(config.regions, "region"));
-}
+const requestedRegion = (request: Request, config: Pick<Config, "regions">): Region | null | Response =>
+  askedRegion(request, config.regions, { from: "either", missing: "none" });
 
 /** A lobby as its host sees it. `code` is null outside the code window. */
 export function hostLobbyView(l: HostLobbyRow, config: CodeConfig, now: Date) {

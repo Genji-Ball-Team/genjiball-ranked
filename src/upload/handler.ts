@@ -1,6 +1,6 @@
 import { gzip, sha256 } from "../bytes";
-import { findRegion, notARegion, type Config, type Region } from "../config";
-import { bearerToken, fail, notAllowed, readLimited } from "../http";
+import { findRegion, type Config, type Region } from "../config";
+import { askedRegion, bearerToken, fail, notAllowed, readLimited } from "../http";
 import type { Logger } from "../log";
 import { parseLegacyLog } from "../parser/legacy";
 import { parseLog } from "../parser/parse";
@@ -171,10 +171,9 @@ export async function handleHostMatches(request: Request, db: D1Database, config
  * for an `X-Region` that isn't a region, `422 no_region` with neither. `what` ends the 422's message.
  */
 export function hostRegion(request: Request, host: Host, config: Pick<Config, "regions">, what: string): Region | Response {
-  const header = request.headers.get("X-Region");
-  const region = findRegion(config.regions, header ?? host.region);
-  if (header !== null && !region) return fail(400, "bad_request", notARegion(config.regions, "X-Region"));
-  return region ?? fail(422, "no_region", `This host has no home region: send the region ${what} as X-Region`);
+  const asked = askedRegion(request, config.regions, { from: "header", missing: "none" });
+  if (asked instanceof Response) return asked;
+  return asked ?? findRegion(config.regions, host.region) ?? fail(422, "no_region", `This host has no home region: send the region ${what} as X-Region`);
 }
 
 /**
