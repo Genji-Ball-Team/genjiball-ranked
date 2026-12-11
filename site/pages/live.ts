@@ -77,7 +77,8 @@ async function livePage(): Promise<void> {
       if (now === shown) updateTimes(box);
       else loaded(box, lobbyRows(lobbies));
       shown = now;
-      byId("checked").textContent = `Checked ${new Date().toLocaleTimeString(undefined, { timeStyle: "short" })}.`;
+      byId("checked").textContent =
+        `Checked ${new Date().toLocaleTimeString(undefined, { timeStyle: "short" })}.`;
     } catch (error) {
       if (ask !== asked) return;
       if (shown !== "error") showError(box, error, "lobby list");

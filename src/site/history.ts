@@ -53,7 +53,8 @@ export function downsample<T extends HistoryPoint>(points: readonly T[], max: nu
   if (!picked.includes(peak)) {
     // The nearest picked point inside the ends: the first and the last stay.
     let nearest = 1;
-    for (let i = 1; i < size - 1; i++) if (Math.abs(picked[i]! - peak) < Math.abs(picked[nearest]! - peak)) nearest = i;
+    for (let i = 1; i < size - 1; i++)
+      if (Math.abs(picked[i]! - peak) < Math.abs(picked[nearest]! - peak)) nearest = i;
     picked[nearest] = peak;
   }
   return [...new Set(picked)].sort((a, b) => a - b).map((i) => points[i]!);
@@ -62,7 +63,9 @@ export function downsample<T extends HistoryPoint>(points: readonly T[], max: nu
 /** Recent form from the player's newest rated rounds (`listFormRounds`), newest first. */
 export function recentForm(rounds: readonly FormRound[]) {
   const wins = rounds.filter((r) => r.position === 1).length;
-  const average = rounds.length ? rounds.reduce((sum, r) => sum + r.position, 0) / rounds.length : null;
+  const average = rounds.length
+    ? rounds.reduce((sum, r) => sum + r.position, 0) / rounds.length
+    : null;
   return {
     rounds: rounds.length,
     wins,

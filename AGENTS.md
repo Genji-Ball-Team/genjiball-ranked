@@ -4,12 +4,12 @@ The ranked server: one Cloudflare Worker (TypeScript) that serves the API and th
 
 ## Commands
 
-| Command | Use |
-|---|---|
-| `npm ci` | Install |
-| `npm run dev` | Run locally with a local D1 |
-| `npm run check` | Typecheck, lint and test. What CI runs. **It must pass before a change is done.** |
-| `npm run db:migrate:local` | Apply migrations to the local D1 |
+| Command                    | Use                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `npm ci`                   | Install                                                                           |
+| `npm run dev`              | Run locally with a local D1                                                       |
+| `npm run check`            | Typecheck, lint and test. What CI runs. **It must pass before a change is done.** |
+| `npm run db:migrate:local` | Apply migrations to the local D1                                                  |
 
 Tests run inside the Workers runtime (`@cloudflare/vitest-pool-workers`) with every migration applied, so a test can use `env.DB` directly. The `compatibility_date` in `wrangler.toml` can't be newer than the runtime in the installed wrangler supports, or the tests fail to start.
 
@@ -49,11 +49,11 @@ The format the game writes is defined in GenjiBall-CE's [`docs/ranked-log.md`](h
 
 Ranked spans three repos in the Genji-Ball-Team org, cloned side by side in the same parent folder:
 
-| Repo | What it is |
-|---|---|
-| `GenjiBall-CE` | The game. Ranked logging and the log format spec are on its `v1.3.3R` branch |
-| `genjiball-ranked` (this one) | Cloudflare Worker: upload API, log parser, ratings, website |
-| `genjiball-host-tool` | Tauri app: watches the host's Workshop log folder and uploads matches |
+| Repo                          | What it is                                                                   |
+| ----------------------------- | ---------------------------------------------------------------------------- |
+| `GenjiBall-CE`                | The game. Ranked logging and the log format spec are on its `v1.3.3R` branch |
+| `genjiball-ranked` (this one) | Cloudflare Worker: upload API, log parser, ratings, website                  |
+| `genjiball-host-tool`         | Tauri app: watches the host's Workshop log folder and uploads matches        |
 
 - An issue here may need work in another repo. Check that repo's issues before starting, keep one PR per repo, and link them to each other (`Genji-Ball-Team/GenjiBall-CE#132`).
 - A sibling repo that isn't cloned yet: use `gh -R Genji-Ball-Team/<repo>` rather than guessing its contents. Each repo has its own `AGENTS.md`; follow it when working there.

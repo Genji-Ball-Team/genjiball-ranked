@@ -3,10 +3,22 @@
 import type { Config } from "../config";
 
 /** The pages worth finding in a search, as the site links them: the home page first. */
-const sitemapPages = ["/", "/matches", "/records", "/live", "/tourneys", "/ranked", "/host", "/data"];
+const sitemapPages = [
+  "/",
+  "/matches",
+  "/records",
+  "/live",
+  "/tourneys",
+  "/ranked",
+  "/host",
+  "/data",
+];
 
 /** Kept a day at the edge and in the browser: the answers only change with a deploy. */
-const headers = (type: string) => ({ "Content-Type": type, "Cache-Control": "public, max-age=86400" });
+const headers = (type: string) => ({
+  "Content-Type": type,
+  "Cache-Control": "public, max-age=86400",
+});
 
 export function robotsTxt(config: Pick<Config, "testServer">, origin: string): Response {
   const body = config.testServer
@@ -16,7 +28,10 @@ export function robotsTxt(config: Pick<Config, "testServer">, origin: string): R
 }
 
 /** Every page in `sitemapPages`, once per region. None on the test server. */
-export function sitemapXml(config: Pick<Config, "testServer" | "regions">, origin: string): Response {
+export function sitemapXml(
+  config: Pick<Config, "testServer" | "regions">,
+  origin: string,
+): Response {
   if (config.testServer) return new Response(null, { status: 404 });
   const urls = config.regions.flatMap((region) =>
     sitemapPages.map((page) => `  <url><loc>${origin}${page}?region=${region.id}</loc></url>`),

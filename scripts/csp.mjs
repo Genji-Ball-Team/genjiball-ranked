@@ -23,7 +23,9 @@ function styleConstants() {
     const names = fills.flatMap((fill) => [...source.matchAll(fill)].map((m) => m[1]));
     const made = source.match(makes)?.length ?? 0;
     if (made !== names.length) {
-      throw new Error(`${ui}/${file} makes ${made} <style> elements, but only ${names.length} from a constant the CSP can hash`);
+      throw new Error(
+        `${ui}/${file} makes ${made} <style> elements, but only ${names.length} from a constant the CSP can hash`,
+      );
     }
     if (names.length) found.set(file, [...new Set(names)]);
   }
@@ -34,7 +36,11 @@ function styleConstants() {
 export async function componentStyles() {
   const found = styleConstants();
   const result = await build({
-    stdin: { contents: [...found.keys()].map((file) => `import "./${file}";`).join("\n"), resolveDir: ui, loader: "js" },
+    stdin: {
+      contents: [...found.keys()].map((file) => `import "./${file}";`).join("\n"),
+      resolveDir: ui,
+      loader: "js",
+    },
     bundle: true,
     format: "iife",
     write: false,
@@ -46,7 +52,10 @@ export async function componentStyles() {
           b.onLoad({ filter: /[\\/]@genji-ball-team[\\/]ui[\\/]dist[\\/][\w-]+\.js$/ }, (args) => {
             const names = found.get(basename(args.path));
             const source = readFileSync(args.path, "utf8");
-            return { contents: names ? `${source}\nglobalThis.styles.push(${names.join(", ")});` : source, loader: "js" };
+            return {
+              contents: names ? `${source}\nglobalThis.styles.push(${names.join(", ")});` : source,
+              loader: "js",
+            };
           });
         },
       },
@@ -62,11 +71,13 @@ export async function componentStyles() {
 }
 
 /** `'sha256-…'`: the CSP source for a <style> with this text. */
-export const hashSource = (text) => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
+export const hashSource = (text) =>
+  `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
 
 /** site/_headers' policy, `{component-styles}` replaced by the hashes of the UI's <style> texts. */
 export async function withStyleHashes(headers) {
-  if (!headers.includes("{component-styles}")) throw new Error("site/_headers has no {component-styles} in its Content-Security-Policy");
+  if (!headers.includes("{component-styles}"))
+    throw new Error("site/_headers has no {component-styles} in its Content-Security-Policy");
   const hashes = (await componentStyles()).map(hashSource).sort();
   return headers.replaceAll("{component-styles}", hashes.join(" "));
 }

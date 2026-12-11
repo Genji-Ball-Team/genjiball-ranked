@@ -6,7 +6,12 @@ export interface ApiError {
   message: string;
 }
 
-export function fail(status: number, error: string, message: string, headers?: Record<string, string>): Response {
+export function fail(
+  status: number,
+  error: string,
+  message: string,
+  headers?: Record<string, string>,
+): Response {
   return Response.json({ error, message } satisfies ApiError, { status, headers });
 }
 
@@ -25,12 +30,23 @@ export interface RegionSource {
  * says what it is: the first region (`first`, the default for a public read), null (`none`: every
  * region, or the host's home region, as the route documents), or a `400` (`required`).
  */
-export function askedRegion(request: Request, regions: readonly Region[], options?: RegionSource & { missing?: "first" | "required" }): Region | Response;
-export function askedRegion(request: Request, regions: readonly Region[], options: RegionSource & { missing: "none" }): Region | null | Response;
 export function askedRegion(
   request: Request,
   regions: readonly Region[],
-  { from = "query", missing = "first" }: RegionSource & { missing?: "first" | "none" | "required" } = {},
+  options?: RegionSource & { missing?: "first" | "required" },
+): Region | Response;
+export function askedRegion(
+  request: Request,
+  regions: readonly Region[],
+  options: RegionSource & { missing: "none" },
+): Region | null | Response;
+export function askedRegion(
+  request: Request,
+  regions: readonly Region[],
+  {
+    from = "query",
+    missing = "first",
+  }: RegionSource & { missing?: "first" | "none" | "required" } = {},
 ): Region | null | Response {
   const query = from === "header" ? null : new URL(request.url).searchParams.get("region");
   const asked = query ?? (from === "query" ? null : request.headers.get("X-Region"));
@@ -75,12 +91,17 @@ export function jsonObject(text: string, shape?: string): Record<string, unknown
   } catch {
     return `The body must be JSON${hint}`;
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return `The body must be a JSON object${hint}`;
+  if (typeof data !== "object" || data === null || Array.isArray(data))
+    return `The body must be a JSON object${hint}`;
   return data as Record<string, unknown>;
 }
 
 /** The body as a JSON object (`jsonObject`), or what's wrong with it, also when it passes `limit` bytes. */
-export async function readJsonObject(request: Request, limit: number, shape: string): Promise<Record<string, unknown> | string> {
+export async function readJsonObject(
+  request: Request,
+  limit: number,
+  shape: string,
+): Promise<Record<string, unknown> | string> {
   const bytes = await readLimited(request, limit);
   if (!bytes) return `The body is larger than ${limit} bytes`;
   return jsonObject(new TextDecoder().decode(bytes), shape);

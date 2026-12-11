@@ -11,14 +11,18 @@ beforeEach(async () => {
 
 async function pendingScreenshot(key: string): Promise<void> {
   await env.PROOFS.put(key, "proof");
-  await env.DB.prepare("INSERT INTO screenshot_deletions (key, bytes, queued_at, delete_after) VALUES (?, 5, ?, ?)")
+  await env.DB.prepare(
+    "INSERT INTO screenshot_deletions (key, bytes, queued_at, delete_after) VALUES (?, 5, ?, ?)",
+  )
     .bind(key, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z")
     .run();
 }
 
 async function expectRemoved(key: string): Promise<void> {
   expect(await env.PROOFS.get(key)).toBeNull();
-  expect(await env.DB.prepare("SELECT key FROM screenshot_deletions WHERE key = ?").bind(key).first()).toBeNull();
+  expect(
+    await env.DB.prepare("SELECT key FROM screenshot_deletions WHERE key = ?").bind(key).first(),
+  ).toBeNull();
 }
 
 describe("tourney screenshot cron", () => {
@@ -27,8 +31,12 @@ describe("tourney screenshot cron", () => {
     await pendingScreenshot(key);
     await env.DB.prepare("ALTER TABLE rating_state RENAME TO rating_state_away").run();
     try {
-      await expect(worker.scheduled(createScheduledController({ scheduledTime: new Date(), cron: "*/10 * * * *" }), env))
-        .rejects.toThrow("no such table: rating_state");
+      await expect(
+        worker.scheduled(
+          createScheduledController({ scheduledTime: new Date(), cron: "*/10 * * * *" }),
+          env,
+        ),
+      ).rejects.toThrow("no such table: rating_state");
     } finally {
       await env.DB.prepare("ALTER TABLE rating_state_away RENAME TO rating_state").run();
     }
@@ -39,7 +47,10 @@ describe("tourney screenshot cron", () => {
     const key = "cron-age-expiry-disabled.png";
     await pendingScreenshot(key);
 
-    await worker.scheduled(createScheduledController({ scheduledTime: new Date(), cron: "*/10 * * * *" }), env);
+    await worker.scheduled(
+      createScheduledController({ scheduledTime: new Date(), cron: "*/10 * * * *" }),
+      env,
+    );
     await expectRemoved(key);
   });
 });

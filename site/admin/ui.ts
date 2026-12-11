@@ -31,8 +31,20 @@ export interface ButtonOptions {
 }
 
 /** A button that shows it's working and can't be pressed twice while `onClick` runs. */
-export function btn(label: string, onClick: (event: Event) => unknown, options: ButtonOptions = {}): HTMLElement {
-  const b = h("gb-button", { variant: options.variant, class: [options.small && "small", options.tone].filter(Boolean).join(" ") || null, "aria-label": options.label }, label);
+export function btn(
+  label: string,
+  onClick: (event: Event) => unknown,
+  options: ButtonOptions = {},
+): HTMLElement {
+  const b = h(
+    "gb-button",
+    {
+      variant: options.variant,
+      class: [options.small && "small", options.tone].filter(Boolean).join(" ") || null,
+      "aria-label": options.label,
+    },
+    label,
+  );
   b.addEventListener("click", (event) => {
     void (async () => {
       b.setAttribute("busy", "");
@@ -48,13 +60,20 @@ export function btn(label: string, onClick: (event: Event) => unknown, options: 
 
 /** A link that looks like a secondary button. */
 export const linkButton = (label: string, href: string, newTab = false): HTMLElement =>
-  h("a", { class: "button", href, target: newTab ? "_blank" : null, rel: newTab ? "noopener" : null }, label);
+  h(
+    "a",
+    { class: "button", href, target: newTab ? "_blank" : null, rel: newTab ? "noopener" : null },
+    label,
+  );
 
 // ---- Chips ----
 
 export type ChipKind = "plain" | "warn" | "good" | "bad";
-export const chip = (text: string, kind: ChipKind = "plain", title: string | null = null): HTMLElement =>
-  h("gb-chip", { class: kind === "plain" ? null : kind, title }, text);
+export const chip = (
+  text: string,
+  kind: ChipKind = "plain",
+  title: string | null = null,
+): HTMLElement => h("gb-chip", { class: kind === "plain" ? null : kind, title }, text);
 /** A region is text or a grey chip, never a colour. */
 export const regionChip = (id: string | null): HTMLElement =>
   chip(id ? id.toUpperCase() : "none", "plain", regionLabel(id));
@@ -69,7 +88,8 @@ const statusKinds: Record<string, ChipKind> = {
   done: "plain",
   cancelled: "bad",
 };
-export const statusChip = (status: string): HTMLElement => chip(status, statusKinds[status] ?? "plain");
+export const statusChip = (status: string): HTMLElement =>
+  chip(status, statusKinds[status] ?? "plain");
 
 export const empty = (text: string): HTMLElement => h("gb-empty", null, text);
 export const skeletons = (): HTMLElement[] => [
@@ -83,7 +103,11 @@ export const skeletons = (): HTMLElement[] => [
 export type Heading = string | { sr: string };
 
 /** A `<gb-table>`: columns in `numeric` (by index) line up right. No client sort: lists are short or newest-first. */
-export function table(headings: Heading[], rows: HTMLElement[], numeric: number[] = []): HTMLElement {
+export function table(
+  headings: Heading[],
+  rows: HTMLElement[],
+  numeric: number[] = [],
+): HTMLElement {
   return h(
     "gb-table",
     { class: "data" },
@@ -97,7 +121,11 @@ export function table(headings: Heading[], rows: HTMLElement[], numeric: number[
           "tr",
           null,
           headings.map((t, i) =>
-            h("th", { "data-type": numeric.includes(i) ? "number" : null }, typeof t === "string" ? t : h("span", { class: "sr" }, t.sr)),
+            h(
+              "th",
+              { "data-type": numeric.includes(i) ? "number" : null },
+              typeof t === "string" ? t : h("span", { class: "sr" }, t.sr),
+            ),
           ),
         ),
       ),
@@ -185,7 +213,9 @@ function fieldFor(f: FieldSpec, getters: Record<string, () => string>): HTMLElem
     input = h(
       "select",
       common,
-      (f.options ?? []).map(([value, label]) => h("option", { value, selected: String(value) === String(f.value ?? "") }, label)),
+      (f.options ?? []).map(([value, label]) =>
+        h("option", { value, selected: String(value) === String(f.value ?? "") }, label),
+      ),
     );
   } else if (f.type === "textarea") {
     input = h("textarea", { ...common, rows: 3 }, String(f.value ?? ""));
@@ -198,7 +228,9 @@ function fieldFor(f: FieldSpec, getters: Record<string, () => string>): HTMLElem
     });
   }
   const isCheck = input instanceof HTMLInputElement && input.type === "checkbox";
-  getters[f.name] = isCheck ? () => ((input as HTMLInputElement).checked ? "1" : "") : () => input.value.trim();
+  getters[f.name] = isCheck
+    ? () => ((input as HTMLInputElement).checked ? "1" : "")
+    : () => input.value.trim();
   const preview = f.preview ? h("div", { class: "preview" }) : null;
   if (preview && f.preview) {
     const show = f.preview;
@@ -206,13 +238,21 @@ function fieldFor(f: FieldSpec, getters: Record<string, () => string>): HTMLElem
     const draw = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        void show(input.value.trim()).then((content) => preview.replaceChildren(...(content ? [content as Node] : [])));
+        void show(input.value.trim()).then((content) =>
+          preview.replaceChildren(...(content ? [content as Node] : [])),
+        );
       }, 250);
     };
     input.addEventListener("input", draw);
     if (f.value) draw();
   }
-  return h("div", { class: "form-row" }, h("gb-field", { label: f.label ?? f.name }, input), f.hint && h("small", { class: "hint" }, f.hint), preview);
+  return h(
+    "div",
+    { class: "form-row" },
+    h("gb-field", { label: f.label ?? f.name }, input),
+    f.hint && h("small", { class: "hint" }, f.hint),
+    preview,
+  );
 }
 
 /**
@@ -224,12 +264,22 @@ export function ask<R = Values>(options: AskOptions<R>): Promise<R | null> {
   return new Promise((resolve) => {
     const getters: Record<string, () => string> = {};
     const error = h("p", { class: "dialog-error", role: "alert", hidden: true });
-    const okButton = h("gb-button", { slot: "actions", variant: options.danger ? "danger" : "primary" }, options.ok ?? "Save");
-    const form = h("form", { novalidate: false, class: "dialog-form" }, (options.fields ?? []).map((f) => fieldFor(f, getters)), error);
+    const okButton = h(
+      "gb-button",
+      { slot: "actions", variant: options.danger ? "danger" : "primary" },
+      options.ok ?? "Save",
+    );
+    const form = h(
+      "form",
+      { novalidate: false, class: "dialog-form" },
+      (options.fields ?? []).map((f) => fieldFor(f, getters)),
+      error,
+    );
     const dialog = h(
       "gb-dialog",
       { label: options.title },
-      options.text && (typeof options.text === "string" ? h("p", null, options.text) : options.text),
+      options.text &&
+        (typeof options.text === "string" ? h("p", null, options.text) : options.text),
       form,
       options.cancel !== false && h("gb-button", { slot: "actions", value: "cancel" }, "Cancel"),
       okButton,
@@ -238,7 +288,9 @@ export function ask<R = Values>(options: AskOptions<R>): Promise<R | null> {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       if (!form.reportValidity()) return;
-      const values: Values = Object.fromEntries(Object.entries(getters).map(([name, get]) => [name, get()]));
+      const values: Values = Object.fromEntries(
+        Object.entries(getters).map(([name, get]) => [name, get()]),
+      );
       okButton.setAttribute("busy", "");
       error.hidden = true;
       void (async () => {
@@ -258,7 +310,8 @@ export function ask<R = Values>(options: AskOptions<R>): Promise<R | null> {
     // The dialog's buttons sit outside the form, so OK and Enter submit it.
     okButton.addEventListener("click", () => form.requestSubmit());
     form.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.isComposing || !(event.target instanceof HTMLInputElement)) return;
+      if (event.key !== "Enter" || event.isComposing || !(event.target instanceof HTMLInputElement))
+        return;
       if (event.target.type === "checkbox" || event.target.type === "radio") return;
       event.preventDefault();
       form.requestSubmit();
@@ -273,14 +326,25 @@ export function ask<R = Values>(options: AskOptions<R>): Promise<R | null> {
   });
 }
 
-export const confirmAction = (title: string, text: string, action: string, danger = true): Promise<boolean> =>
-  confirmDialog({ title, text, action, danger });
+export const confirmAction = (
+  title: string,
+  text: string,
+  action: string,
+  danger = true,
+): Promise<boolean> => confirmDialog({ title, text, action, danger });
 
 /** A player search to pick another player (merges, a tourney's winner): the id of the one picked. */
-export function playerPicker(excludeId: number | null, label = "Merge into"): { el: HTMLElement; get: () => string } {
+export function playerPicker(
+  excludeId: number | null,
+  label = "Merge into",
+): { el: HTMLElement; get: () => string } {
   let picked = "";
   const results = h("div", { class: "picks", role: "radiogroup", "aria-label": "Players" });
-  const input = h("input", { type: "search", placeholder: "Name or old name", autocomplete: "off" });
+  const input = h("input", {
+    type: "search",
+    placeholder: "Name or old name",
+    autocomplete: "off",
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   input.addEventListener("input", () => {
     clearTimeout(timer);
@@ -290,7 +354,9 @@ export function playerPicker(excludeId: number | null, label = "Merge into"): { 
         picked = "";
         if (search.length < 2) return results.replaceChildren();
         try {
-          const { players } = await api<{ players: FoundPlayer[] }>(`players?search=${encodeURIComponent(search)}`);
+          const { players } = await api<{ players: FoundPlayer[] }>(
+            `players?search=${encodeURIComponent(search)}`,
+          );
           const others = players.filter((p) => p.id !== excludeId);
           results.replaceChildren(
             ...(others.length
@@ -298,11 +364,22 @@ export function playerPicker(excludeId: number | null, label = "Merge into"): { 
                   h(
                     "label",
                     { class: "pick" },
-                    h("input", { type: "radio", name: "pick", value: p.id, onchange: () => (picked = String(p.id)) }),
+                    h("input", {
+                      type: "radio",
+                      name: "pick",
+                      value: p.id,
+                      onchange: () => (picked = String(p.id)),
+                    }),
                     h("span", null, h("b", null, p.name), h("small", null, ` #${p.id}`)),
                   ),
                 )
-              : [empty(excludeId === null ? "No player has that name." : "No other player has that name.")]),
+              : [
+                  empty(
+                    excludeId === null
+                      ? "No player has that name."
+                      : "No other player has that name.",
+                  ),
+                ]),
           );
         } catch (e) {
           results.replaceChildren(h("p", { class: "error" }, messageOf(e)));
@@ -310,7 +387,10 @@ export function playerPicker(excludeId: number | null, label = "Merge into"): { 
       })();
     }, 250);
   });
-  return { el: h("div", { class: "form-row" }, h("gb-field", { label }, input), results), get: () => picked };
+  return {
+    el: h("div", { class: "form-row" }, h("gb-field", { label }, input), results),
+    get: () => picked,
+  };
 }
 
 /** A screenshot, full size, over the page. */
@@ -330,18 +410,35 @@ export function lightbox(src: string): void {
 // ---- Headings and small parts ----
 
 export const head = (title: Child, ...rest: Child[]): HTMLElement =>
-  h("div", { class: "view-head" }, h("div", null, typeof title === "string" ? h("h1", null, title) : title), h("div", { class: "head-actions" }, rest));
-export const crumb = (href: string, label: string): HTMLElement => h("a", { class: "crumb", href }, `← ${label}`);
+  h(
+    "div",
+    { class: "view-head" },
+    h("div", null, typeof title === "string" ? h("h1", null, title) : title),
+    h("div", { class: "head-actions" }, rest),
+  );
+export const crumb = (href: string, label: string): HTMLElement =>
+  h("a", { class: "crumb", href }, `← ${label}`);
 export const section = (title: string, ...rest: Child[]): HTMLElement =>
-  h("div", { class: "section-head" }, h("h2", null, title), h("div", { class: "head-actions" }, rest));
-export const fact = (label: string, ...value: Child[]): HTMLElement => h("div", null, h("dt", null, label), h("dd", null, value));
+  h(
+    "div",
+    { class: "section-head" },
+    h("h2", null, title),
+    h("div", { class: "head-actions" }, rest),
+  );
+export const fact = (label: string, ...value: Child[]): HTMLElement =>
+  h("div", null, h("dt", null, label), h("dd", null, value));
 export const lede = (text: string): HTMLElement => h("p", { class: "lede" }, text);
 export const note = (...content: Child[]): HTMLElement => h("p", { class: "note" }, content);
 export const callout = (kind: "warn" | "good" | "bad" | "", ...content: Child[]): HTMLElement =>
   h("p", { class: `callout ${kind}` }, content);
 
 /** One choice out of a few, as a `<gb-segmented>`. */
-export function seg(options: [string, string][], current: string, onPick: (value: string) => unknown, label: string): HTMLElement {
+export function seg(
+  options: [string, string][],
+  current: string,
+  onPick: (value: string) => unknown,
+  label: string,
+): HTMLElement {
   const el = h(
     "gb-segmented",
     { label, value: current },
@@ -353,7 +450,13 @@ export function seg(options: [string, string][], current: string, onPick: (value
 
 /** A filter box. */
 export function filterBox(label: string, value: string, placeholder = ""): HTMLInputElement {
-  return h("input", { type: "search", placeholder, value, autocomplete: "off", "aria-label": label });
+  return h("input", {
+    type: "search",
+    placeholder,
+    value,
+    autocomplete: "off",
+    "aria-label": label,
+  });
 }
 export const searchField = (label: string, input: HTMLInputElement, big = false): HTMLElement =>
   h("gb-field", { label, class: big ? "search big" : "search" }, input);
@@ -361,7 +464,8 @@ export const searchField = (label: string, input: HTMLInputElement, big = false)
 export async function matchPreview(value: string): Promise<Child> {
   const digits = value.replace(/^#\s*/, "");
   if (!digits) return "";
-  if (!/^[1-9]\d*$/.test(digits)) return h("span", { class: "error" }, "A match id is a number, like 123.");
+  if (!/^[1-9]\d*$/.test(digits))
+    return h("span", { class: "error" }, "A match id is a number, like 123.");
   try {
     const { match: m } = await api<{ match: AdminMatch }>(`matches/${digits}`);
     return h(
@@ -371,7 +475,11 @@ export async function matchPreview(value: string): Promise<Child> {
       statusChip(m.status),
       " ",
       regionChip(m.region),
-      h("small", null, ` ${longTime(m.playedAt)} · hosted by ${m.hostName} · ${count(m.players.length, "player", "players")}`),
+      h(
+        "small",
+        null,
+        ` ${longTime(m.playedAt)} · hosted by ${m.hostName} · ${count(m.players.length, "player", "players")}`,
+      ),
     );
   } catch (e) {
     return h("span", { class: "error" }, messageOf(e));
@@ -392,8 +500,15 @@ const reasons: Record<string, string> = {
 };
 export const reasonText = (code: string): string => reasons[code] ?? code.replaceAll("_", " ");
 
-export type View = (view: HTMLElement, params: string[], query: URLSearchParams) => Promise<void> | void;
+export type View = (
+  view: HTMLElement,
+  params: string[],
+  query: URLSearchParams,
+) => Promise<void> | void;
 
 export const notFound: View = (view) => {
-  view.append(h("h1", null, "No such page"), h("p", null, h("a", { href: "#/" }, "Back to the overview")));
+  view.append(
+    h("h1", null, "No such page"),
+    h("p", null, h("a", { href: "#/" }, "Back to the overview")),
+  );
 };

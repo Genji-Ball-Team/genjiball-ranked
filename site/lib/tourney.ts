@@ -92,7 +92,8 @@ export const played = (t: Tourney): boolean => t.lobbies.some((l) => l.standings
 export const winners = (lobby: Lobby): Standing[] => lobby.standings.filter((s) => s.place === 1);
 
 /** "8 / 10 signed up", the capacity being the sum of the lobbies'. */
-export const signedUp = (t: Tourney): string => `${t.signups.count}${t.capacity ? ` / ${t.capacity}` : ""} signed up`;
+export const signedUp = (t: Tourney): string =>
+  `${t.signups.count}${t.capacity ? ` / ${t.capacity}` : ""} signed up`;
 
 /** "in 3 days", "in 5 hours": how far off an upcoming tourney is. */
 export function until(iso: string): string {

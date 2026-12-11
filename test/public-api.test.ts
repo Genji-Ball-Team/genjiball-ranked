@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { defaults } from "../src/config";
 import { sha256 } from "../src/bytes";
 import worker from "../src/index";
-import { edgeCacheKey, isPrivate, isPublicRead, privateRoutes, publicReadParams, publicReadRoutes } from "../src/public";
+import {
+  edgeCacheKey,
+  isPrivate,
+  isPublicRead,
+  privateRoutes,
+  publicReadParams,
+  publicReadRoutes,
+} from "../src/public";
 import { countingDb } from "./helpers";
 
 /** CORS and caching for the public read routes (#10, src/public.ts). */
@@ -25,25 +32,33 @@ describe("public API: CORS and caching", () => {
     const first = await SELF.fetch("https://example.com/api/server");
     const etag = first.headers.get("ETag")!;
     await first.arrayBuffer();
-    const again = await SELF.fetch("https://example.com/api/server", { headers: { ...origin, "If-None-Match": etag } });
+    const again = await SELF.fetch("https://example.com/api/server", {
+      headers: { ...origin, "If-None-Match": etag },
+    });
     expect(again.status).toBe(304);
     expect(again.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(again.headers.get("ETag")).toBe(etag);
     expect(await again.text()).toBe("");
 
-    const other = await SELF.fetch("https://example.com/api/server", { headers: { "If-None-Match": 'W/"stale"' } });
+    const other = await SELF.fetch("https://example.com/api/server", {
+      headers: { "If-None-Match": 'W/"stale"' },
+    });
     expect(other.status).toBe(200);
   });
 
   it("keeps a route's own Cache-Control", async () => {
     const res = await SELF.fetch("https://example.com/api/rank-tags");
     expect(res.status).toBe(200);
-    expect(res.headers.get("Cache-Control")).toBe(`public, max-age=${defaults.rankTagsCacheSeconds}`);
+    expect(res.headers.get("Cache-Control")).toBe(
+      `public, max-age=${defaults.rankTagsCacheSeconds}`,
+    );
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
 
   it("gives each site route the default Cache-Control or its own", async () => {
-    await env.DB.prepare("INSERT OR IGNORE INTO players (id, name) VALUES (902, 'Cache One'), (903, 'Cache Two')").run();
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO players (id, name) VALUES (902, 'Cache One'), (903, 'Cache Two')",
+    ).run();
     const lifetime = (seconds: number) => `public, max-age=${seconds}`;
     const routes: [string, number][] = [
       ["/api/leaderboard", defaults.publicCacheSeconds],
@@ -68,13 +83,20 @@ describe("public API: CORS and caching", () => {
   });
 
   it("never caches an error on a public route, and still allows reading it", async () => {
-    for (const path of ["/api/matches/999999", "/api/leaderboard?region=mars", "/api/players/nope"]) {
+    for (const path of [
+      "/api/matches/999999",
+      "/api/leaderboard?region=mars",
+      "/api/players/nope",
+    ]) {
       const res = await SELF.fetch(`https://example.com${path}`, { headers: origin });
       expect(res.status, path).toBeGreaterThanOrEqual(400);
       expect(res.headers.get("Access-Control-Allow-Origin"), path).toBe("*");
       expect(res.headers.get("Cache-Control"), path).toBe("no-store");
     }
-    const post = await SELF.fetch("https://example.com/api/leaderboard", { method: "POST", headers: origin });
+    const post = await SELF.fetch("https://example.com/api/leaderboard", {
+      method: "POST",
+      headers: origin,
+    });
     expect(post.status).toBe(405);
     expect(post.headers.get("Cache-Control")).toBe("no-store");
   });
@@ -83,9 +105,14 @@ describe("public API: CORS and caching", () => {
     const res = await SELF.fetch("https://example.com/api/lobbies?region=na", { headers: origin });
     expect(res.status).toBe(200);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(res.headers.get("Cache-Control")).toBe(`public, max-age=${defaults.lobbiesCacheSeconds}`);
+    expect(res.headers.get("Cache-Control")).toBe(
+      `public, max-age=${defaults.lobbiesCacheSeconds}`,
+    );
     expect(await res.json()).toMatchObject({ region: "na", lobbies: [] });
-    const preflightRes = await SELF.fetch("https://example.com/api/lobbies", { method: "OPTIONS", headers: { ...origin, "Access-Control-Request-Method": "GET" } });
+    const preflightRes = await SELF.fetch("https://example.com/api/lobbies", {
+      method: "OPTIONS",
+      headers: { ...origin, "Access-Control-Request-Method": "GET" },
+    });
     expect(preflightRes.status).toBe(204);
     expect(preflightRes.headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
@@ -93,7 +120,11 @@ describe("public API: CORS and caching", () => {
   it("answers a CORS preflight on a public route, allowing only GET and HEAD", async () => {
     const res = await SELF.fetch("https://example.com/api/players/1", {
       method: "OPTIONS",
-      headers: { ...origin, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "if-none-match" },
+      headers: {
+        ...origin,
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "if-none-match",
+      },
     });
     expect(res.status).toBe(204);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
@@ -130,10 +161,14 @@ describe("public API: CORS and caching", () => {
 
   it("answers a successful private read with no-store too", async () => {
     await env.DB.prepare("DELETE FROM hosts WHERE id = 901").run();
-    await env.DB.prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (901, 'cache-test', ?, 'trusted', 'eu')")
+    await env.DB.prepare(
+      "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (901, 'cache-test', ?, 'trusted', 'eu')",
+    )
       .bind(await sha256("cache-test-token"))
       .run();
-    const res = await SELF.fetch("https://example.com/api/host/me", { headers: { ...origin, Authorization: "Bearer cache-test-token" } });
+    const res = await SELF.fetch("https://example.com/api/host/me", {
+      headers: { ...origin, Authorization: "Bearer cache-test-token" },
+    });
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
@@ -175,7 +210,11 @@ describe("public API: edge cache", () => {
   async function read(url: string, headers: Record<string, string> = {}) {
     const counted = countingDb(env.DB);
     const ctx = createExecutionContext();
-    const res = await worker.fetch(new Request(url, { headers }), { ...env, DB: counted.db, PUBLIC_EDGE_CACHE: "true" }, ctx);
+    const res = await worker.fetch(
+      new Request(url, { headers }),
+      { ...env, DB: counted.db, PUBLIC_EDGE_CACHE: "true" },
+      ctx,
+    );
     await waitOnExecutionContext(ctx);
     return { res, queries: counted.queries() };
   }
@@ -222,7 +261,11 @@ describe("public API: edge cache", () => {
     await read(url);
     const counted = countingDb(env.DB);
     const ctx = createExecutionContext();
-    const res = await worker.fetch(new Request(url, { method: "HEAD" }), { ...env, DB: counted.db, PUBLIC_EDGE_CACHE: "true" }, ctx);
+    const res = await worker.fetch(
+      new Request(url, { method: "HEAD" }),
+      { ...env, DB: counted.db, PUBLIC_EDGE_CACHE: "true" },
+      ctx,
+    );
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(200);
     expect(counted.queries()).toBe(0);
@@ -233,16 +276,28 @@ describe("public API: edge cache", () => {
     const url = `https://example.com/api/leaderboard?region=eu&page=${page}`;
     await read(url);
     // Another order, an unknown parameter, a repeated one (the handler reads the first).
-    for (const same of [`leaderboard?page=${page}&region=eu`, `leaderboard?region=eu&x=1&page=${page}`, `leaderboard?region=eu&page=${page}&region=na`])
+    for (const same of [
+      `leaderboard?page=${page}&region=eu`,
+      `leaderboard?region=eu&x=1&page=${page}`,
+      `leaderboard?region=eu&page=${page}&region=na`,
+    ])
       expect((await read(`https://example.com/api/${same}`)).queries).toBe(0);
-    expect((await read(`https://example.com/api/leaderboard?region=na&page=${page}`)).queries).toBeGreaterThan(0);
-    expect((await read(`https://example.com/api/leaderboard?region=eu&page=${page}&min=1`)).queries).toBeGreaterThan(0);
+    expect(
+      (await read(`https://example.com/api/leaderboard?region=na&page=${page}`)).queries,
+    ).toBeGreaterThan(0);
+    expect(
+      (await read(`https://example.com/api/leaderboard?region=eu&page=${page}&min=1`)).queries,
+    ).toBeGreaterThan(0);
   });
 
   it("builds the key from the route's parameters, in their order", () => {
     const key = (path: string) => edgeCacheKey(new URL(`https://example.com${path}`));
-    expect(key("/api/leaderboard?x=1&max=9&region=eu&tier=master&region=na")).toBe("https://example.com/api/leaderboard?region=eu&tier=master&max=9");
-    expect(key("/api/players/12/matches?before=&utm=1")).toBe("https://example.com/api/players/12/matches?before=");
+    expect(key("/api/leaderboard?x=1&max=9&region=eu&tier=master&region=na")).toBe(
+      "https://example.com/api/leaderboard?region=eu&tier=master&max=9",
+    );
+    expect(key("/api/players/12/matches?before=&utm=1")).toBe(
+      "https://example.com/api/players/12/matches?before=",
+    );
     expect(key("/api/server?region=eu")).toBe("https://example.com/api/server");
     expect(key("/api/leaderboard")).toBe("https://example.com/api/leaderboard");
     // Every public route says what it reads.

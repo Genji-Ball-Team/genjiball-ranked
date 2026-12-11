@@ -5,7 +5,16 @@ import type { Env } from "./env";
 import { fail } from "./http";
 import { clearStaleLobbies, handleHostLobby } from "./lobby/handler";
 import { createLogger, type Logger } from "./log";
-import { isPrivate, isPublicRead, isPublicWrite, isSameOrigin, preflight, signupRoute, withEdgeCache, withPrivateHeaders } from "./public";
+import {
+  isPrivate,
+  isPublicRead,
+  isPublicWrite,
+  isSameOrigin,
+  preflight,
+  signupRoute,
+  withEdgeCache,
+  withPrivateHeaders,
+} from "./public";
 import { updateRatings } from "./rating/update";
 import { updateRecords } from "./records/update";
 import { withSecurityHeaders } from "./security";
@@ -65,7 +74,8 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
 
   // A public write (a tourney sign-up): same origin only, never cached (src/public.ts).
   if (isPublicWrite(request.method, url.pathname)) {
-    if (!isSameOrigin(request)) return withPrivateHeaders(fail(403, "cross_origin", "Sign up from the site's own pages"));
+    if (!isSameOrigin(request))
+      return withPrivateHeaders(fail(403, "cross_origin", "Sign up from the site's own pages"));
     return withPrivateHeaders(await route(request, env, config, log, url));
   }
   // Every public read route gets CORS and caching headers here, not in its handler, and goes through
@@ -75,11 +85,18 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     return withEdgeCache(request, ctx, config, () => route(request, env, config, log, url));
   }
   // Routes behind a token: never kept by a browser or a shared cache.
-  if (isPrivate(url.pathname)) return withPrivateHeaders(await route(request, env, config, log, url));
+  if (isPrivate(url.pathname))
+    return withPrivateHeaders(await route(request, env, config, log, url));
   return route(request, env, config, log, url);
 }
 
-async function route(request: Request, env: Env, config: Config, log: Logger, url: URL): Promise<Response> {
+async function route(
+  request: Request,
+  env: Env,
+  config: Config,
+  log: Logger,
+  url: URL,
+): Promise<Response> {
   if (url.pathname === "/api/health") {
     const db = await env.DB.prepare("SELECT 1 AS ok").first<{ ok: number }>();
     return Response.json({ ok: db?.ok === 1 }, { headers: { "Cache-Control": "no-store" } });
@@ -143,7 +160,13 @@ async function route(request: Request, env: Env, config: Config, log: Logger, ur
  * for a link preview crawler, with the player's, match's or players' title and description
  * (src/site/preview.ts). A preview that fails to load leaves the site's.
  */
-async function previewPage(request: Request, env: Env, config: Config, log: Logger, url: URL): Promise<Response> {
+async function previewPage(
+  request: Request,
+  env: Env,
+  config: Config,
+  log: Logger,
+  url: URL,
+): Promise<Response> {
   const page = await env.ASSETS.fetch(request);
   if (!page.ok || request.method !== "GET" || !isPreviewAgent(request, config)) return page;
   let preview = null;
@@ -158,7 +181,9 @@ async function previewPage(request: Request, env: Env, config: Config, log: Logg
 
 /** The site's own 404 page (site/html/404.html, built into public/), still with a 404 status, for a page that isn't there. */
 async function notFoundPage(request: Request, env: Env): Promise<Response> {
-  const page = await env.ASSETS.fetch(new Request(new URL("/404", request.url), { method: request.method }));
+  const page = await env.ASSETS.fetch(
+    new Request(new URL("/404", request.url), { method: request.method }),
+  );
   if (!page.ok) return new Response(null, { status: 404 });
   const headers = new Headers(page.headers);
   headers.set("Cache-Control", "no-store");

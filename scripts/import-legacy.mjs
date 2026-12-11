@@ -13,7 +13,10 @@ import { basename, join } from "node:path";
 import { requireSecureServer, startedAt } from "./shared.mjs";
 
 const [server, hostId, ...rest] = process.argv.slice(2);
-const region = rest.find((arg) => arg.startsWith("--region="))?.slice("--region=".length).trim();
+const region = rest
+  .find((arg) => arg.startsWith("--region="))
+  ?.slice("--region=".length)
+  .trim();
 const args = rest.filter((arg) => !arg.startsWith("--region="));
 const files = args.flatMap((arg) =>
   statSync(arg).isDirectory()
@@ -24,7 +27,9 @@ const files = args.flatMap((arg) =>
 );
 const token = process.env.GENJIBALL_ADMIN_TOKEN?.trim();
 if (!server || !/^\d+$/.test(hostId ?? "") || files.length === 0 || !token || region === "") {
-  console.error("Usage: GENJIBALL_ADMIN_TOKEN=<admin token> npm run import:legacy -- <server URL> <host id> [--region=eu|na] <log file or folder>...");
+  console.error(
+    "Usage: GENJIBALL_ADMIN_TOKEN=<admin token> npm run import:legacy -- <server URL> <host id> [--region=eu|na] <log file or folder>...",
+  );
   process.exit(1);
 }
 
@@ -49,7 +54,8 @@ const isCopy = (log) =>
   logs.some(
     (other) =>
       other !== log &&
-      (other.kills.length > log.kills.length || (other.kills.length === log.kills.length && logs.indexOf(other) > logs.indexOf(log))) &&
+      (other.kills.length > log.kills.length ||
+        (other.kills.length === log.kills.length && logs.indexOf(other) > logs.indexOf(log))) &&
       log.kills.every((line, i) => other.kills[i] === line),
   );
 
@@ -94,6 +100,8 @@ for (const log of logs) {
   }
   const m = body.matches?.[0];
   const why = m?.rejection?.code ?? "";
-  console.log(`${name}: ${body.result}${m ? ` ${m.action} ${m.status}${why ? ` (${why})` : ""}` : ""}`);
+  console.log(
+    `${name}: ${body.result}${m ? ` ${m.action} ${m.status}${why ? ` (${why})` : ""}` : ""}`,
+  );
 }
 process.exit(failed ? 1 : 0);

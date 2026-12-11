@@ -11,7 +11,10 @@ const duelHostName = "Duels (entered by admins)";
  */
 
 /** The known players with these names (ignoring case), by `nameKey`: the aliases' players. */
-export async function findPlayersByName(db: D1Database, keys: readonly string[]): Promise<Map<string, DuelPlayer & { id: number }>> {
+export async function findPlayersByName(
+  db: D1Database,
+  keys: readonly string[],
+): Promise<Map<string, DuelPlayer & { id: number }>> {
   if (!keys.length) return new Map();
   const { results } = await db
     .prepare(
@@ -24,7 +27,11 @@ export async function findPlayersByName(db: D1Database, keys: readonly string[])
 }
 
 /** Each pair's rated duels in the region since `since` (the start of the day), by `pairKey`. */
-export async function countRatedToday(db: D1Database, region: string, since: string): Promise<Map<string, number>> {
+export async function countRatedToday(
+  db: D1Database,
+  region: string,
+  since: string,
+): Promise<Map<string, number>> {
   const { results } = await db
     .prepare(
       `SELECT min(w.player_id, l.player_id) || ':' || max(w.player_id, l.player_id) AS pair, COUNT(*) AS n
@@ -58,9 +65,14 @@ export interface DuelWrite {
  */
 export async function writeDuels(db: D1Database, w: DuelWrite): Promise<number[]> {
   const keyOf = (i: number) => `duel:${w.stamp}:${i}`;
-  const newNames = [...new Map(
-    w.duels.flatMap((d) => [d.winner, d.loser]).filter((p) => p.id === null).map((p) => [nameKey(p.name), p.name]),
-  )].map(([key, name]) => ({ key, name }));
+  const newNames = [
+    ...new Map(
+      w.duels
+        .flatMap((d) => [d.winner, d.loser])
+        .filter((p) => p.id === null)
+        .map((p) => [nameKey(p.name), p.name]),
+    ),
+  ].map(([key, name]) => ({ key, name }));
   const rows = w.duels.map((d, i) => ({
     key: keyOf(i),
     playedAt: w.playedAt[i],
@@ -128,12 +140,19 @@ export async function writeDuels(db: D1Database, w: DuelWrite): Promise<number[]
       )
       .bind(json, w.adminId),
     db
-      .prepare(`INSERT INTO admin_actions (admin_id, action, detail, at) VALUES (?1, 'duels_add', ?2, ?3)`)
+      .prepare(
+        `INSERT INTO admin_actions (admin_id, action, detail, at) VALUES (?1, 'duels_add', ?2, ?3)`,
+      )
       .bind(
         w.adminId,
         JSON.stringify({
           region: w.region,
-          duels: w.duels.map((d) => ({ winner: d.winner.name, loser: d.loser.name, score: `${d.winnerScore}-${d.loserScore}`, rated: d.rated })),
+          duels: w.duels.map((d) => ({
+            winner: d.winner.name,
+            loser: d.loser.name,
+            score: `${d.winnerScore}-${d.loserScore}`,
+            rated: d.rated,
+          })),
         }),
         w.at,
       ),
@@ -185,22 +204,46 @@ interface RawDuel {
 }
 
 function toDuel(r: RawDuel): DuelRow | null {
-  const all = JSON.parse(r.sides) as { log: number; id: number; name: string; after: number | null; before: number | null }[];
+  const all = JSON.parse(r.sides) as {
+    log: number;
+    id: number;
+    name: string;
+    after: number | null;
+    before: number | null;
+  }[];
   const side = (log: number): DuelSide | null => {
     const s = all.find((x) => x.log === log);
     if (!s) return null;
-    return { id: s.id, name: s.name, ratingAfter: s.after, ratingBefore: s.after === null ? null : s.before };
+    return {
+      id: s.id,
+      name: s.name,
+      ratingAfter: s.after,
+      ratingBefore: s.after === null ? null : s.before,
+    };
   };
   const winner = side(1);
   const loser = side(2);
   if (!winner || !loser) return null;
-  return { id: r.id, playedAt: r.playedAt, winnerScore: r.winnerScore, loserScore: r.loserScore, rated: r.rated === 1, winner, loser };
+  return {
+    id: r.id,
+    playedAt: r.playedAt,
+    winnerScore: r.winnerScore,
+    loserScore: r.loserScore,
+    rated: r.rated === 1,
+    winner,
+    loser,
+  };
 }
 
 const duelColumns = `m.id, m.played_at AS playedAt, d.winner_score AS winnerScore, d.loser_score AS loserScore, d.rated, ${sides} AS sides`;
 
 /** The region's newest duels, older than duel `before` when given (index `matches_duels`). */
-export async function listDuels(db: D1Database, region: string, limit: number, before: number | null): Promise<DuelRow[]> {
+export async function listDuels(
+  db: D1Database,
+  region: string,
+  limit: number,
+  before: number | null,
+): Promise<DuelRow[]> {
   const { results } = await db
     .prepare(
       `SELECT ${duelColumns}
@@ -215,7 +258,12 @@ export async function listDuels(db: D1Database, region: string, limit: number, b
 }
 
 /** The player's duels in the region, newest first, at most `limit`, from their side. */
-export async function listPlayerDuels(db: D1Database, region: string, playerId: number, limit: number): Promise<PlayerDuelRow[]> {
+export async function listPlayerDuels(
+  db: D1Database,
+  region: string,
+  playerId: number,
+  limit: number,
+): Promise<PlayerDuelRow[]> {
   const { results } = await db
     .prepare(
       `SELECT ${duelColumns}

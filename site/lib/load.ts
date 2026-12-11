@@ -10,7 +10,9 @@ export function loaded(box: HTMLElement, content: Html): void {
   // Rise in over the placeholder rows the first time only, not on every later answer: the first rows
   // one after another (`--i`, site.css), then the class goes so the next answer just shows.
   if (box.hasAttribute("data-loading")) {
-    [...box.children].slice(0, 12).forEach((row, i) => (row as HTMLElement).style.setProperty("--i", String(i)));
+    [...box.children]
+      .slice(0, 12)
+      .forEach((row, i) => (row as HTMLElement).style.setProperty("--i", String(i)));
     box.classList.add("appear");
     setTimeout(() => box.classList.remove("appear"), 800);
   }
@@ -28,5 +30,10 @@ export function showError(box: HTMLElement, error: unknown, what: string): void 
     error instanceof NotFound
       ? html`There's no ${what} with this link. Find players on the <a href="/">leaderboard</a>.`
       : html`The ${what} didn't load. Reload the page to try again.`;
-  loaded(box, box.tagName === "OL" || box.tagName === "UL" ? html`<li class="empty">${line}</li>` : html`<gb-empty><span>${line}</span></gb-empty>`);
+  loaded(
+    box,
+    box.tagName === "OL" || box.tagName === "UL"
+      ? html`<li class="empty">${line}</li>`
+      : html`<gb-empty><span>${line}</span></gb-empty>`,
+  );
 }

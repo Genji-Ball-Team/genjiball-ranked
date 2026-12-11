@@ -35,7 +35,9 @@ function dateBlock(iso: string): Html {
 }
 
 function upcomingItem(t: Tourney): Html {
-  const lobbies = t.lobbies.length > 0 && `${count(t.lobbies.length, "lobby", "lobbies")}: ${t.lobbies.map((l) => l.label).join(", ")}`;
+  const lobbies =
+    t.lobbies.length > 0 &&
+    `${count(t.lobbies.length, "lobby", "lobbies")}: ${t.lobbies.map((l) => l.label).join(", ")}`;
   const signups = (t.signups.open || t.signups.count > 0) && signedUp(t);
   return html`<li><a href="${tourneyLink(t.id)}">
     ${dateBlock(t.startsAt)}
@@ -50,17 +52,20 @@ function pastItem(t: Tourney): Html {
   const results = t.winner
     ? [html`<span class="winner">${cup}<b>${t.winner.name}</b><small>Tourney winner</small></span>`]
     : t.lobbies
-    .filter((l) => l.standings.length)
-    .map((l) => {
-      const won = winners(l);
-      return html`<span class="winner">${cup}<b>${won.map((s) => s.name).join(" & ")}</b>
+        .filter((l) => l.standings.length)
+        .map((l) => {
+          const won = winners(l);
+          return html`<span class="winner">${cup}<b>${won.map((s) => s.name).join(" & ")}</b>
         <small>${t.lobbies.length > 1 && `${l.label} · `}${won[0]?.wins} won</small></span>`;
-    });
+        });
   const thumbs = t.lobbies
     .filter((l) => l.screenshot)
     .slice(0, 2)
     .map((l) => html`<img src="${l.screenshot}" alt="" loading="lazy" decoding="async">`);
-  const flag = t.status === "cancelled" ? statusChip("cancelled") : played(t) && verifiedChip(t.lobbies.every((l) => l.verified));
+  const flag =
+    t.status === "cancelled"
+      ? statusChip("cancelled")
+      : played(t) && verifiedChip(t.lobbies.every((l) => l.verified));
   const none = t.status === "cancelled" ? "Didn't take place." : "No results yet.";
   return html`<li${t.status === "cancelled" && raw(' class="cancelled"')}><a href="${tourneyLink(t.id)}">
     ${dateBlock(t.startsAt)}
@@ -80,7 +85,9 @@ async function tourneysPage(): Promise<void> {
     if (page === 1) {
       loaded(
         byId("upcoming"),
-        list.upcoming.length ? html`${list.upcoming.map(upcomingItem)}` : html`<li><gb-empty>No ${short} tourney is planned yet.</gb-empty></li>`,
+        list.upcoming.length
+          ? html`${list.upcoming.map(upcomingItem)}`
+          : html`<li><gb-empty>No ${short} tourney is planned yet.</gb-empty></li>`,
       );
     }
     loaded(
@@ -88,8 +95,8 @@ async function tourneysPage(): Promise<void> {
       list.past.length
         ? html`${list.past.map(pastItem)}`
         : page > 1
-        ? pastEnd(page, `?${inRegion()}`)
-        : html`<li><gb-empty>No ${short} tourney has been played yet.</gb-empty></li>`,
+          ? pastEnd(page, `?${inRegion()}`)
+          : html`<li><gb-empty>No ${short} tourney has been played yet.</gb-empty></li>`,
     );
     const pager = byId<GbPager>("pager");
     pager.setAttribute("href", `?${inRegion()}&page={page}`);

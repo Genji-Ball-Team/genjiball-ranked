@@ -1,5 +1,12 @@
 import { num, stripPrefix } from "./parse";
-import type { ElimEvent, KillEvent, ParsedMatch, ParsedPlayer, ParsedRound, Problem } from "./types";
+import type {
+  ElimEvent,
+  KillEvent,
+  ParsedMatch,
+  ParsedPlayer,
+  ParsedRound,
+  Problem,
+} from "./types";
 
 /**
  * The legacy parser (#4): a v1.3.2 log, which has one line per death and nothing else,
@@ -46,7 +53,9 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
   const problems: Problem[] = [];
   const kills: Kill[] = [];
   let lineCount = 0;
-  for (const [index, raw] of (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).split(/\r?\n/).entries()) {
+  for (const [index, raw] of (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text)
+    .split(/\r?\n/)
+    .entries()) {
     const fields = stripPrefix(raw).split("|");
     if (fields[0] !== "KILL") continue;
     lineCount++;
@@ -54,10 +63,18 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
     const attacker = fields[2]?.trim() ?? "";
     const victim = fields.slice(3).join("|").trim();
     if (time === null || !victim) {
-      problems.push({ line: index + 1, message: `Not a KILL|time|attacker|victim line: ${raw.trim()}` });
+      problems.push({
+        line: index + 1,
+        message: `Not a KILL|time|attacker|victim line: ${raw.trim()}`,
+      });
       continue;
     }
-    kills.push({ line: index + 1, time, attacker: attacker && attacker !== victim ? attacker : null, victim });
+    kills.push({
+      line: index + 1,
+      time,
+      attacker: attacker && attacker !== victim ? attacker : null,
+      victim,
+    });
   }
   if (!lineCount) return null;
 
@@ -90,7 +107,13 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
 
   const rounds: ParsedRound[] = [];
   const killEvents: KillEvent[] = [];
-  let open: { number: number; startIndex: number; startTime: number; victims: Kill[]; events: KillEvent[] } | null = null;
+  let open: {
+    number: number;
+    startIndex: number;
+    startTime: number;
+    victims: Kill[];
+    events: KillEvent[];
+  } | null = null;
   let roundsSeen = 0;
   let lastEnd: number | null = null;
   // Killed on joining: dead until the next round starts, so not in the round they joined during.
@@ -110,7 +133,8 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
     }));
     const reasons = broken ? [broken] : [];
     const bot = roster.find((name) => bots.has(name));
-    if (!broken && bot) reasons.push(`${bot} (a bot) played: legacy rounds with a bot aren't rated`);
+    if (!broken && bot)
+      reasons.push(`${bot} (a bot) played: legacy rounds with a bot aren't rated`);
     rounds.push({
       number: open.number,
       startTime: open.startTime,
@@ -121,7 +145,10 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
       leftIds: [],
       afkIds: [],
       winnerId: winner === null ? null : id(winner),
-      finishingOrder: winner !== null && !reasons.length ? [id(winner), ...elims.map((e) => e.id).reverse()] : null,
+      finishingOrder:
+        winner !== null && !reasons.length
+          ? [id(winner), ...elims.map((e) => e.id).reverse()]
+          : null,
       broken: reasons,
     });
     lastEnd = open.victims.at(-1)!.time;
@@ -144,7 +171,8 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
     // attacker, once a round has been won. Until then everyone's first death is a real one.
     if (maybeJoin(k, i) && rounds.length > 0) {
       // Killed in the pause after a win, they're resurrected with everyone and play the next round.
-      const resurrected = open === null && lastEnd !== null && k.time - lastEnd < options.resurrectSeconds;
+      const resurrected =
+        open === null && lastEnd !== null && k.time - lastEnd < options.resurrectSeconds;
       if (!resurrected) joined.add(k.victim);
       return;
     }
@@ -152,7 +180,9 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
     // In the lobby: seen by now, and seen again since the round started (a winner may have no line
     // left after their last kill).
     const since = open?.startIndex ?? i;
-    const roster = [...ids.keys()].filter((name) => first.get(name)! <= i && last.get(name)! >= since && !joined.has(name));
+    const roster = [...ids.keys()].filter(
+      (name) => first.get(name)! <= i && last.get(name)! >= since && !joined.has(name),
+    );
     if (roster.length < 2) return; // Alone in the lobby: no round.
 
     if (open?.victims.some((v) => v.victim === k.victim)) close(roster, null, diedTwice);
@@ -208,5 +238,6 @@ export function parseLegacyLog(text: string, options: LegacyOptions): ParsedMatc
   };
 }
 
-const diedTwice = "a player died twice before the round had a winner: someone joined or left unseen";
+const diedTwice =
+  "a player died twice before the round had a winner: someone joined or left unseen";
 const allDied = "everyone in the round died";

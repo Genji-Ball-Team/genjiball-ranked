@@ -43,7 +43,17 @@ function drawRegions(): void {
   if (!box || !regions) return;
   box.hidden = regions.length < 2;
   box.replaceChildren(
-    ...regions.map((r) => h("a", { href: site.link(r.id), title: r.label, "aria-current": r.id === site.region ? "true" : null }, site.short(r.id))),
+    ...regions.map((r) =>
+      h(
+        "a",
+        {
+          href: site.link(r.id),
+          title: r.label,
+          "aria-current": r.id === site.region ? "true" : null,
+        },
+        site.short(r.id),
+      ),
+    ),
   );
 }
 
@@ -63,7 +73,12 @@ function banner(className: string, text: string | null): void {
 function drawBanners(): void {
   if (!server) return;
   const updating = server.ratingsUpdating.includes(site.region);
-  banner("updating-banner", updating ? `${site.label(site.region)} ratings are being recalculated. Some numbers may not match until it's done.` : null);
+  banner(
+    "updating-banner",
+    updating
+      ? `${site.label(site.region)} ratings are being recalculated. Some numbers may not match until it's done.`
+      : null,
+  );
   banner("test-banner", server.testServer ? "Test server: ratings here aren't real." : null);
 }
 
@@ -110,7 +125,11 @@ async function refresh({ top = false }: { top?: boolean } = {}): Promise<void> {
   try {
     await view(box, params, query);
   } catch (e) {
-    box.replaceChildren(h("h1", null, "Couldn't load this"), h("p", { class: "error" }, messageOf(e)), btn("Try again", () => refresh()));
+    box.replaceChildren(
+      h("h1", null, "Couldn't load this"),
+      h("p", { class: "error" }, messageOf(e)),
+      btn("Try again", () => refresh()),
+    );
   }
   if (mine !== drawing) return;
   target.replaceChildren(box);
@@ -136,7 +155,10 @@ async function badges(): Promise<void> {
     el.hidden = !n;
   };
   set("badge-review", matches.length);
-  set("badge-tourneys", tourneys.reduce((n, t) => n + tourneyTodos(t).length, 0));
+  set(
+    "badge-tourneys",
+    tourneys.reduce((n, t) => n + tourneyTodos(t).length, 0),
+  );
 }
 
 // ---- Signing in ----
@@ -189,13 +211,20 @@ byId<HTMLFormElement>("signin-form").addEventListener("submit", (event) => {
     .catch(signInFailed)
     .finally(() => button.removeAttribute("busy"));
 });
-byId("signin-button").addEventListener("click", () => byId<HTMLFormElement>("signin-form").requestSubmit());
+byId("signin-button").addEventListener("click", () =>
+  byId<HTMLFormElement>("signin-form").requestSubmit(),
+);
 byId("signout").addEventListener("click", () => signOut());
 
 // "/" focuses the view's search box.
 document.addEventListener("keydown", (event) => {
   const target = event.target as Element;
-  if (event.key !== "/" || target.closest("input, textarea, select") || document.querySelector("dialog[open]")) return;
+  if (
+    event.key !== "/" ||
+    target.closest("input, textarea, select") ||
+    document.querySelector("dialog[open]")
+  )
+    return;
   const box = byId("view").querySelector<HTMLInputElement>("input[type=search]");
   if (box) {
     event.preventDefault();

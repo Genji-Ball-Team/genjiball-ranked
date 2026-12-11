@@ -23,7 +23,12 @@ export interface RankTags {
   /** When these tags were made. */
   updatedAt: string;
   /** Lowest first, every tier, with or without names. */
-  tiers: { label: string; color: [number, number, number, number]; guide: string; names: string[] }[];
+  tiers: {
+    label: string;
+    color: [number, number, number, number];
+    guide: string;
+    names: string[];
+  }[];
 }
 
 /**
@@ -31,7 +36,11 @@ export interface RankTags {
  * enough rated rounds and in a tier, gets their tier's tag; at most `rankTagsMaxNames` names, the
  * best ones.
  */
-export function rankTags(candidates: readonly RatingRow[], config: RankTagsConfig, now: Date): RankTags {
+export function rankTags(
+  candidates: readonly RatingRow[],
+  config: RankTagsConfig,
+  now: Date,
+): RankTags {
   const tiers = gameTiers(config.tiers).map((tier) => ({
     label: tier.label,
     color: [...tier.color, 255] as [number, number, number, number],

@@ -68,13 +68,22 @@ export interface ActionLog {
 const detailJson = (detail: unknown) => (detail === undefined ? null : JSON.stringify(detail));
 
 export async function findAdmin(db: D1Database, tokenHash: string): Promise<Admin | null> {
-  return db.prepare("SELECT id, name FROM admins WHERE token_hash = ? AND revoked_at IS NULL").bind(tokenHash).first<Admin>();
+  return db
+    .prepare("SELECT id, name FROM admins WHERE token_hash = ? AND revoked_at IS NULL")
+    .bind(tokenHash)
+    .first<Admin>();
 }
 
-const hostColumns = "id, name, trust, region, created_at AS createdAt, last_upload_at AS lastUploadAt";
+const hostColumns =
+  "id, name, trust, region, created_at AS createdAt, last_upload_at AS lastUploadAt";
 
 export async function listHosts(db: D1Database, limit: number): Promise<HostRow[]> {
-  const { results } = await db.prepare(`SELECT ${hostColumns} FROM hosts WHERE token_hash <> 'duels' ORDER BY id DESC LIMIT ?`).bind(limit).all<HostRow>();
+  const { results } = await db
+    .prepare(
+      `SELECT ${hostColumns} FROM hosts WHERE token_hash <> 'duels' ORDER BY id DESC LIMIT ?`,
+    )
+    .bind(limit)
+    .all<HostRow>();
   return results;
 }
 
@@ -93,27 +102,47 @@ export async function createHost(
 ): Promise<HostRow> {
   const [inserted] = await db.batch<HostRow>([
     db
-      .prepare(`INSERT INTO hosts (name, token_hash, trust, created_at, region) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING ${hostColumns}`)
+      .prepare(
+        `INSERT INTO hosts (name, token_hash, trust, created_at, region) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING ${hostColumns}`,
+      )
       .bind(name, tokenHash, trust, log.at, region),
     db
-      .prepare("INSERT INTO admin_actions (admin_id, action, host_id, detail, at) SELECT ?1, ?2, id, ?3, ?4 FROM hosts WHERE token_hash = ?5")
+      .prepare(
+        "INSERT INTO admin_actions (admin_id, action, host_id, detail, at) SELECT ?1, ?2, id, ?3, ?4 FROM hosts WHERE token_hash = ?5",
+      )
       .bind(log.adminId, log.action, detailJson(log.detail), log.at, tokenHash),
   ]);
   return inserted!.results[0]!;
 }
 
 /** Changes a host's trust, if it's still `from`. */
-export async function setHostTrust(db: D1Database, hostId: number, from: HostTrust, to: HostTrust, log: ActionLog): Promise<void> {
+export async function setHostTrust(
+  db: D1Database,
+  hostId: number,
+  from: HostTrust,
+  to: HostTrust,
+  log: ActionLog,
+): Promise<void> {
   await db.batch([
     // NULL when the trust isn't `from` any more: NOT NULL fails the batch (isStale).
-    db.prepare("UPDATE hosts SET trust = CASE WHEN trust = ?2 THEN ?3 END WHERE id = ?1").bind(hostId, from, to),
+    db
+      .prepare("UPDATE hosts SET trust = CASE WHEN trust = ?2 THEN ?3 END WHERE id = ?1")
+      .bind(hostId, from, to),
     actionStatement(db, log),
   ]);
 }
 
 /** Sets a host's home region (null: none, every upload must send `X-Region`). */
-export async function setHostRegion(db: D1Database, hostId: number, region: string | null, log: ActionLog): Promise<void> {
-  await db.batch([db.prepare("UPDATE hosts SET region = ?2 WHERE id = ?1").bind(hostId, region), actionStatement(db, log)]);
+export async function setHostRegion(
+  db: D1Database,
+  hostId: number,
+  region: string | null,
+  log: ActionLog,
+): Promise<void> {
+  await db.batch([
+    db.prepare("UPDATE hosts SET region = ?2 WHERE id = ?1").bind(hostId, region),
+    actionStatement(db, log),
+  ]);
 }
 
 const matchColumns = `m.id, m.region, m.match_key AS matchKey, m.host_id AS hostId, h.name AS hostName, m.line_count AS lineCount, m.build,
@@ -143,10 +172,21 @@ interface RawMatch {
   players: string;
 }
 
-function toMatch({ rejectionCode, rejectionMessage, reviewReasons, complete, rated, tournament, duel, players, ...m }: RawMatch): MatchRow {
+function toMatch({
+  rejectionCode,
+  rejectionMessage,
+  reviewReasons,
+  complete,
+  rated,
+  tournament,
+  duel,
+  players,
+  ...m
+}: RawMatch): MatchRow {
   return {
     ...m,
-    rejection: rejectionCode === null ? null : { code: rejectionCode, message: rejectionMessage ?? "" },
+    rejection:
+      rejectionCode === null ? null : { code: rejectionCode, message: rejectionMessage ?? "" },
     reviewReasons: reviewReasons ? reviewReasons.split(",") : [],
     complete: complete === 1,
     rated: rated === 1,
@@ -160,7 +200,12 @@ function toMatch({ rejectionCode, rejectionMessage, reviewReasons, complete, rat
  * Matches with this status, newest first, in one region or all (indexes `matches_region_status_played`,
  * `matches_status_played`).
  */
-export async function listMatches(db: D1Database, status: MatchStatus, region: string | null, limit: number): Promise<MatchRow[]> {
+export async function listMatches(
+  db: D1Database,
+  status: MatchStatus,
+  region: string | null,
+  limit: number,
+): Promise<MatchRow[]> {
   const { results } = await db
     .prepare(
       `SELECT ${matchColumns} FROM matches m JOIN hosts h ON h.id = m.host_id
@@ -173,12 +218,17 @@ export async function listMatches(db: D1Database, status: MatchStatus, region: s
 
 /** The tourney lobby the match is linked to, if any. */
 export async function linkedLobby(db: D1Database, matchId: number): Promise<{ id: number } | null> {
-  return db.prepare("SELECT id FROM tourney_lobbies WHERE match_id = ?").bind(matchId).first<{ id: number }>();
+  return db
+    .prepare("SELECT id FROM tourney_lobbies WHERE match_id = ?")
+    .bind(matchId)
+    .first<{ id: number }>();
 }
 
 export async function findMatch(db: D1Database, id: number): Promise<MatchRow | null> {
   const row = await db
-    .prepare(`SELECT ${matchColumns} FROM matches m JOIN hosts h ON h.id = m.host_id WHERE m.id = ?`)
+    .prepare(
+      `SELECT ${matchColumns} FROM matches m JOIN hosts h ON h.id = m.host_id WHERE m.id = ?`,
+    )
     .bind(id)
     .first<RawMatch>();
   return row ? toMatch(row) : null;
@@ -199,7 +249,9 @@ export async function setMatchState(
   await db.batch([
     // NULL when the status isn't `from` any more: NOT NULL fails the batch (isStale).
     db
-      .prepare("UPDATE matches SET status = CASE WHEN status = ?2 THEN ?3 END, rejection_code = ?4, rejection_message = ?5 WHERE id = ?1")
+      .prepare(
+        "UPDATE matches SET status = CASE WHEN status = ?2 THEN ?3 END, rejection_code = ?4, rejection_message = ?5 WHERE id = ?1",
+      )
       .bind(matchId, from, to.status, to.rejection?.code ?? null, to.rejection?.message ?? null),
     ...extra,
     actionStatement(db, log),
@@ -212,7 +264,13 @@ export async function setMatchState(
  * lose it (`leaveBoardStatements`), the match becomes unrated in `to`, where it's rated like a late
  * upload, and both regions' rating versions move on so a rating run that read the old state fails.
  */
-export async function moveMatch(db: D1Database, matchId: number, from: string, to: string, log: ActionLog): Promise<void> {
+export async function moveMatch(
+  db: D1Database,
+  matchId: number,
+  from: string,
+  to: string,
+  log: ActionLog,
+): Promise<void> {
   await db.batch([
     staleFromMatchesStatement(db, [matchId], log.at, true),
     // NULL when the region isn't `from` any more, or a lobby linked it meanwhile: NOT NULL fails the batch (isStale).
@@ -223,7 +281,9 @@ export async function moveMatch(db: D1Database, matchId: number, from: string, t
       )
       .bind(matchId, from, to),
     ...leaveBoardStatements(db, from, matchId),
-    db.prepare("UPDATE rating_state SET version = version + 1 WHERE board IN (?1, ?2)").bind(from, to),
+    db
+      .prepare("UPDATE rating_state SET version = version + 1 WHERE board IN (?1, ?2)")
+      .bind(from, to),
     actionStatement(db, log),
   ]);
 }
@@ -242,8 +302,10 @@ export async function setTournament(
   await db.batch([
     // NULL when another admin set it meanwhile: NOT NULL fails the batch (isStale).
     db
-      .prepare(`UPDATE matches SET tournament = CASE WHEN tournament = ?3
-        AND (?2 = 1 OR NOT EXISTS (SELECT 1 FROM tourney_lobbies WHERE match_id = ?1)) THEN ?2 END WHERE id = ?1`)
+      .prepare(
+        `UPDATE matches SET tournament = CASE WHEN tournament = ?3
+        AND (?2 = 1 OR NOT EXISTS (SELECT 1 FROM tourney_lobbies WHERE match_id = ?1)) THEN ?2 END WHERE id = ?1`,
+      )
       .bind(matchId, tournament ? 1 : 0, tournament ? 0 : 1),
     ...extra,
     actionStatement(db, log),
@@ -252,13 +314,24 @@ export async function setTournament(
 
 /** Whether a batch failed because the row changed after the handler read it. */
 export function isStale(error: unknown): boolean {
-  return /NOT NULL constraint failed: (hosts\.trust|matches\.status|matches\.tournament|players\.name)/.test(String(error));
+  return /NOT NULL constraint failed: (hosts\.trust|matches\.status|matches\.tournament|players\.name)/.test(
+    String(error),
+  );
 }
 
 export function actionStatement(db: D1Database, log: ActionLog): D1PreparedStatement {
   return db
-    .prepare("INSERT INTO admin_actions (admin_id, action, match_id, host_id, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)")
-    .bind(log.adminId, log.action, log.matchId ?? null, log.hostId ?? null, detailJson(log.detail), log.at);
+    .prepare(
+      "INSERT INTO admin_actions (admin_id, action, match_id, host_id, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+    )
+    .bind(
+      log.adminId,
+      log.action,
+      log.matchId ?? null,
+      log.hostId ?? null,
+      detailJson(log.detail),
+      log.at,
+    );
 }
 
 /** The newest admin actions first. */
@@ -270,5 +343,8 @@ export async function listActions(db: D1Database, limit: number): Promise<Action
     )
     .bind(limit)
     .all<Omit<ActionRow, "detail"> & { detail: string | null }>();
-  return results.map((row) => ({ ...row, detail: row.detail === null ? null : JSON.parse(row.detail) }));
+  return results.map((row) => ({
+    ...row,
+    detail: row.detail === null ? null : JSON.parse(row.detail),
+  }));
 }

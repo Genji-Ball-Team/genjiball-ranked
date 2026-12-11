@@ -28,9 +28,11 @@ import {
 /** A match counted in the region's records: still accepted, and still there. `m` is the match, `?1` the region. */
 const counted = "m.status = 'accepted' AND m.region = ?1";
 
-
 /** Matches changed in the feed since the cron last read it, oldest change first, at most `limit`. */
-export async function readFeedChanges(db: D1Database, limit: number): Promise<{ cursor: number; matches: FeedMatch[] }> {
+export async function readFeedChanges(
+  db: D1Database,
+  limit: number,
+): Promise<{ cursor: number; matches: FeedMatch[] }> {
   // LEFT JOIN: the cursor comes back even with no change after it.
   const { results } = await db
     .prepare(
@@ -44,7 +46,19 @@ export async function readFeedChanges(db: D1Database, limit: number): Promise<{ 
   return {
     cursor: results[0]?.cursor ?? 0,
     matches: results.flatMap((m) =>
-      m.id === null ? [] : [{ id: m.id, seq: m.seq!, status: m.status!, region: m.region!, hostId: m.hostId!, playedAt: m.playedAt!, lineCount: m.lineCount! }],
+      m.id === null
+        ? []
+        : [
+            {
+              id: m.id,
+              seq: m.seq!,
+              status: m.status!,
+              region: m.region!,
+              hostId: m.hostId!,
+              playedAt: m.playedAt!,
+              lineCount: m.lineCount!,
+            },
+          ],
     ),
   };
 }
@@ -53,7 +67,10 @@ export async function readFeedChanges(db: D1Database, limit: number): Promise<{ 
  * The oldest matches queued for a recount (`match_stats_recount`: player merges and undos), at
  * most `limit`, with the queue rows read: the sync deletes those.
  */
-export async function readRecountQueue(db: D1Database, limit: number): Promise<{ rows: number[]; matches: FeedMatch[] }> {
+export async function readRecountQueue(
+  db: D1Database,
+  limit: number,
+): Promise<{ rows: number[]; matches: FeedMatch[] }> {
   if (limit <= 0) return { rows: [], matches: [] };
   const { results } = await db
     .prepare(
@@ -66,7 +83,16 @@ export async function readRecountQueue(db: D1Database, limit: number): Promise<{
     .all<{ row: number } & { [K in keyof FeedMatch]: FeedMatch[K] | null }>();
   const matches = new Map<number, FeedMatch>();
   for (const m of results) {
-    if (m.id !== null) matches.set(m.id, { id: m.id, seq: m.seq ?? 0, status: m.status!, region: m.region!, hostId: m.hostId!, playedAt: m.playedAt!, lineCount: m.lineCount! });
+    if (m.id !== null)
+      matches.set(m.id, {
+        id: m.id,
+        seq: m.seq ?? 0,
+        status: m.status!,
+        region: m.region!,
+        hostId: m.hostId!,
+        playedAt: m.playedAt!,
+        lineCount: m.lineCount!,
+      });
   }
   return { rows: results.map((r) => r.row), matches: [...matches.values()] };
 }
@@ -94,7 +120,10 @@ export function recordsUrgentStatement(db: D1Database): D1PreparedStatement {
  * What `matchStats` needs of these matches, counted by D1: about one row read per event and round.
  * A bot (`players.bot`) holds no record: its deflects and kills, and kills of it, aren't counted.
  */
-export async function readMatchCounts(db: D1Database, matchIds: readonly number[]): Promise<MatchCounts> {
+export async function readMatchCounts(
+  db: D1Database,
+  matchIds: readonly number[],
+): Promise<MatchCounts> {
   if (!matchIds.length) return { deflects: [], kills: [], wins: [], ratedRounds: [], players: [] };
   const ids = "SELECT value FROM json_each(?1)";
   const [deflects, kills, wins, players] = await db.batch([
@@ -158,8 +187,14 @@ export function syncStatements(
   queueRows: readonly number[] = [],
 ): D1PreparedStatement[] {
   const statements = [
-    db.prepare("UPDATE records_state SET feed_cursor = CASE WHEN feed_cursor = ?1 THEN ?2 END WHERE id = 1").bind(from, to),
-    db.prepare("DELETE FROM match_stats_recount WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(queueRows)),
+    db
+      .prepare(
+        "UPDATE records_state SET feed_cursor = CASE WHEN feed_cursor = ?1 THEN ?2 END WHERE id = 1",
+      )
+      .bind(from, to),
+    db
+      .prepare("DELETE FROM match_stats_recount WHERE id IN (SELECT value FROM json_each(?1))")
+      .bind(JSON.stringify(queueRows)),
     db
       .prepare(
         `DELETE FROM match_stats WHERE match_id IN (SELECT value FROM json_each(?1))
@@ -191,10 +226,15 @@ export function syncStatements(
     );
   }
   // The regions read, and where the changed matches are now.
-  const touched = "SELECT value FROM json_each(?1) UNION SELECT region FROM matches WHERE id IN (SELECT value FROM json_each(?2))";
+  const touched =
+    "SELECT value FROM json_each(?1) UNION SELECT region FROM matches WHERE id IN (SELECT value FROM json_each(?2))";
   statements.push(
-    db.prepare(`INSERT OR IGNORE INTO records_revisions (region) ${touched}`).bind(JSON.stringify(regions), JSON.stringify(changed)),
-    db.prepare(`UPDATE records_revisions SET revision = revision + 1 WHERE region IN (${touched})`).bind(JSON.stringify(regions), JSON.stringify(changed)),
+    db
+      .prepare(`INSERT OR IGNORE INTO records_revisions (region) ${touched}`)
+      .bind(JSON.stringify(regions), JSON.stringify(changed)),
+    db
+      .prepare(`UPDATE records_revisions SET revision = revision + 1 WHERE region IN (${touched})`)
+      .bind(JSON.stringify(regions), JSON.stringify(changed)),
   );
   return statements;
 }
@@ -218,7 +258,10 @@ export interface RecordsState {
 }
 
 /** Each region's stored records and rating version, in one query. */
-export async function readRecordsState(db: D1Database, regions: readonly string[]): Promise<RecordsState[]> {
+export async function readRecordsState(
+  db: D1Database,
+  regions: readonly string[],
+): Promise<RecordsState[]> {
   const { results } = await db
     .prepare(
       `SELECT j.value AS region, coalesce((SELECT version FROM rating_state WHERE board = j.value), 0) AS version,
@@ -278,27 +321,52 @@ const careerColumns = { winStreak: 1, mostRounds: 2, mostWins: 3 } as const;
 type CareerName = keyof typeof careerColumns;
 
 /** Each career record's best `top` players: the column's highest, a tie by the lower id, only above 0. */
-function careerTops(json: string | null | undefined, top: number): Record<CareerName, { value: number; playerId: number }[]> {
+function careerTops(
+  json: string | null | undefined,
+  top: number,
+): Record<CareerName, { value: number; playerId: number }[]> {
   const rows = JSON.parse(json ?? "[]") as number[][];
   const best = (column: number) =>
     rows
       .filter((r) => (r[column] as number) > 0)
-      .sort((a, b) => (b[column] as number) - (a[column] as number) || (a[0] as number) - (b[0] as number))
+      .sort(
+        (a, b) =>
+          (b[column] as number) - (a[column] as number) || (a[0] as number) - (b[0] as number),
+      )
       .slice(0, Math.max(0, top))
       .map((r) => ({ value: r[column] as number, playerId: r[0] as number }));
-  return { winStreak: best(careerColumns.winStreak), mostRounds: best(careerColumns.mostRounds), mostWins: best(careerColumns.mostWins) };
+  return {
+    winStreak: best(careerColumns.winStreak),
+    mostRounds: best(careerColumns.mostRounds),
+    mostWins: best(careerColumns.mostWins),
+  };
 }
 
-type RawRecord = { value: number; round: number | null; matchId: number; playedAt: string; playerId: number; name: string };
+type RawRecord = {
+  value: number;
+  round: number | null;
+  matchId: number;
+  playedAt: string;
+  playerId: number;
+  name: string;
+};
 
 /** A JSON array of raw records, in the query's order (best first; sorted again, as the aggregate's order isn't promised). */
-function rawRecords(json: string | null | undefined, order: (a: RawRecord, b: RawRecord) => number): RawRecord[] {
+function rawRecords(
+  json: string | null | undefined,
+  order: (a: RawRecord, b: RawRecord) => number,
+): RawRecord[] {
   return (JSON.parse(json ?? "[]") as RawRecord[]).sort(order);
 }
 
-const byMatch = (a: RawRecord, b: RawRecord) => b.value - a.value || a.playedAt.localeCompare(b.playedAt) || a.matchId - b.matchId;
+const byMatch = (a: RawRecord, b: RawRecord) =>
+  b.value - a.value || a.playedAt.localeCompare(b.playedAt) || a.matchId - b.matchId;
 
-function toMatchRecords(json: string | null | undefined, withRound: boolean, top: number): MatchRecord[] {
+function toMatchRecords(
+  json: string | null | undefined,
+  withRound: boolean,
+  top: number,
+): MatchRecord[] {
   const records = rawRecords(json, byMatch).map((r) => ({
     value: r.value,
     player: { id: r.playerId, name: r.name },
@@ -309,8 +377,16 @@ function toMatchRecords(json: string | null | undefined, withRound: boolean, top
   return distinctHolders(records, top);
 }
 
-function toCareerRecords(rows: readonly { value: number; playerId: number }[], names: ReadonlyMap<number, string>): CareerRecord[] {
-  return rows.filter((r) => names.has(r.playerId)).map((r) => ({ value: r.value, player: { id: r.playerId, name: names.get(r.playerId) as string } }));
+function toCareerRecords(
+  rows: readonly { value: number; playerId: number }[],
+  names: ReadonlyMap<number, string>,
+): CareerRecord[] {
+  return rows
+    .filter((r) => names.has(r.playerId))
+    .map((r) => ({
+      value: r.value,
+      player: { id: r.playerId, name: names.get(r.playerId) as string },
+    }));
 }
 
 /**
@@ -387,7 +463,9 @@ export async function readRecordsInput(
   const top = config.recordsTop;
   const careers = careerTops(row.careers, top);
   // The career holders' names, by key: one more query, only when there's a holder.
-  const holders = [...new Set(Object.values(careers).flatMap((rows) => rows.map((r) => r.playerId)))];
+  const holders = [
+    ...new Set(Object.values(careers).flatMap((rows) => rows.map((r) => r.playerId))),
+  ];
   const names = new Map<number, string>();
   if (holders.length) {
     const { results } = await db
@@ -445,7 +523,10 @@ export function writeRecordsStatement(
  * region's records since it was made, the match records are checked against the matches now (one
  * more query, at most 5 rows), so a match that isn't public there any more is never named.
  */
-export async function readRecords(db: D1Database, region: string): Promise<{ body: RecordsBody; refreshedAt: string } | null> {
+export async function readRecords(
+  db: D1Database,
+  region: string,
+): Promise<{ body: RecordsBody; refreshedAt: string } | null> {
   const row = await db
     .prepare(
       `SELECT r.body, r.refreshed_at AS refreshedAt, r.revision < coalesce(v.urgent, 0) AS outdated
@@ -459,12 +540,17 @@ export async function readRecords(db: D1Database, region: string): Promise<{ bod
   if (!("month" in body)) return null;
   // The fastest deflect is no record any more (the game caps the ball's speed, so it was always a tie):
   // a page stored before then still has it until its rebuild.
-  for (const records of [body.records, body.month.records] as Record<string, unknown>[]) delete records.fastestDeflect;
+  for (const records of [body.records, body.month.records] as Record<string, unknown>[])
+    delete records.fastestDeflect;
   if (row.outdated !== 1) return { body, refreshedAt: row.refreshedAt };
   const ids = recordMatchIds(body);
   const holders = recordPlayerIds(body);
   const [publicMatches, players] = await db.batch([
-    db.prepare(`SELECT m.id FROM matches m WHERE m.id IN (SELECT value FROM json_each(?2)) AND ${counted}`).bind(region, JSON.stringify(ids)),
+    db
+      .prepare(
+        `SELECT m.id FROM matches m WHERE m.id IN (SELECT value FROM json_each(?2)) AND ${counted}`,
+      )
+      .bind(region, JSON.stringify(ids)),
     // Each holder's player now: the end of their merge chain (#8).
     db
       .prepare(
@@ -476,7 +562,15 @@ export async function readRecords(db: D1Database, region: string): Promise<{ bod
       )
       .bind(JSON.stringify(holders)),
   ]);
-  const current = new Map((players!.results as { start: number; id: number; name: string }[]).map((p) => [p.start, { id: p.id, name: p.name }]));
-  const shown = withoutMatches(body, new Set((publicMatches!.results as { id: number }[]).map((r) => r.id)));
+  const current = new Map(
+    (players!.results as { start: number; id: number; name: string }[]).map((p) => [
+      p.start,
+      { id: p.id, name: p.name },
+    ]),
+  );
+  const shown = withoutMatches(
+    body,
+    new Set((publicMatches!.results as { id: number }[]).map((r) => r.id)),
+  );
   return { body: withPlayers(shown, current), refreshedAt: row.refreshedAt };
 }

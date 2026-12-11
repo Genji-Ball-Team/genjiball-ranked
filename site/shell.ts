@@ -46,7 +46,9 @@ function drawRegions(): void {
 // shows, so the next page shows it too: the remembered region is shared by every tab. Each link's own
 // path is kept in `data-path`, for when the region changes.
 function regionLinks(): void {
-  for (const a of document.querySelectorAll<HTMLAnchorElement>("header a[href], footer a[href], .tabbar a[href]")) {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>(
+    "header a[href], footer a[href], .tabbar a[href]",
+  )) {
     const path = a.dataset.path ?? a.getAttribute("href") ?? "";
     if (!path.startsWith("/") || path.includes("?") || !regionPage(path)) continue;
     a.dataset.path = path;
@@ -98,7 +100,9 @@ function searchSheet(): HTMLDialogElement {
   const close = () => {
     if (calm()) return box.close();
     box.classList.add("closing");
-    box.addEventListener("animationend", () => (box.classList.remove("closing"), box.close()), { once: true });
+    box.addEventListener("animationend", () => (box.classList.remove("closing"), box.close()), {
+      once: true,
+    });
   };
   box.querySelector("button")?.addEventListener("click", close);
   box.addEventListener("cancel", (e) => {
@@ -142,7 +146,8 @@ function tabBar(page: string): void {
     e.preventDefault();
     openSheet();
   });
-  if (new URLSearchParams(location.search).has("find") && matchMedia("(max-width: 640px)").matches) openSheet();
+  if (new URLSearchParams(location.search).has("find") && matchMedia("(max-width: 640px)").matches)
+    openSheet();
 }
 
 // A dot on Live, in the header and the tab bar, while a lobby is open in the region. The Live page
@@ -152,9 +157,15 @@ function liveDot(page: string): void {
   api<{ lobbies: unknown[] }>(`lobbies?${inRegion()}`)
     .then(({ lobbies }) => {
       if (!lobbies.length) return;
-      for (const link of document.querySelectorAll<HTMLAnchorElement>('gb-nav a[data-path="/live"], .tabbar a[data-path="/live"]')) {
+      for (const link of document.querySelectorAll<HTMLAnchorElement>(
+        'gb-nav a[data-path="/live"], .tabbar a[data-path="/live"]',
+      )) {
         link.classList.add("open-now");
-        link.insertAdjacentHTML("beforeend", html`<span class="live-dot" aria-hidden="true"></span><span class="sr">, ${lobbies.length} open now</span>`.value);
+        link.insertAdjacentHTML(
+          "beforeend",
+          html`<span class="live-dot" aria-hidden="true"></span><span class="sr">, ${lobbies.length} open now</span>`
+            .value,
+        );
       }
     })
     .catch(() => {});
@@ -179,7 +190,9 @@ function prefetch(): void {
   const warmed = new Set<string>();
   let warming: ReturnType<typeof setTimeout> | undefined;
   document.addEventListener("pointerover", (e) => {
-    const link = (e.target as Element).closest?.<HTMLAnchorElement>('a[href^="/player?"], a[href^="/match?"]');
+    const link = (e.target as Element).closest?.<HTMLAnchorElement>(
+      'a[href^="/player?"], a[href^="/match?"]',
+    );
     if (!link) return;
     clearTimeout(warming);
     warming = setTimeout(
@@ -188,7 +201,9 @@ function prefetch(): void {
         const id = encodeURIComponent(url.searchParams.get("id") ?? "");
         const region = inRegion(url.searchParams.get("region") ?? site.region);
         const paths =
-          url.pathname === "/player" ? [`players/${id}?${region}`, `players/${id}/history?${region}`] : [`matches/${id}`];
+          url.pathname === "/player"
+            ? [`players/${id}?${region}`, `players/${id}/history?${region}`]
+            : [`matches/${id}`];
         for (const path of paths) {
           if (warmed.has(path)) continue;
           warmed.add(path);
@@ -207,7 +222,8 @@ function prefetch(): void {
 // there, and land at the top. The page puts it back itself once it has loaded.
 const scrollKey = () => `scroll:${location.pathname}${location.search}`;
 function keepScroll(): () => void {
-  const entry = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  const entry = performance.getEntriesByType("navigation")[0] as
+    PerformanceNavigationTiming | undefined;
   const returning = entry?.type === "back_forward";
   history.scrollRestoration = "manual";
   addEventListener("pagehide", () => {
@@ -235,7 +251,8 @@ export function start(page: string, fill: () => Promise<void> | void): void {
   drawRegions();
   site.watch(drawRegions);
   showBanners(site);
-  for (const search of document.querySelectorAll<GbSearch>("gb-search[data-players]")) findPlayers(search);
+  for (const search of document.querySelectorAll<GbSearch>("gb-search[data-players]"))
+    findPlayers(search);
   tabBar(page);
   regionLinks();
   site.watch(regionLinks);

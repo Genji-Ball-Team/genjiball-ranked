@@ -53,7 +53,9 @@ function roundNotes(all: Column[]): string[] {
     stopped.length && `Stopped before anyone won: ${list(stopped)}.`,
     missing.length && `No result logged: ${list(missing)}.`,
     unrated.length && `Not rated: ${list(unrated)}.`,
-    ...rounds.filter((r) => r.result === "WIN" && r.broken).map((r) => `Round ${r.number} isn't rated: ${[r.broken].flat().join(", ")}.`),
+    ...rounds
+      .filter((r) => r.result === "WIN" && r.broken)
+      .map((r) => `Round ${r.number} isn't rated: ${[r.broken].flat().join(", ")}.`),
   ].filter((n): n is string => Boolean(n));
 }
 
@@ -103,7 +105,10 @@ function summary(m: Match, players: MatchPlayer[], idle: MatchPlayer[]): Html {
 
 // A round's kills and deflects for a cell's tooltip, after a ", ". A legacy log has no deflects.
 function roundStats(p: Placement): string {
-  const parts = [p.kills && count(p.kills, "kill"), p.deflects && count(p.deflects, "deflect")].filter(Boolean);
+  const parts = [
+    p.kills && count(p.kills, "kill"),
+    p.deflects && count(p.deflects, "deflect"),
+  ].filter(Boolean);
   return parts.length ? `, ${parts.join(", ")}` : "";
 }
 
@@ -133,9 +138,12 @@ function cell(c: Column, p: MatchPlayer, place: Placement | undefined, view: Vie
   const tip = roundStats(place);
   const sr = tip && html`<span class="sr">${tip}</span>`;
   if (place.left) return html`<td class="r left${unrated}" title="Left${tip}">L${sr}</td>`;
-  if (place.afk) return html`<td class="r left${unrated}" title="Host AFK: not rated${tip}">AFK${sr}</td>`;
-  if (view === "rating") return r.rated ? changeCell(place.ratingChange) : html`<td class="r${unrated}"></td>`;
-  if (r.winner === p.id) return html`<td class="r won${unrated}" title="Won${tip}"><span>1</span>${sr}</td>`;
+  if (place.afk)
+    return html`<td class="r left${unrated}" title="Host AFK: not rated${tip}">AFK${sr}</td>`;
+  if (view === "rating")
+    return r.rated ? changeCell(place.ratingChange) : html`<td class="r${unrated}"></td>`;
+  if (r.winner === p.id)
+    return html`<td class="r won${unrated}" title="Won${tip}"><span>1</span>${sr}</td>`;
   return html`<td class="r${unrated}"${tip && html` title="${tip.slice(2)}"`}>${place.position ?? "–"}${sr}</td>`;
 }
 
@@ -159,7 +167,9 @@ function head(c: Column): Html {
  * its rounds (a match's cap, a tourney's standings), when it did anything, and the total.
  */
 function rounds(m: Match, shown: Column[], players: MatchPlayer[], view: View): Html {
-  const places = shown.map((c) => (isMissing(c) ? new Map<number, Placement>() : new Map(c.placements.map((p) => [p.playerId, p]))));
+  const places = shown.map((c) =>
+    isMissing(c) ? new Map<number, Placement>() : new Map(c.placements.map((p) => [p.playerId, p])),
+  );
   const rating = view === "rating";
   const after = rating && players.some((p) => (p.ratingAfterRounds ?? 0) !== 0);
   const afterHead = m.tournament
@@ -167,7 +177,12 @@ function rounds(m: Match, shown: Column[], players: MatchPlayer[], view: View): 
     : html`<th class="r end" scope="col" title="Held to the most one match can move a rating">Cap</th>`;
   // The server checked that the rounds and what came after add up to the stored change.
   const total = (p: MatchPlayer) =>
-    p.ratingAfterRounds === null ? null : shown.reduce((s, c, i) => s + (isMissing(c) ? 0 : (places[i]?.get(p.id)?.ratingChange ?? 0)), p.ratingAfterRounds);
+    p.ratingAfterRounds === null
+      ? null
+      : shown.reduce(
+          (s, c, i) => s + (isMissing(c) ? 0 : (places[i]?.get(p.id)?.ratingChange ?? 0)),
+          p.ratingAfterRounds,
+        );
   const rows = players.map(
     (p) =>
       html`<tr><th scope="row" class="name"><a href="${playerLink(p.id)}">${p.name}</a></th>${shown.map((c, i) => cell(c, p, places[i]?.get(p.id), view))}${
@@ -198,8 +213,17 @@ function shareCard(m: Match, players: MatchPlayer[]): MatchCard {
     rounds: count(m.rounds.length, "round"),
     playerCount: count(players.length, "player"),
     winners: won.map((p) => p.name),
-    winnerLine: first ? `${count(first.roundWins, "round")} won · ${count(first.kills, "kill")}` : "",
-    rows: players.map((p) => ({ place: p.place, name: p.name, won: p.roundWins, kills: p.kills, before: p.ratingBefore, after: p.ratingAfter })),
+    winnerLine: first
+      ? `${count(first.roundWins, "round")} won · ${count(first.kills, "kill")}`
+      : "",
+    rows: players.map((p) => ({
+      place: p.place,
+      name: p.name,
+      won: p.roundWins,
+      kills: p.kills,
+      before: p.ratingBefore,
+      after: p.ratingAfter,
+    })),
   };
 }
 
@@ -219,7 +243,8 @@ async function matchPage(): Promise<void> {
       }`,
     );
     const facts = [
-      m.tourney && html`<a href="/tourney?id=${m.tourney.id}">${m.tourney.name}</a>, ${m.tourney.lobby}`,
+      m.tourney &&
+        html`<a href="/tourney?id=${m.tourney.id}">${m.tourney.name}</a>, ${m.tourney.lobby}`,
       html`<span data-region-label="${m.region}">${site.label(m.region)}</span>`,
       html`${dateTime(m.playedAt)} <small>${ago(m.playedAt)}</small>`,
       m.map && html`${mapName(m.map)}`,
@@ -230,11 +255,18 @@ async function matchPage(): Promise<void> {
 
     // Overall place first, as the API ranks them; the same place by rating. Anyone without a place in
     // any round only joined the lobby.
-    const sorted = [...m.players].sort((a, b) => a.place - b.place || (b.ratingAfter ?? -1) - (a.ratingAfter ?? -1));
+    const sorted = [...m.players].sort(
+      (a, b) => a.place - b.place || (b.ratingAfter ?? -1) - (a.ratingAfter ?? -1),
+    );
     const inRound = new Set(m.rounds.flatMap((r) => r.placements.map((p) => p.playerId)));
     const players = sorted.filter((p) => inRound.has(p.id));
     const idle = sorted.filter((p) => !inRound.has(p.id));
-    loaded(byId("summary"), m.rounds.length ? summary(m, players, idle) : html`<gb-empty>No rounds in this match.</gb-empty>`);
+    loaded(
+      byId("summary"),
+      m.rounds.length
+        ? summary(m, players, idle)
+        : html`<gb-empty>No rounds in this match.</gb-empty>`,
+    );
     attach(byId("headline"), shareCard(m, players));
     if (!m.rounds.length) {
       byId("rounds-section").hidden = true;
@@ -246,9 +278,17 @@ async function matchPage(): Promise<void> {
     const toggle = byId<GbSegmented>("round-view");
     if (m.ratingChanges) {
       toggle.hidden = false;
-      toggle.addEventListener("change", () => render(byId("result"), rounds(m, shown, players, toggle.value === "rating" ? "rating" : "place")));
+      toggle.addEventListener("change", () =>
+        render(
+          byId("result"),
+          rounds(m, shown, players, toggle.value === "rating" ? "rating" : "place"),
+        ),
+      );
     }
-    render(byId("notes"), html`${roundNotes(shown).map((n, i) => html`${i ? raw("<br>") : ""}${n}`)}`);
+    render(
+      byId("notes"),
+      html`${roundNotes(shown).map((n, i) => html`${i ? raw("<br>") : ""}${n}`)}`,
+    );
   } catch (error) {
     byId("name").textContent = error instanceof NotFound ? "Match not found" : "Match";
     byId("rounds-section").hidden = true;

@@ -35,41 +35,88 @@ beforeEach(async () => {
   ];
   await db().batch([
     ...tables.map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL"),
-    db().prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)").bind(await sha256(adminToken)),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'Kenzo', ?, 'trusted', 'eu')").bind(await sha256(tokens.host)),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (2, 'Other', ?, 'trusted', 'eu')").bind(await sha256(tokens.other)),
-    db().prepare("INSERT INTO tourneys (id, name, starts_at, status, region) VALUES (1, 'October Cup', '2026-10-10T17:00:00Z', 'live', 'eu')"),
+    db().prepare(
+      "UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL",
+    ),
+    db()
+      .prepare("INSERT INTO admins (id, name, token_hash) VALUES (1, 'Ada', ?)")
+      .bind(await sha256(adminToken)),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'Kenzo', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(tokens.host)),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (2, 'Other', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(tokens.other)),
+    db().prepare(
+      "INSERT INTO tourneys (id, name, starts_at, status, region) VALUES (1, 'October Cup', '2026-10-10T17:00:00Z', 'live', 'eu')",
+    ),
     // The example's lobby: assigned to host 1, 3 rounds.
-    db().prepare("INSERT INTO tourney_lobbies (id, tourney_id, label, lobby_key, host_id, round_limit) VALUES (1, 1, 'Lobby 1/2', ?, 1, 3)").bind(lobbyKey),
+    db()
+      .prepare(
+        "INSERT INTO tourney_lobbies (id, tourney_id, label, lobby_key, host_id, round_limit) VALUES (1, 1, 'Lobby 1/2', ?, 1, 3)",
+      )
+      .bind(lobbyKey),
   ]);
 });
 
-const upload = (body: string, token = tokens.host, headers: Record<string, string> = {}) => uploadLog(body, token, undefined, headers);
+const upload = (body: string, token = tokens.host, headers: Record<string, string> = {}) =>
+  uploadLog(body, token, undefined, headers);
 
 /** The example cut after its first `lines` lines, like an early copy of the match. */
 const copy = (lines: number) => tourneyExample.split(/\r?\n/).slice(0, lines).join("\n");
 
 async function lobby() {
-  return (await db().prepare("SELECT match_id AS matchId, version, verified_at AS verifiedAt FROM tourney_lobbies WHERE id = 1").first<{
-    matchId: number | null;
-    version: number;
-    verifiedAt: string | null;
-  }>())!;
+  return (await db()
+    .prepare(
+      "SELECT match_id AS matchId, version, verified_at AS verifiedAt FROM tourney_lobbies WHERE id = 1",
+    )
+    .first<{
+      matchId: number | null;
+      version: number;
+      verifiedAt: string | null;
+    }>())!;
 }
 
 async function match(key = matchKey) {
   return (await db()
-    .prepare("SELECT id, status, review_reasons AS reviewReasons, tournament, feed_seq AS feedSeq, rated_at AS ratedAt FROM matches WHERE match_key = ?")
+    .prepare(
+      "SELECT id, status, review_reasons AS reviewReasons, tournament, feed_seq AS feedSeq, rated_at AS ratedAt FROM matches WHERE match_key = ?",
+    )
     .bind(key)
-    .first<{ id: number; status: string; reviewReasons: string | null; tournament: number; feedSeq: number | null; ratedAt: string | null }>())!;
+    .first<{
+      id: number;
+      status: string;
+      reviewReasons: string | null;
+      tournament: number;
+      feedSeq: number | null;
+      ratedAt: string | null;
+    }>())!;
 }
 
 /** Uploads the example and expects it held for review with these reasons, and not linked. */
-async function expectReview(reasons: string[], token = tokens.host, headers: Record<string, string> = {}) {
+async function expectReview(
+  reasons: string[],
+  token = tokens.host,
+  headers: Record<string, string> = {},
+) {
   const body = await upload(tourneyExample, token, headers);
-  expect(body.matches).toEqual([expect.objectContaining({ matchKey, action: "insert", status: "review", reviewReasons: reasons })]);
-  expect(await match()).toMatchObject({ status: "review", reviewReasons: reasons.join(","), tournament: 0 });
+  expect(body.matches).toEqual([
+    expect.objectContaining({
+      matchKey,
+      action: "insert",
+      status: "review",
+      reviewReasons: reasons,
+    }),
+  ]);
+  expect(await match()).toMatchObject({
+    status: "review",
+    reviewReasons: reasons.join(","),
+    tournament: 0,
+  });
   expect((await lobby()).matchId).toBeNull();
 }
 
@@ -77,20 +124,40 @@ describe("upload: tourney matches", () => {
   it("links a tourney match to its lobby, as a tournament, rated and in the feed", async () => {
     const before = await lobby();
     const body = await upload(tourneyExample);
-    expect(body.matches).toEqual([expect.objectContaining({ matchKey, action: "insert", status: "accepted", reviewReasons: [] })]);
+    expect(body.matches).toEqual([
+      expect.objectContaining({
+        matchKey,
+        action: "insert",
+        status: "accepted",
+        reviewReasons: [],
+      }),
+    ]);
     const stored = await match();
     expect(stored).toMatchObject({ status: "accepted", reviewReasons: null, tournament: 1 });
     expect(stored.feedSeq).not.toBeNull();
     expect(stored.ratedAt).not.toBeNull();
-    expect(await lobby()).toEqual({ matchId: stored.id, version: before.version + 1, verifiedAt: null });
+    expect(await lobby()).toEqual({
+      matchId: stored.id,
+      version: before.version + 1,
+      verifiedAt: null,
+    });
 
     const site = await SELF.fetch(`https://example.com/api/matches/${stored.id}`);
-    expect(((await site.json()) as { match: { tournament: boolean; tourney: unknown } }).match).toMatchObject({
+    expect(
+      ((await site.json()) as { match: { tournament: boolean; tourney: unknown } }).match,
+    ).toMatchObject({
       tournament: true,
       tourney: { id: 1, name: "October Cup", lobby: "Lobby 1/2" },
     });
-    const tourneys = (await (await SELF.fetch("https://example.com/api/tourneys?region=eu")).json()) as {
-      upcoming: { lobbies: { matchId: number; standings: { place: number; name: string; wins: number; kills: number }[] }[] }[];
+    const tourneys = (await (
+      await SELF.fetch("https://example.com/api/tourneys?region=eu")
+    ).json()) as {
+      upcoming: {
+        lobbies: {
+          matchId: number;
+          standings: { place: number; name: string; wins: number; kills: number }[];
+        }[];
+      }[];
     };
     const shown = tourneys.upcoming[0]!.lobbies[0]!;
     expect(shown.matchId).toBe(stored.id);
@@ -136,7 +203,10 @@ describe("upload: tourney matches", () => {
     const other = await match("000000000001");
     await db().prepare("UPDATE tourney_lobbies SET match_id = ? WHERE id = 1").bind(other.id).run();
     const body = await upload(tourneyExample);
-    expect(body.matches[0]).toMatchObject({ status: "review", reviewReasons: ["tourney_lobby_taken"] });
+    expect(body.matches[0]).toMatchObject({
+      status: "review",
+      reviewReasons: ["tourney_lobby_taken"],
+    });
     expect((await lobby()).matchId).toBe(other.id);
     expect(await match()).toMatchObject({ tournament: 0 });
   });
@@ -161,11 +231,19 @@ describe("upload: tourney matches", () => {
     expect(first.matches[0]).toMatchObject({ action: "insert", status: "accepted" });
     const id = (await match()).id;
     expect((await lobby()).matchId).toBe(id);
-    await db().prepare("UPDATE tourney_lobbies SET verified_by = 1, verified_at = '2026-10-10T19:00:00Z' WHERE id = 1").run();
+    await db()
+      .prepare(
+        "UPDATE tourney_lobbies SET verified_by = 1, verified_at = '2026-10-10T19:00:00Z' WHERE id = 1",
+      )
+      .run();
     const version = (await lobby()).version;
 
     const longer = await upload(tourneyExample);
-    expect(longer.matches[0]).toMatchObject({ action: "replace", status: "accepted", reviewReasons: [] });
+    expect(longer.matches[0]).toMatchObject({
+      action: "replace",
+      status: "accepted",
+      reviewReasons: [],
+    });
     expect(await match()).toMatchObject({ id, status: "accepted", tournament: 1 });
     expect(await lobby()).toEqual({ matchId: id, version: version + 1, verifiedAt: null });
   });
@@ -173,7 +251,11 @@ describe("upload: tourney matches", () => {
   it("links a longer copy when the first one didn't count", async () => {
     // Cut before any round ended: no rated round, rejected.
     const first = await upload(copy(8));
-    expect(first.matches[0]).toMatchObject({ action: "insert", status: "rejected", rejection: { code: "too_few_players" } });
+    expect(first.matches[0]).toMatchObject({
+      action: "insert",
+      status: "rejected",
+      rejection: { code: "too_few_players" },
+    });
     expect((await lobby()).matchId).toBeNull();
     const longer = await upload(tourneyExample);
     expect(longer.matches[0]).toMatchObject({ action: "replace", status: "accepted" });
@@ -184,10 +266,17 @@ describe("upload: tourney matches", () => {
   it("leaves a match an admin accepted without a lobby unlinked when a longer copy comes", async () => {
     await db().prepare("UPDATE tourney_lobbies SET round_limit = 5 WHERE id = 1").run();
     await upload(copy(20));
-    await db().prepare("UPDATE matches SET status = 'accepted', review_reasons = NULL WHERE match_key = ?").bind(matchKey).run();
+    await db()
+      .prepare("UPDATE matches SET status = 'accepted', review_reasons = NULL WHERE match_key = ?")
+      .bind(matchKey)
+      .run();
     await db().prepare("UPDATE tourney_lobbies SET round_limit = 3 WHERE id = 1").run();
     const longer = await upload(tourneyExample);
-    expect(longer.matches[0]).toMatchObject({ action: "replace", status: "accepted", reviewReasons: [] });
+    expect(longer.matches[0]).toMatchObject({
+      action: "replace",
+      status: "accepted",
+      reviewReasons: [],
+    });
     expect((await lobby()).matchId).toBeNull();
     expect(await match()).toMatchObject({ tournament: 0 });
   });
@@ -214,7 +303,10 @@ describe("upload: tourney matches", () => {
       .run();
     try {
       const body = await upload(tourneyExample);
-      expect(body.matches[0]).toMatchObject({ status: "review", reviewReasons: ["tourney_lobby_taken"] });
+      expect(body.matches[0]).toMatchObject({
+        status: "review",
+        reviewReasons: ["tourney_lobby_taken"],
+      });
       expect(await match()).toMatchObject({ status: "review", tournament: 0 });
       expect((await lobby()).matchId).toBe(other.id);
     } finally {
@@ -231,7 +323,10 @@ describe("upload: tourney matches", () => {
       .run();
     try {
       const body = await upload(tourneyExample);
-      expect(body.matches[0]).toMatchObject({ status: "review", reviewReasons: ["tourney_lobby_taken"] });
+      expect(body.matches[0]).toMatchObject({
+        status: "review",
+        reviewReasons: ["tourney_lobby_taken"],
+      });
       expect(await match()).toMatchObject({ status: "review", tournament: 0 });
       expect((await lobby()).matchId).toBeNull();
     } finally {
@@ -245,9 +340,18 @@ describe("upload: tourney matches", () => {
       body: tourneyExample,
       headers: { Authorization: `Bearer ${adminToken}` },
     });
-    const body = (await res.json()) as { upload: { matches: unknown[] }; parser: { matches: unknown[] } };
-    expect(body.upload.matches[0]).toMatchObject({ status: "review", reviewReasons: ["tourney_wrong_host"] });
-    expect(body.parser.matches[0]).toMatchObject({ tourney: { lobbyKey, roundLimit: 3 }, lobbyId: null });
+    const body = (await res.json()) as {
+      upload: { matches: unknown[] };
+      parser: { matches: unknown[] };
+    };
+    expect(body.upload.matches[0]).toMatchObject({
+      status: "review",
+      reviewReasons: ["tourney_wrong_host"],
+    });
+    expect(body.parser.matches[0]).toMatchObject({
+      tourney: { lobbyKey, roundLimit: 3 },
+      lobbyId: null,
+    });
     expect(await db().prepare("SELECT count(*) AS n FROM matches").first("n")).toBe(0);
   });
 });

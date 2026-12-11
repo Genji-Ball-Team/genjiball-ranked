@@ -4,7 +4,10 @@ import { basename } from "node:path";
 
 /** Exits unless `url` (the user's `server`) is https, or http to this computer: the token goes in a header. */
 export function requireSecureServer(url, server) {
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) {
+  if (
+    url.protocol !== "https:" &&
+    !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+  ) {
     console.error(`Use an https:// server URL (http:// only for localhost), not ${server}`);
     process.exit(1);
   }

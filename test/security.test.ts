@@ -2,7 +2,8 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 /** The site's pages carry site/_headers' policy; the Worker's own answers one that allows nothing. */
-const pagePolicy = /^default-src 'none'; script-src 'self' https:\/\/static\.cloudflareinsights\.com; .*style-src-elem 'self' 'sha256-/;
+const pagePolicy =
+  /^default-src 'none'; script-src 'self' https:\/\/static\.cloudflareinsights\.com; .*style-src-elem 'self' 'sha256-/;
 const apiPolicy = "default-src 'none'; frame-ancestors 'none'";
 
 function expectSecure(res: Response) {
@@ -23,7 +24,13 @@ describe("security headers", () => {
   });
 
   it("gives the Worker's own answers a policy that allows nothing", async () => {
-    for (const path of ["/api/health", "/api/nope", "/api/leaderboard?region=eu", "/robots.txt", "/api/admin/hosts"]) {
+    for (const path of [
+      "/api/health",
+      "/api/nope",
+      "/api/leaderboard?region=eu",
+      "/robots.txt",
+      "/api/admin/hosts",
+    ]) {
       const res = await SELF.fetch(`https://example.com${path}`);
       await res.arrayBuffer();
       expect(res.headers.get("Content-Security-Policy"), path).toBe(apiPolicy);

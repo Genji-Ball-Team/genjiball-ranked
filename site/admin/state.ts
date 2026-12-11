@@ -56,7 +56,11 @@ export function setQuery(values: Record<string, string>): void {
     else query.delete(key);
   }
   const q = query.toString();
-  history.replaceState(history.state, "", `${location.pathname}${location.search}#/${path}${q ? `?${q}` : ""}`);
+  history.replaceState(
+    history.state,
+    "",
+    `${location.pathname}${location.search}#/${path}${q ? `?${q}` : ""}`,
+  );
 }
 
 /** The region filter's default: the header's region. */
@@ -93,7 +97,8 @@ export const post = <T = Record<string, never>>(path: string, body: unknown = {}
 export const staleNote = (res: { ratingsStale?: boolean } | null | undefined): string =>
   res?.ratingsStale ? " Ratings are being recomputed (within 10 minutes)." : "";
 
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+export const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 export function hosts(): Promise<Host[]> {
   app.hostCache ??= api<{ hosts: Host[] }>("hosts").then((r) => r.hosts);

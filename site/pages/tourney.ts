@@ -93,7 +93,12 @@ function lobbySection(t: Tourney, l: Lobby): Html {
     : l.screenshotExpired
       ? html`<p class="note proof">The screenshot is no longer kept: only the newest ones are.${l.verified && " An admin checked it against these standings."}</p>`
       : "";
-  const missing = t.status === "cancelled" ? "Didn't take place." : t.status === "done" ? "The result isn't in yet." : "Not played yet.";
+  const missing =
+    t.status === "cancelled"
+      ? "Didn't take place."
+      : t.status === "done"
+        ? "The result isn't in yet."
+        : "Not played yet.";
   const body = l.standings.length
     ? html`${standingsTable(l)}${l.matchId !== null && html`<p class="note"><a href="${matchLink(l.matchId)}">Every round of this lobby</a></p>`}`
     : html`<gb-empty>${missing}</gb-empty>`;
@@ -107,7 +112,10 @@ function enlarge(src: string, alt: string): void {
   if (!lightbox) {
     const box = document.createElement("dialog");
     box.className = "screenshot-box";
-    render(box, html`<img alt=""><button type="button" aria-label="Close"><gb-icon name="close"></gb-icon></button>`);
+    render(
+      box,
+      html`<img alt=""><button type="button" aria-label="Close"><gb-icon name="close"></gb-icon></button>`,
+    );
     box.addEventListener("click", () => box.close());
     document.body.append(box);
     lightbox = box;
@@ -183,10 +191,17 @@ function signupSection(t: Tourney): void {
       if (answer.created) names.push(answer.signup.name);
       signed = answer.signups.count;
       remember(answer.signup.name);
-      toast(answer.created ? `You're signed up as ${answer.signup.name}.` : `${answer.signup.name} is already signed up.`);
+      toast(
+        answer.created
+          ? `You're signed up as ${answer.signup.name}.`
+          : `${answer.signup.name} is already signed up.`,
+      );
       draw();
     } catch (error) {
-      field.setAttribute("error", error instanceof Error ? error.message : "The sign-up didn't go through. Try again.");
+      field.setAttribute(
+        "error",
+        error instanceof Error ? error.message : "The sign-up didn't go through. Try again.",
+      );
     } finally {
       button.removeAttribute("busy");
     }
@@ -202,17 +217,24 @@ async function tourneyPage(): Promise<void> {
   site.own = true;
   site.link = (id) => `/tourneys?region=${encodeURIComponent(id)}`;
   try {
-    const { tourney: t } = await api<{ tourney: Tourney }>(`tourneys/${encodeURIComponent(idParam())}`);
+    const { tourney: t } = await api<{ tourney: Tourney }>(
+      `tourneys/${encodeURIComponent(idParam())}`,
+    );
     site.show(t.region);
     title(`${t.name} (${site.short(t.region)})`);
     byId("name").textContent = t.name;
-    render(byId("flags"), html`<gb-chip data-region-short="${t.region}">${site.short(t.region)}</gb-chip>${statusChip(t.status)}`);
+    render(
+      byId("flags"),
+      html`<gb-chip data-region-short="${t.region}">${site.short(t.region)}</gb-chip>${statusChip(t.status)}`,
+    );
     const facts = [
       dateTime(t.startsAt) + (t.status === "scheduled" ? `, ${until(t.startsAt)}` : ""),
       site.label(t.region),
       t.lobbies.length > 0 && count(t.lobbies.length, "lobby", "lobbies"),
     ];
-    const won = t.winner && html`<li class="won">${cup}Won by <a href="${playerLink(t.winner.id)}">${t.winner.name}</a></li>`;
+    const won =
+      t.winner &&
+      html`<li class="won">${cup}Won by <a href="${playerLink(t.winner.id)}">${t.winner.name}</a></li>`;
     render(byId("facts"), html`${won}${facts.filter(Boolean).map((f) => html`<li>${f}</li>`)}`);
     byId("notes").textContent = t.notes ?? "";
     const upcoming = t.status === "scheduled" || t.status === "live";

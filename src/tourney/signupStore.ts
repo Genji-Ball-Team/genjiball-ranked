@@ -42,10 +42,19 @@ export async function readSignupState(
        WHERE t.id = ?1`,
     )
     .bind(tourneyId, nameKey, ipHash, since, defaultCapacity)
-    .first<Omit<SignupState, "existing"> & { name: string | null; signedUpAt: string | null; removed: number | null }>();
+    .first<
+      Omit<SignupState, "existing"> & {
+        name: string | null;
+        signedUpAt: string | null;
+        removed: number | null;
+      }
+    >();
   if (!row) return null;
   const { name, signedUpAt, removed, ...state } = row;
-  return { ...state, existing: name === null ? null : { name, signedUpAt: signedUpAt!, removed: removed === 1 } };
+  return {
+    ...state,
+    existing: name === null ? null : { name, signedUpAt: signedUpAt!, removed: removed === 1 },
+  };
 }
 
 /**
@@ -55,7 +64,16 @@ export async function readSignupState(
  */
 export async function insertSignup(
   db: D1Database,
-  s: { tourneyId: number; name: string; nameKey: string; ipHash: string; at: string; max: number; since: string; perHour: number },
+  s: {
+    tourneyId: number;
+    name: string;
+    nameKey: string;
+    ipHash: string;
+    at: string;
+    max: number;
+    since: string;
+    perHour: number;
+  },
 ): Promise<string | null> {
   const row = await db
     .prepare(
@@ -73,7 +91,10 @@ export async function insertSignup(
 }
 
 /** Sign-ups not removed, per tourney (index `tourney_signups_name`). */
-export async function countSignups(db: D1Database, tourneyIds: readonly number[]): Promise<Map<number, number>> {
+export async function countSignups(
+  db: D1Database,
+  tourneyIds: readonly number[],
+): Promise<Map<number, number>> {
   if (!tourneyIds.length) return new Map();
   const { results } = await db
     .prepare(
@@ -88,7 +109,9 @@ export async function countSignups(db: D1Database, tourneyIds: readonly number[]
 /** The names signed up for the tourney and not removed, first come first. */
 export async function listSignupNames(db: D1Database, tourneyId: number): Promise<string[]> {
   const { results } = await db
-    .prepare("SELECT name FROM tourney_signups WHERE tourney_id = ? AND removed_at IS NULL ORDER BY signed_up_at, id")
+    .prepare(
+      "SELECT name FROM tourney_signups WHERE tourney_id = ? AND removed_at IS NULL ORDER BY signed_up_at, id",
+    )
     .bind(tourneyId)
     .all<{ name: string }>();
   return results.map((r) => r.name);
@@ -113,14 +136,19 @@ const signupFrom = "tourney_signups s LEFT JOIN admins a ON a.id = s.removed_by"
 /** Every sign-up of the tourney, removed ones too, first come first. */
 export async function listSignups(db: D1Database, tourneyId: number): Promise<SignupRow[]> {
   const { results } = await db
-    .prepare(`SELECT ${signupColumns} FROM ${signupFrom} WHERE s.tourney_id = ? ORDER BY s.signed_up_at, s.id`)
+    .prepare(
+      `SELECT ${signupColumns} FROM ${signupFrom} WHERE s.tourney_id = ? ORDER BY s.signed_up_at, s.id`,
+    )
     .bind(tourneyId)
     .all<SignupRow>();
   return results;
 }
 
 export async function findSignup(db: D1Database, id: number): Promise<SignupRow | null> {
-  return db.prepare(`SELECT ${signupColumns} FROM ${signupFrom} WHERE s.id = ?`).bind(id).first<SignupRow>();
+  return db
+    .prepare(`SELECT ${signupColumns} FROM ${signupFrom} WHERE s.id = ?`)
+    .bind(id)
+    .first<SignupRow>();
 }
 
 /**
@@ -128,14 +156,26 @@ export async function findSignup(db: D1Database, id: number): Promise<SignupRow 
  * logged only if the sign-up is still the other way, else NOT NULL fails the batch
  * (`isSignupChanged`): another admin got there first.
  */
-export async function setSignupRemoved(db: D1Database, id: number, removed: boolean, log: ActionLog): Promise<void> {
+export async function setSignupRemoved(
+  db: D1Database,
+  id: number,
+  removed: boolean,
+  log: ActionLog,
+): Promise<void> {
   await db.batch([
     db
       .prepare(
         `INSERT INTO admin_actions (admin_id, action, detail, at)
          VALUES (?1, CASE WHEN EXISTS (SELECT 1 FROM tourney_signups WHERE id = ?5 AND (removed_at IS NULL) = ?6) THEN ?2 END, ?3, ?4)`,
       )
-      .bind(log.adminId, log.action, JSON.stringify(log.detail ?? null), log.at, id, removed ? 1 : 0),
+      .bind(
+        log.adminId,
+        log.action,
+        JSON.stringify(log.detail ?? null),
+        log.at,
+        id,
+        removed ? 1 : 0,
+      ),
     db
       .prepare("UPDATE tourney_signups SET removed_by = ?2, removed_at = ?3 WHERE id = ?1")
       .bind(id, removed ? log.adminId : null, removed ? log.at : null),

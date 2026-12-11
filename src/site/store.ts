@@ -81,8 +81,14 @@ export async function listLeaderboard(
 ): Promise<{ rows: LeaderboardRow[]; matched: number | null; total: number | null }> {
   // In the page's batch: one more row read, no more round trips.
   const total = async (statement: D1PreparedStatement) => {
-    const [page, count] = await db.batch([statement, db.prepare("SELECT board_players AS total FROM rating_state WHERE board = ?1").bind(board)]);
-    return { results: page!.results, total: (count!.results[0] as { total: number | null } | undefined)?.total ?? null };
+    const [page, count] = await db.batch([
+      statement,
+      db.prepare("SELECT board_players AS total FROM rating_state WHERE board = ?1").bind(board),
+    ]);
+    return {
+      results: page!.results,
+      total: (count!.results[0] as { total: number | null } | undefined)?.total ?? null,
+    };
   };
   if (!where) {
     const page = await total(
@@ -96,7 +102,9 @@ export async function listLeaderboard(
         )
         .bind(board, minRounds, limit, offset, changeSince),
     );
-    const rows = (page.results as (RatingRow & { displayBefore: number | null })[]).map((row, i) => ({ ...row, rank: offset + i + 1 }));
+    const rows = (page.results as (RatingRow & { displayBefore: number | null })[]).map(
+      (row, i) => ({ ...row, rank: offset + i + 1 }),
+    );
     return { rows, matched: null, total: page.total };
   }
   const page = await total(
@@ -166,9 +174,15 @@ export async function listTagCandidates(
   return results;
 }
 
-export async function findRating(db: D1Database, board: string, playerId: number): Promise<RatingRow | null> {
+export async function findRating(
+  db: D1Database,
+  board: string,
+  playerId: number,
+): Promise<RatingRow | null> {
   return db
-    .prepare(`SELECT ${ratingColumns} FROM ratings r JOIN players p ON p.id = r.player_id WHERE r.board = ?1 AND r.player_id = ?2`)
+    .prepare(
+      `SELECT ${ratingColumns} FROM ratings r JOIN players p ON p.id = r.player_id WHERE r.board = ?1 AND r.player_id = ?2`,
+    )
     .bind(board, playerId)
     .first<RatingRow>();
 }
@@ -177,7 +191,10 @@ export async function findRating(db: D1Database, board: string, playerId: number
  * The players the asked ids are now: an id merged into another (#8) is the player it was merged
  * into. Ids that aren't a player are left out.
  */
-export async function findCanonicalIds(db: D1Database, ids: readonly number[]): Promise<Map<number, number>> {
+export async function findCanonicalIds(
+  db: D1Database,
+  ids: readonly number[],
+): Promise<Map<number, number>> {
   const { results } = await db
     .prepare(
       `WITH RECURSIVE chain(asked, id, merged_into) AS (
@@ -196,7 +213,11 @@ export async function findCanonicalIds(db: D1Database, ids: readonly number[]): 
  * Every rating of these players in these regions (`boards`, ids). Naming the boards makes each a
  * primary-key seek: `ratings` is keyed (board, player_id), so `player_id` alone scans the table.
  */
-export async function listRatingsOf(db: D1Database, ids: readonly number[], boards: readonly string[]): Promise<(RatingRow & { board: string })[]> {
+export async function listRatingsOf(
+  db: D1Database,
+  ids: readonly number[],
+  boards: readonly string[],
+): Promise<(RatingRow & { board: string })[]> {
   const { results } = await db
     .prepare(
       `SELECT r.board, ${ratingColumns} FROM ratings r JOIN players p ON p.id = r.player_id
@@ -214,7 +235,9 @@ export async function listRatingsOf(db: D1Database, ids: readonly number[], boar
  * `NOT IN (the alts)` made D1 count a probe of that list for every row passed, doubling the rows
  * read (145 on prod for 72 players above, 81 this way). Same count: an alt's rating is one row.
  */
-const placeAmong = (above: string) => `((SELECT COUNT(*) FROM ratings o WHERE o.board = ?1 AND ${above})
+const placeAmong = (
+  above: string,
+) => `((SELECT COUNT(*) FROM ratings o WHERE o.board = ?1 AND ${above})
   - (SELECT COUNT(*) FROM players a INDEXED BY players_alt CROSS JOIN ratings o ON o.board = ?1 AND o.player_id = a.id
      WHERE a.alt = 1 AND ${above}) + 1)`;
 
@@ -223,7 +246,12 @@ const placeAmong = (above: string) => `((SELECT COUNT(*) FROM ratings o WHERE o.
  * `o.display >= r.display` stays spelled out: without it SQLite scans the whole board for each player (the
  * correlated `OR` hides the range from it), with it it walks `ratings_board_display` from the top down to them.
  */
-export async function listRanked(db: D1Database, board: string, ids: readonly number[], minRounds: number): Promise<(RatingRow & { rank: number })[]> {
+export async function listRanked(
+  db: D1Database,
+  board: string,
+  ids: readonly number[],
+  minRounds: number,
+): Promise<(RatingRow & { rank: number })[]> {
   const { results } = await db
     .prepare(
       `SELECT ${ratingColumns},
@@ -237,9 +265,16 @@ export async function listRanked(db: D1Database, board: string, ids: readonly nu
 }
 
 /** The player's place on the leaderboard, in the order `listLeaderboard` uses: alts don't count. Not for an alt, which has none. */
-export async function rankOf(db: D1Database, board: string, rating: RatingRow, minRounds: number): Promise<number> {
+export async function rankOf(
+  db: D1Database,
+  board: string,
+  rating: RatingRow,
+  minRounds: number,
+): Promise<number> {
   const row = await db
-    .prepare(`SELECT ${placeAmong("o.rounds >= ?2 AND (o.display > ?3 OR (o.display = ?3 AND o.player_id < ?4))")} AS rank`)
+    .prepare(
+      `SELECT ${placeAmong("o.rounds >= ?2 AND (o.display > ?3 OR (o.display = ?3 AND o.player_id < ?4))")} AS rank`,
+    )
     .bind(board, minRounds, rating.display, rating.playerId)
     .first<{ rank: number }>();
   return row!.rank;
@@ -249,10 +284,16 @@ export async function rankOf(db: D1Database, board: string, rating: RatingRow, m
  * The regions (of `regions`, ids) the player has a rating in. `ratings` is keyed (board, player_id), so
  * `WHERE player_id = ?` alone scans the table; naming the boards makes each one a primary-key seek.
  */
-export async function listRatedRegions(db: D1Database, playerId: number, regions: readonly string[]): Promise<string[]> {
+export async function listRatedRegions(
+  db: D1Database,
+  playerId: number,
+  regions: readonly string[],
+): Promise<string[]> {
   if (!regions.length) return [];
   const { results } = await db
-    .prepare("SELECT board FROM ratings WHERE player_id = ?1 AND board IN (SELECT value FROM json_each(?2))")
+    .prepare(
+      "SELECT board FROM ratings WHERE player_id = ?1 AND board IN (SELECT value FROM json_each(?2))",
+    )
     .bind(playerId, JSON.stringify(regions))
     .all<{ board: string }>();
   return results.map((r) => r.board);
@@ -307,7 +348,13 @@ export interface PlayerSearchRow {
  * `onlyRated`, players with no rating there are left out. Reads every alias once (a "contains" can't
  * use an index), then the players and ratings of the hits by their keys.
  */
-export async function searchPlayers(db: D1Database, key: string, board: string, onlyRated: boolean, limit: number): Promise<PlayerSearchRow[]> {
+export async function searchPlayers(
+  db: D1Database,
+  key: string,
+  board: string,
+  onlyRated: boolean,
+  limit: number,
+): Promise<PlayerSearchRow[]> {
   const { results } = await db
     .prepare(
       `SELECT id, name, display, rounds, lastPlayedAt, CASE WHEN alias = name THEN NULL ELSE alias END AS matchedAlias
@@ -371,7 +418,14 @@ export async function listPlayerMatches(
        GROUP BY mp.match_id ORDER BY mp.match_id DESC LIMIT ?3`,
     )
     .bind(board, playerId, limit, before)
-    .all<Omit<PlayerMatchRow, "legacy" | "void" | "tournament" | "tourney"> & { legacy: number; void: number; tournament: number; tourney: string | null }>();
+    .all<
+      Omit<PlayerMatchRow, "legacy" | "void" | "tournament" | "tourney"> & {
+        legacy: number;
+        void: number;
+        tournament: number;
+        tourney: string | null;
+      }
+    >();
   return results.map((m) => ({
     ...m,
     legacy: m.legacy === 1,
@@ -395,7 +449,10 @@ export interface MatchTotalRow {
  * By match, then player. Added up here rather than with GROUP BY: D1 counts the rows its sort goes
  * through as read too (638 rows on prod for 20 matches, 349 this way).
  */
-export async function listMatchTotals(db: D1Database, matchIds: number[]): Promise<MatchTotalRow[]> {
+export async function listMatchTotals(
+  db: D1Database,
+  matchIds: number[],
+): Promise<MatchTotalRow[]> {
   if (!matchIds.length) return [];
   const { results } = await db
     .prepare(
@@ -457,7 +514,10 @@ export async function listRecentMatches(
   let order: string;
   let params: (string | number | null)[];
   if (playerId === null) {
-    const older = before === null ? "" : "AND (played_at, id) < (SELECT played_at, id FROM matches WHERE id = ?3)";
+    const older =
+      before === null
+        ? ""
+        : "AND (played_at, id) < (SELECT played_at, id FROM matches WHERE id = ?3)";
     const newest = (status: string) =>
       `SELECT * FROM (SELECT id, played_at FROM matches WHERE region = ?1 AND status = '${status}' AND duel = 0 ${older} ORDER BY played_at DESC, id DESC LIMIT ?2)`;
     page = `SELECT id FROM (${newest("accepted")} UNION ALL ${newest("void")}) ORDER BY played_at DESC, id DESC LIMIT ?2`;
@@ -495,11 +555,20 @@ export async function listRecentMatches(
       )
       .bind(...params),
   ]);
-  type RawMatch = Omit<RecentMatchRow, "players" | "tourney" | "legacy" | "void" | "tournament"> & { tourney: string | null } & Record<"legacy" | "void" | "tournament", number>;
+  type RawMatch = Omit<RecentMatchRow, "players" | "tourney" | "legacy" | "void" | "tournament"> & {
+    tourney: string | null;
+  } & Record<"legacy" | "void" | "tournament", number>;
   const byMatch = new Map<number, RecentPlayerRow[]>();
   for (const p of players!.results as (RecentPlayerRow & { matchId: number })[]) {
     const list = byMatch.get(p.matchId) ?? [];
-    list.push({ id: p.id, name: p.name, roundWins: p.roundWins, kills: p.kills, ratingAfter: p.ratingAfter, ratingBefore: p.ratingAfter === null ? null : p.ratingBefore });
+    list.push({
+      id: p.id,
+      name: p.name,
+      roundWins: p.roundWins,
+      kills: p.kills,
+      ratingAfter: p.ratingAfter,
+      ratingBefore: p.ratingAfter === null ? null : p.ratingBefore,
+    });
     byMatch.set(p.matchId, list);
   }
   return (matches!.results as RawMatch[]).map((m) => ({
@@ -641,14 +710,29 @@ export async function findMatchDetail(db: D1Database, id: number): Promise<Match
       tournament: row.tournament === 1,
       tourney: parseTourney(row.tourney),
     },
-    players: (players!.results as MatchPlayerRow[]).map((p) => ({ ...p, ratingBefore: p.ratingAfter === null ? null : p.ratingBefore })),
-    rounds: (rounds!.results as (Omit<RoundRow, "rated"> & { rated: number })[]).map((r) => ({ ...r, rated: r.rated === 1 })),
-    roundPlayers: (roundPlayers!.results as (Omit<RoundPlayerRow, "left" | "afk"> & { left: number; afk: number })[]).map((rp) => ({
+    players: (players!.results as MatchPlayerRow[]).map((p) => ({
+      ...p,
+      ratingBefore: p.ratingAfter === null ? null : p.ratingBefore,
+    })),
+    rounds: (rounds!.results as (Omit<RoundRow, "rated"> & { rated: number })[]).map((r) => ({
+      ...r,
+      rated: r.rated === 1,
+    })),
+    roundPlayers: (
+      roundPlayers!.results as (Omit<RoundPlayerRow, "left" | "afk"> & {
+        left: number;
+        afk: number;
+      })[]
+    ).map((rp) => ({
       ...rp,
       left: rp.left === 1,
       afk: rp.afk === 1,
     })),
-    ratingsBefore: new Map((before!.results as (PlayerRating & { playerId: number })[]).map(({ playerId, ...rating }) => [playerId, rating])),
+    ratingsBefore: new Map(
+      (before!.results as (PlayerRating & { playerId: number })[]).map(
+        ({ playerId, ...rating }) => [playerId, rating],
+      ),
+    ),
   };
 }
 
@@ -682,7 +766,9 @@ export type FeedMatchRow =
 
 /** The newest change number of the match feed: where a reader starting now begins. */
 export async function latestFeedSeq(db: D1Database): Promise<number> {
-  const row = await db.prepare("SELECT coalesce(max(feed_seq), 0) AS seq FROM matches").first<{ seq: number }>();
+  const row = await db
+    .prepare("SELECT coalesce(max(feed_seq), 0) AS seq FROM matches")
+    .first<{ seq: number }>();
   return row!.seq;
 }
 
@@ -740,30 +826,45 @@ export async function listFeed(
       )
       .bind(after, limit, region),
   ]);
-  type RawMatch = { id: number; seq: number; removed: number; region: string; playedAt: string; map: string | null; tourney: string | null; rounds: number; ratedRounds: number } & Record<
-    "legacy" | "void" | "complete" | "tournament",
-    number
-  >;
+  type RawMatch = {
+    id: number;
+    seq: number;
+    removed: number;
+    region: string;
+    playedAt: string;
+    map: string | null;
+    tourney: string | null;
+    rounds: number;
+    ratedRounds: number;
+  } & Record<"legacy" | "void" | "complete" | "tournament", number>;
   const byMatch = new Map<number, FeedPlayerRow[]>();
   for (const p of players!.results as (FeedPlayerRow & { matchId: number })[]) {
     const list = byMatch.get(p.matchId) ?? [];
-    list.push({ id: p.id, name: p.name, rounds: p.rounds, wins: p.wins, ratingAfter: p.ratingAfter, ratingBefore: p.ratingAfter === null ? null : p.ratingBefore });
+    list.push({
+      id: p.id,
+      name: p.name,
+      rounds: p.rounds,
+      wins: p.wins,
+      ratingAfter: p.ratingAfter,
+      ratingBefore: p.ratingAfter === null ? null : p.ratingBefore,
+    });
     byMatch.set(p.matchId, list);
   }
   return (matches!.results as RawMatch[]).map(({ seq, ...m }) => ({
     seq,
-    match: m.removed === 1
-      ? { id: m.id, removed: true }
-      : {
-          ...m,
-          removed: false,
-          legacy: m.legacy === 1,
-          void: m.void === 1,
-          complete: m.complete === 1,
-          tournament: m.tournament === 1,
-          tourney: parseTourney(m.tourney),
-          players: byMatch.get(m.id) ?? [],
-        },
+    match:
+      m.removed === 1
+        ? { id: m.id, removed: true }
+        : {
+            ...m,
+            removed: false,
+            legacy: m.legacy === 1,
+            void: m.void === 1,
+            complete: m.complete === 1,
+            tournament: m.tournament === 1,
+            tourney: parseTourney(m.tourney),
+            players: byMatch.get(m.id) ?? [],
+          },
   }));
 }
 
@@ -773,7 +874,11 @@ export async function listFeed(
  * recompute drops it; a voided one shows until then, as it's public. One row per match the player
  * was rated in, through the primary key of `rating_history`: a few thousand at most.
  */
-export async function listHistory(db: D1Database, board: string, playerId: number): Promise<StoredHistoryRow[]> {
+export async function listHistory(
+  db: D1Database,
+  board: string,
+  playerId: number,
+): Promise<StoredHistoryRow[]> {
   const { results } = await db
     .prepare(
       `SELECT h.match_id AS matchId, h.played_at AS playedAt, h.display AS rating, h.streak, h.best_streak AS bestStreak, m.duel
@@ -795,7 +900,12 @@ export async function listHistory(db: D1Database, board: string, playerId: numbe
  * index, stopping at `limit`: the order is forced (CROSS JOIN, INDEXED BY) and matches ORDER BY, so
  * there's no sort of the player's every round (about 7,000 rows read for a regular, now about 300).
  */
-export async function listFormRounds(db: D1Database, board: string, playerId: number, limit: number): Promise<FormRound[]> {
+export async function listFormRounds(
+  db: D1Database,
+  board: string,
+  playerId: number,
+  limit: number,
+): Promise<FormRound[]> {
   const { results } = await db
     .prepare(
       `WITH newest AS MATERIALIZED (
@@ -842,7 +952,11 @@ export async function listRivals(
   board: string,
   playerId: number,
   limit: number,
-): Promise<{ mostEliminated: RivalRow[]; mostEliminatedBy: RivalRow[]; eliminations: { kills: number; deaths: number } }> {
+): Promise<{
+  mostEliminated: RivalRow[];
+  mostEliminatedBy: RivalRow[];
+  eliminations: { kills: number; deaths: number };
+}> {
   const { results } = await db
     .prepare(
       `SELECT opponent_id AS id, kills, deaths, rounds
@@ -851,7 +965,9 @@ export async function listRivals(
     .bind(board, playerId)
     .all<PairCounts>();
   const rivals = rankRivals(results, limit);
-  const shown = [...new Set([...rivals.mostEliminated, ...rivals.mostEliminatedBy].map((r) => r.id))];
+  const shown = [
+    ...new Set([...rivals.mostEliminated, ...rivals.mostEliminatedBy].map((r) => r.id)),
+  ];
   const names = new Map<number, string>();
   if (shown.length) {
     const { results: rows } = await db
@@ -861,8 +977,19 @@ export async function listRivals(
     for (const row of rows) names.set(row.id, row.name);
   }
   const named = (rows: Omit<RivalRow, "name">[]): RivalRow[] =>
-    rows.filter((r) => names.has(r.id)).map((r) => ({ id: r.id, name: names.get(r.id) as string, kills: r.kills, rounds: r.rounds }));
-  return { mostEliminated: named(rivals.mostEliminated), mostEliminatedBy: named(rivals.mostEliminatedBy), eliminations: rivals.eliminations };
+    rows
+      .filter((r) => names.has(r.id))
+      .map((r) => ({
+        id: r.id,
+        name: names.get(r.id) as string,
+        kills: r.kills,
+        rounds: r.rounds,
+      }));
+  return {
+    mostEliminated: named(rivals.mostEliminated),
+    mostEliminatedBy: named(rivals.mostEliminatedBy),
+    eliminations: rivals.eliminations,
+  };
 }
 
 export interface PairCounts {
@@ -879,7 +1006,11 @@ export interface PairCounts {
 export function rankRivals(
   pairs: readonly PairCounts[],
   limit: number,
-): { mostEliminated: Omit<RivalRow, "name">[]; mostEliminatedBy: Omit<RivalRow, "name">[]; eliminations: { kills: number; deaths: number } } {
+): {
+  mostEliminated: Omit<RivalRow, "name">[];
+  mostEliminatedBy: Omit<RivalRow, "name">[];
+  eliminations: { kills: number; deaths: number };
+} {
   const top = (count: "kills" | "deaths") =>
     pairs
       .filter((p) => p[count] > 0)
@@ -891,7 +1022,12 @@ export function rankRivals(
     mostEliminatedBy: top("deaths"),
     // Nothing shown (a limit under 1): no totals either, as when they came with the shown rows.
     eliminations:
-      limit < 1 ? { kills: 0, deaths: 0 } : { kills: pairs.reduce((n, p) => n + p.kills, 0), deaths: pairs.reduce((n, p) => n + p.deaths, 0) },
+      limit < 1
+        ? { kills: 0, deaths: 0 }
+        : {
+            kills: pairs.reduce((n, p) => n + p.kills, 0),
+            deaths: pairs.reduce((n, p) => n + p.deaths, 0),
+          },
   };
 }
 
@@ -899,9 +1035,15 @@ export function rankRivals(
  * The player's kills on other players and deaths by another player's kill in the region, summed over
  * their `pair_stats` rows as `listRivals` does, so the K/D on the stats route is the player page's.
  */
-export async function findEliminations(db: D1Database, board: string, playerId: number): Promise<{ kills: number; deaths: number }> {
+export async function findEliminations(
+  db: D1Database,
+  board: string,
+  playerId: number,
+): Promise<{ kills: number; deaths: number }> {
   const row = await db
-    .prepare("SELECT coalesce(sum(kills), 0) AS kills, coalesce(sum(deaths), 0) AS deaths FROM pair_stats WHERE region = ?1 AND player_id = ?2")
+    .prepare(
+      "SELECT coalesce(sum(kills), 0) AS kills, coalesce(sum(deaths), 0) AS deaths FROM pair_stats WHERE region = ?1 AND player_id = ?2",
+    )
     .bind(board, playerId)
     .first<{ kills: number; deaths: number }>();
   return row ?? { kills: 0, deaths: 0 };
@@ -931,7 +1073,11 @@ export interface PlayerStatsRow {
  * `match_players` rows, merges included), and a round's match is looked up in that list. A join to
  * `matches` read a match row per round: 9,895 rows on prod for the busiest player, 7,155 this way.
  */
-export async function findPlayerStats(db: D1Database, board: string, playerId: number): Promise<PlayerStatsRow> {
+export async function findPlayerStats(
+  db: D1Database,
+  board: string,
+  playerId: number,
+): Promise<PlayerStatsRow> {
   const row = await db
     .prepare(
       `SELECT count(*) AS rounds, coalesce(sum(rp.kills), 0) AS kills, count(rp.deflects) AS deflectRounds,
@@ -945,7 +1091,9 @@ export async function findPlayerStats(db: D1Database, board: string, playerId: n
     )
     .bind(board, playerId)
     .first<PlayerStatsRow>();
-  return row ?? { rounds: 0, kills: 0, deflectRounds: 0, deflects: 0, touches: 0, averagePosition: null };
+  return (
+    row ?? { rounds: 0, kills: 0, deflectRounds: 0, deflects: 0, touches: 0, averagePosition: null }
+  );
 }
 
 export interface HeadToHeadRow {
@@ -963,7 +1111,12 @@ export interface HeadToHeadRow {
 }
 
 /** Two players' record against each other in the region: one `pair_stats` row. Zeros if they never met. */
-export async function findHeadToHead(db: D1Database, board: string, a: number, b: number): Promise<HeadToHeadRow> {
+export async function findHeadToHead(
+  db: D1Database,
+  board: string,
+  a: number,
+  b: number,
+): Promise<HeadToHeadRow> {
   const row = await db
     .prepare(
       `SELECT rounds, ahead, kills, deaths, finals, final_wins AS finalWins FROM pair_stats

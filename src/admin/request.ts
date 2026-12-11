@@ -58,7 +58,12 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
 }
 
 /** An optional text field, trimmed. `null` when it's missing or blank. */
-export function text(value: unknown, config: AdminConfig, field: string, max = config.adminTextMaxLength): string | null {
+export function text(
+  value: unknown,
+  config: AdminConfig,
+  field: string,
+  max = config.adminTextMaxLength,
+): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") throw new BadRequest(`${field} must be a string`);
   const trimmed = value.trim();
@@ -78,9 +83,17 @@ export function regionField(value: unknown, config: AdminConfig, field: string):
  * as the request's D1 queries go, like a cron run, keeping one for the stale check (no `regions`:
  * nothing to rate). The cron finishes the rest. Returns whether the ratings are still stale.
  */
-export async function rerate(ctx: Context, regions: readonly string[], about: Record<string, unknown>): Promise<boolean> {
+export async function rerate(
+  ctx: Context,
+  regions: readonly string[],
+  about: Record<string, unknown>,
+): Promise<boolean> {
   try {
-    if (regions.length) await updateRatings(ctx.db, ctx.config, ctx.now, ctx.log, regions, { ...ctx.queries, left: () => ctx.queries.left() - 1 });
+    if (regions.length)
+      await updateRatings(ctx.db, ctx.config, ctx.now, ctx.log, regions, {
+        ...ctx.queries,
+        left: () => ctx.queries.left() - 1,
+      });
     return await anyStale(ctx.db);
   } catch (error) {
     // The change is stored; the cron rates or recomputes.

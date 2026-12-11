@@ -10,11 +10,29 @@ const token = "trusted-token";
 
 beforeEach(async () => {
   // Storage is isolated per test file, not per test.
-  const tables = ["events", "round_players", "rounds", "match_players", "rating_history", "ratings", "matches", "uploads", "aliases", "players", "hosts"];
+  const tables = [
+    "events",
+    "round_players",
+    "rounds",
+    "match_players",
+    "rating_history",
+    "ratings",
+    "matches",
+    "uploads",
+    "aliases",
+    "players",
+    "hosts",
+  ];
   await db().batch([
     ...tables.map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL"),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')").bind(await sha256(token)),
+    db().prepare(
+      "UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL",
+    ),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(token)),
   ]);
 });
 
@@ -27,7 +45,14 @@ interface FeedMatch {
   complete?: boolean;
   rounds?: number;
   ratedRounds?: number;
-  players?: { id: number; name: string; rounds: number; wins: number; ratingBefore: number | null; ratingAfter: number | null }[];
+  players?: {
+    id: number;
+    name: string;
+    rounds: number;
+    wins: number;
+    ratingBefore: number | null;
+    ratingAfter: number | null;
+  }[];
 }
 interface Feed {
   cursor: number;
@@ -49,16 +74,29 @@ describe("match feed", () => {
     expect(first.hasMore).toBe(false);
     expect(first.matches).toHaveLength(1);
     const [match] = first.matches;
-    expect(match).toMatchObject({ id, removed: false, void: false, complete: true, rounds: 2, ratedRounds: 2 });
+    expect(match).toMatchObject({
+      id,
+      removed: false,
+      void: false,
+      complete: true,
+      rounds: 2,
+      ratedRounds: 2,
+    });
     expect(match!.players!.map((p) => [p.name, p.rounds, p.wins])).toEqual([
       ["Alpha", 2, 1],
       ["Bravo", 2, 1],
       ["Charlie", 2, 0],
       ["Delta", 2, 0],
     ]);
-    expect(match!.players!.every((p) => p.ratingBefore === null && typeof p.ratingAfter === "number")).toBe(true);
+    expect(
+      match!.players!.every((p) => p.ratingBefore === null && typeof p.ratingAfter === "number"),
+    ).toBe(true);
 
-    expect(await feed(`after=${first.cursor}`)).toEqual({ cursor: first.cursor, hasMore: false, matches: [] });
+    expect(await feed(`after=${first.cursor}`)).toEqual({
+      cursor: first.cursor,
+      hasMore: false,
+      matches: [],
+    });
   });
 
   it("starts from now with after=latest", async () => {
@@ -67,7 +105,9 @@ describe("match feed", () => {
     expect(matches).toEqual([]);
     expect((await feed(`after=${cursor}`)).matches).toEqual([]);
     await upload(matchLog({ key: "000000000002" }));
-    expect((await feed(`after=${cursor}`)).matches.map((m) => m.id)).toEqual([await matchId("000000000002")]);
+    expect((await feed(`after=${cursor}`)).matches.map((m) => m.id)).toEqual([
+      await matchId("000000000002"),
+    ]);
   });
 
   it("lists a match again when it changes late: accepted from review, a longer copy, voided", async () => {
@@ -91,14 +131,21 @@ describe("match feed", () => {
     expect(changed.matches).toEqual([{ id: first, removed: true }]);
     cursor = changed.cursor;
     await db().prepare("UPDATE matches SET status = 'accepted' WHERE id = ?").bind(first).run();
-    expect((await feed(`after=${cursor}`)).matches.map((m) => [m.id, m.removed])).toEqual([[first, false]]);
+    expect((await feed(`after=${cursor}`)).matches.map((m) => [m.id, m.removed])).toEqual([
+      [first, false],
+    ]);
   });
 
   it("leaves out matches that were never public, and changes that don't show in a post", async () => {
     await upload(matchLog({ key: "000000000001" }));
     const id = await matchId("000000000001");
     const { cursor } = await feed("after=latest");
-    await db().prepare("UPDATE matches SET rated_at = '2026-10-05T00:00:00Z', upload_id = upload_id WHERE id = ?").bind(id).run();
+    await db()
+      .prepare(
+        "UPDATE matches SET rated_at = '2026-10-05T00:00:00Z', upload_id = upload_id WHERE id = ?",
+      )
+      .bind(id)
+      .run();
     expect((await feed(`after=${cursor}`)).matches).toEqual([]);
 
     await db().prepare("UPDATE matches SET status = 'review', rejection_code = NULL").run();
@@ -108,10 +155,20 @@ describe("match feed", () => {
   });
 
   it("pages oldest change first, at most matchFeedLimit", async () => {
-    for (const key of ["000000000001", "000000000002", "000000000003"]) await upload(matchLog({ key }));
-    const ids = [await matchId("000000000001"), await matchId("000000000002"), await matchId("000000000003")];
+    for (const key of ["000000000001", "000000000002", "000000000003"])
+      await upload(matchLog({ key }));
+    const ids = [
+      await matchId("000000000001"),
+      await matchId("000000000002"),
+      await matchId("000000000003"),
+    ];
     const config = { ...defaults, matchFeedLimit: 2 };
-    const read = async (query: string) => (await (await handleSite(new Request(`https://example.com/api/matches?${query}`), db(), config))!.json()) as Feed;
+    const read = async (query: string) =>
+      (await (await handleSite(
+        new Request(`https://example.com/api/matches?${query}`),
+        db(),
+        config,
+      ))!.json()) as Feed;
 
     const first = await read("after=0");
     expect(first.matches.map((m) => m.id)).toEqual(ids.slice(0, 2));
@@ -120,17 +177,31 @@ describe("match feed", () => {
     expect(second.matches.map((m) => m.id)).toEqual(ids.slice(2));
     expect(second.hasMore).toBe(false);
     expect((await read("after=0&limit=1")).matches.map((m) => m.id)).toEqual(ids.slice(0, 1));
-    expect((await handleSite(new Request("https://example.com/api/matches?after=0&limit=3"), db(), config))!.status).toBe(400);
+    expect(
+      (await handleSite(
+        new Request("https://example.com/api/matches?after=0&limit=3"),
+        db(),
+        config,
+      ))!.status,
+    ).toBe(400);
   });
 
   it("is cached, and a 400 for a missing or malformed cursor", async () => {
     const res = await SELF.fetch("https://example.com/api/matches?after=0");
     expect(res.headers.get("Cache-Control")).toBe(`public, max-age=${defaults.publicCacheSeconds}`);
-    for (const query of ["", "after=-1", "after=abc", "after=0&limit=0", `after=0&limit=${defaults.matchFeedLimit + 1}`]) {
+    for (const query of [
+      "",
+      "after=-1",
+      "after=abc",
+      "after=0&limit=0",
+      `after=0&limit=${defaults.matchFeedLimit + 1}`,
+    ]) {
       const bad = await SELF.fetch(`https://example.com/api/matches?${query}`);
       expect(bad.status, query).toBe(400);
       expect(await bad.json()).toMatchObject({ error: "bad_request" });
     }
-    expect((await SELF.fetch("https://example.com/api/matches?after=0", { method: "POST" })).status).toBe(405);
+    expect(
+      (await SELF.fetch("https://example.com/api/matches?after=0", { method: "POST" })).status,
+    ).toBe(405);
   });
 });

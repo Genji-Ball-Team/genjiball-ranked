@@ -2,7 +2,13 @@ import { fail, notAllowed, positiveId } from "../http";
 import { ratingVersionStatement, staleFromMatchesStatement } from "../rating/store";
 import { isoSeconds } from "../time";
 import { capacityOf, newLobbyKey, roundLimitOf } from "../tourney/code";
-import { countSignups, findSignup, isSignupChanged, listSignups, setSignupRemoved } from "../tourney/signupStore";
+import {
+  countSignups,
+  findSignup,
+  isSignupChanged,
+  listSignups,
+  setSignupRemoved,
+} from "../tourney/signupStore";
 import { signupSummary } from "../tourney/signups";
 import { flushScreenshotDeletions } from "../tourney/expiry";
 import {
@@ -28,7 +34,15 @@ import {
   type TourneyStatus,
 } from "../tourney/store";
 import { deleteScreenshot, storeScreenshot } from "../tourney/upload";
-import { BadRequest, body, changedMeanwhile, regionField, rerate, text, type Context } from "./request";
+import {
+  BadRequest,
+  body,
+  changedMeanwhile,
+  regionField,
+  rerate,
+  text,
+  type Context,
+} from "./request";
 import { findHostById, findMatch, type ActionLog } from "./store";
 
 /**
@@ -42,7 +56,11 @@ import { findHostById, findMatch, type ActionLog } from "./store";
  */
 
 /** Answers a tourney route, or returns null when the path isn't one. */
-export async function handleTourneyAdmin(ctx: Context, request: Request, path: string[]): Promise<Response | null> {
+export async function handleTourneyAdmin(
+  ctx: Context,
+  request: Request,
+  path: string[],
+): Promise<Response | null> {
   const method = request.method;
   const id = positiveId(path[1]);
   if (path[0] === "tourneys") {
@@ -51,13 +69,16 @@ export async function handleTourneyAdmin(ctx: Context, request: Request, path: s
       if (method === "POST") return addTourney(ctx, await body(request));
       return notAllowed("GET, POST");
     }
-    if (id !== null && path.length === 2) return method === "POST" ? editTourney(ctx, id, await body(request)) : notAllowed("POST");
-    if (id !== null && path.length === 3 && path[2] === "signups") return method === "GET" ? signups(ctx, id) : notAllowed("GET");
+    if (id !== null && path.length === 2)
+      return method === "POST" ? editTourney(ctx, id, await body(request)) : notAllowed("POST");
+    if (id !== null && path.length === 3 && path[2] === "signups")
+      return method === "GET" ? signups(ctx, id) : notAllowed("GET");
     if (id !== null && path.length === 3 && path[2] === "lobbies") {
       return method === "POST" ? addLobby(ctx, id, await body(request)) : notAllowed("POST");
     }
   }
-  if (path[0] === "signups" && id !== null && path.length === 2) return method === "POST" ? removeSignup(ctx, id, await body(request)) : notAllowed("POST");
+  if (path[0] === "signups" && id !== null && path.length === 2)
+    return method === "POST" ? removeSignup(ctx, id, await body(request)) : notAllowed("POST");
   if (path[0] === "lobbies" && id !== null) {
     if (path.length === 2) {
       if (method === "POST") return editLobby(ctx, id, await body(request));
@@ -69,7 +90,8 @@ export async function handleTourneyAdmin(ctx: Context, request: Request, path: s
       if (method === "DELETE") return removeScreenshot(ctx, id);
       return notAllowed("PUT, DELETE");
     }
-    if (path.length === 3 && path[2] === "verify") return method === "POST" ? verify(ctx, id, await body(request)) : notAllowed("POST");
+    if (path.length === 3 && path[2] === "verify")
+      return method === "POST" ? verify(ctx, id, await body(request)) : notAllowed("POST");
   }
   return null;
 }
@@ -84,14 +106,23 @@ async function listTourneys(ctx: Context): Promise<Response> {
   const [lobbies, counts, winners] = await Promise.all([
     listLobbies(ctx.db, ids),
     countSignups(ctx.db, ids),
-    resolvePlayers(ctx.db, tourneys.flatMap((t) => (t.winnerId === null ? [] : [t.winnerId]))),
+    resolvePlayers(
+      ctx.db,
+      tourneys.flatMap((t) => (t.winnerId === null ? [] : [t.winnerId])),
+    ),
   ]);
   return Response.json({
     tourneys: tourneys.map((t) => {
       const own = lobbies.filter((l) => l.tourneyId === t.id).map((l) => lobbyView(ctx, l));
       const capacity = own.reduce((sum, l) => sum + l.capacity, 0);
       const winner = t.winnerId === null ? null : (winners.get(t.winnerId) ?? null);
-      return { ...t, winner, capacity, signups: signupSummary(t.status, counts.get(t.id) ?? 0, capacity), lobbies: own };
+      return {
+        ...t,
+        winner,
+        capacity,
+        signups: signupSummary(t.status, counts.get(t.id) ?? 0, capacity),
+        lobbies: own,
+      };
     }),
   });
 }
@@ -107,17 +138,26 @@ async function signups(ctx: Context, tourneyId: number): Promise<Response> {
  * name, a double), or restores it. The row stays, marked removed by the admin: the name can't sign up
  * again, and it no longer counts.
  */
-async function removeSignup(ctx: Context, id: number, data: Record<string, unknown>): Promise<Response> {
+async function removeSignup(
+  ctx: Context,
+  id: number,
+  data: Record<string, unknown>,
+): Promise<Response> {
   if (typeof data.removed !== "boolean") throw new BadRequest("removed must be true or false");
   const signup = await findSignup(ctx.db, id);
   if (!signup) return fail(404, "not_found", "No such sign-up");
-  if ((signup.removedAt !== null) === data.removed) return fail(409, "conflict", `The sign-up is ${data.removed ? "already" : "not"} removed`);
+  if ((signup.removedAt !== null) === data.removed)
+    return fail(409, "conflict", `The sign-up is ${data.removed ? "already" : "not"} removed`);
   try {
     await setSignupRemoved(
       ctx.db,
       id,
       data.removed,
-      log(ctx, data.removed ? "signup_remove" : "signup_restore", { tourney: signup.tourneyId, signup: id, name: signup.name }),
+      log(ctx, data.removed ? "signup_remove" : "signup_restore", {
+        tourney: signup.tourneyId,
+        signup: id,
+        name: signup.name,
+      }),
     );
   } catch (error) {
     if (isSignupChanged(error)) return changedMeanwhile();
@@ -135,39 +175,76 @@ async function addTourney(ctx: Context, data: Record<string, unknown>): Promise<
   const tourney = await createTourney(
     ctx.db,
     fields,
-    log(ctx, "tourney_create", { name: fields.name, region: fields.region, startsAt: fields.startsAt }),
+    log(ctx, "tourney_create", {
+      name: fields.name,
+      region: fields.region,
+      startsAt: fields.startsAt,
+    }),
   );
   ctx.log.info("admin: tourney created", { admin: ctx.admin.id, tourney: tourney.id });
-  const winner = fields.winnerId === null ? null : ((await resolvePlayers(ctx.db, [fields.winnerId])).get(fields.winnerId) ?? null);
+  const winner =
+    fields.winnerId === null
+      ? null
+      : ((await resolvePlayers(ctx.db, [fields.winnerId])).get(fields.winnerId) ?? null);
   return Response.json({ tourney: { ...tourney, winner, lobbies: [] } }, { status: 201 });
 }
 
 /** `POST /api/admin/tourneys/:id`: changes the fields that are sent. The region only while no lobby has a match. */
-async function editTourney(ctx: Context, id: number, data: Record<string, unknown>): Promise<Response> {
+async function editTourney(
+  ctx: Context,
+  id: number,
+  data: Record<string, unknown>,
+): Promise<Response> {
   const tourney = await findTourney(ctx.db, id);
   if (!tourney) return fail(404, "not_found", "No such tourney");
   const fields = tourneyFields(ctx, data, tourney);
   const noWinner = await checkWinner(ctx, fields, tourney);
   if (noWinner) return noWinner;
-  if (fields.region !== tourney.region && (await listLobbies(ctx.db, [id])).some((l) => l.matchId !== null)) {
-    return fail(409, "conflict", "Unlink the lobbies' matches before moving the tourney to another region");
+  if (
+    fields.region !== tourney.region &&
+    (await listLobbies(ctx.db, [id])).some((l) => l.matchId !== null)
+  ) {
+    return fail(
+      409,
+      "conflict",
+      "Unlink the lobbies' matches before moving the tourney to another region",
+    );
   }
-  await updateTourney(ctx.db, id, fields, log(ctx, "tourney_edit", { tourney: id, ...changes(tourney, fields) }));
+  await updateTourney(
+    ctx.db,
+    id,
+    fields,
+    log(ctx, "tourney_edit", { tourney: id, ...changes(tourney, fields) }),
+  );
   ctx.log.info("admin: tourney edited", { admin: ctx.admin.id, tourney: id });
-  const [lobbies, winners] = await Promise.all([listLobbies(ctx.db, [id]), resolvePlayers(ctx.db, fields.winnerId === null ? [] : [fields.winnerId])]);
+  const [lobbies, winners] = await Promise.all([
+    listLobbies(ctx.db, [id]),
+    resolvePlayers(ctx.db, fields.winnerId === null ? [] : [fields.winnerId]),
+  ]);
   const winner = fields.winnerId === null ? null : (winners.get(fields.winnerId) ?? null);
-  return Response.json({ tourney: { ...tourney, ...fields, winner, lobbies: lobbies.map((l) => lobbyView(ctx, l)) } });
+  return Response.json({
+    tourney: { ...tourney, ...fields, winner, lobbies: lobbies.map((l) => lobbyView(ctx, l)) },
+  });
 }
 
 /**
  * `POST /api/admin/tourneys/:id/lobbies` with `{ label, hostId?, roundLimit? }`. The lobby gets a new
  * random `lobbyKey`. Link its match with `POST /api/admin/lobbies/:id`.
  */
-async function addLobby(ctx: Context, tourneyId: number, data: Record<string, unknown>): Promise<Response> {
+async function addLobby(
+  ctx: Context,
+  tourneyId: number,
+  data: Record<string, unknown>,
+): Promise<Response> {
   const label = text(data.label, ctx.config, "label");
   if (!label) throw new BadRequest("label is required");
   if (!(await findTourney(ctx.db, tourneyId))) return fail(404, "not_found", "No such tourney");
-  const fields = await lobbyFields(ctx, data, { label, hostId: null, roundLimit: null, capacity: null });
+  const fields = await lobbyFields(ctx, data, {
+    label,
+    hostId: null,
+    roundLimit: null,
+    capacity: null,
+  });
   if (fields instanceof Response) return fields;
   let id: number | null = null;
   for (let attempt = 1; id === null; attempt++) {
@@ -194,16 +271,28 @@ async function addLobby(ctx: Context, tourneyId: number, data: Record<string, un
  * assigns its host (`null`: none), sets its round limit (`null`: `tourneyRoundLimit`), or links its
  * match (`matchId` a match id, `null` to unlink). A new match clears the verification.
  */
-async function editLobby(ctx: Context, id: number, data: Record<string, unknown>): Promise<Response> {
+async function editLobby(
+  ctx: Context,
+  id: number,
+  data: Record<string, unknown>,
+): Promise<Response> {
   const lobby = await findLobby(ctx.db, id);
   if (!lobby) return fail(404, "not_found", "No such lobby");
   const label = data.label === undefined ? lobby.label : text(data.label, ctx.config, "label");
   if (!label) throw new BadRequest("label can't be blank");
-  const fields = await lobbyFields(ctx, data, { label, hostId: lobby.hostId, roundLimit: lobby.roundLimit, capacity: lobby.capacity });
+  const fields = await lobbyFields(ctx, data, {
+    label,
+    hostId: lobby.hostId,
+    roundLimit: lobby.roundLimit,
+    capacity: lobby.capacity,
+  });
   if (fields instanceof Response) return fields;
   let matchId = lobby.matchId;
   if (data.matchId !== undefined) {
-    if (data.matchId !== null && !(typeof data.matchId === "number" && Number.isSafeInteger(data.matchId) && data.matchId > 0)) {
+    if (
+      data.matchId !== null &&
+      !(typeof data.matchId === "number" && Number.isSafeInteger(data.matchId) && data.matchId > 0)
+    ) {
       throw new BadRequest("matchId must be a match id or null");
     }
     matchId = data.matchId;
@@ -220,16 +309,35 @@ async function editLobby(ctx: Context, id: number, data: Record<string, unknown>
       ctx.db,
       lobby,
       { ...fields, matchId },
-      { ...log(ctx, "lobby_edit", { lobby: id, tourney: lobby.tourneyId, ...fields, matchId, fromMatchId }), matchId: matchId ?? lobby.matchId, hostId: fields.hostId },
+      {
+        ...log(ctx, "lobby_edit", {
+          lobby: id,
+          tourney: lobby.tourneyId,
+          ...fields,
+          matchId,
+          fromMatchId,
+        }),
+        matchId: matchId ?? lobby.matchId,
+        hostId: fields.hostId,
+      },
       relink.statements,
     );
   } catch (error) {
     if (isLobbyChanged(error)) return changedMeanwhile();
-    if (isLinkedElsewhere(error)) return fail(409, "conflict", `Match ${matchId} is already another lobby's`);
+    if (isLinkedElsewhere(error))
+      return fail(409, "conflict", `Match ${matchId} is already another lobby's`);
     throw error;
   }
-  ctx.log.info("admin: lobby edited", { admin: ctx.admin.id, lobby: id, match: matchId, host: fields.hostId });
-  return Response.json({ lobby: await lobbyJson(ctx, id), ratingsStale: await rerate(ctx, relink.regions, { lobby: id }) });
+  ctx.log.info("admin: lobby edited", {
+    admin: ctx.admin.id,
+    lobby: id,
+    match: matchId,
+    host: fields.hostId,
+  });
+  return Response.json({
+    lobby: await lobbyJson(ctx, id),
+    ratingsStale: await rerate(ctx, relink.regions, { lobby: id }),
+  });
 }
 
 /** `DELETE /api/admin/lobbies/:id`: its match is no longer a tournament, and its screenshot is deleted. */
@@ -242,7 +350,10 @@ async function removeLobby(ctx: Context, id: number): Promise<Response> {
     await deleteLobby(
       ctx.db,
       lobby,
-      { ...log(ctx, "lobby_delete", { lobby: id, tourney: lobby.tourneyId, label: lobby.label }), matchId: lobby.matchId },
+      {
+        ...log(ctx, "lobby_delete", { lobby: id, tourney: lobby.tourneyId, label: lobby.label }),
+        matchId: lobby.matchId,
+      },
       relink.statements,
     );
   } catch (error) {
@@ -261,9 +372,16 @@ async function removeLobby(ctx: Context, id: number): Promise<Response> {
 async function putScreenshot(ctx: Context, id: number, request: Request): Promise<Response> {
   const lobby = await findLobby(ctx.db, id);
   if (!lobby) return fail(404, "not_found", "No such lobby");
-  const stored = await storeScreenshot(ctx, lobby, request, (image) => log(ctx, "lobby_screenshot", { lobby: id, tourney: lobby.tourneyId, ...image }));
+  const stored = await storeScreenshot(ctx, lobby, request, (image) =>
+    log(ctx, "lobby_screenshot", { lobby: id, tourney: lobby.tourneyId, ...image }),
+  );
   if (stored instanceof Response) return stored;
-  ctx.log.info("admin: screenshot", { admin: ctx.admin.id, lobby: id, bytes: stored.bytes, type: stored.type });
+  ctx.log.info("admin: screenshot", {
+    admin: ctx.admin.id,
+    lobby: id,
+    bytes: stored.bytes,
+    type: stored.type,
+  });
   return Response.json({ lobby: await lobbyJson(ctx, id), expired: stored.expired });
 }
 
@@ -271,7 +389,11 @@ async function putScreenshot(ctx: Context, id: number, request: Request): Promis
 async function removeScreenshot(ctx: Context, id: number): Promise<Response> {
   const lobby = await findLobby(ctx.db, id);
   if (!lobby) return fail(404, "not_found", "No such lobby");
-  const failed = await deleteScreenshot(ctx, lobby, log(ctx, "lobby_screenshot_delete", { lobby: id, tourney: lobby.tourneyId }));
+  const failed = await deleteScreenshot(
+    ctx,
+    lobby,
+    log(ctx, "lobby_screenshot_delete", { lobby: id, tourney: lobby.tourneyId }),
+  );
   if (failed) return failed;
   ctx.log.info("admin: screenshot deleted", { admin: ctx.admin.id, lobby: id });
   return Response.json({ lobby: await lobbyJson(ctx, id) });
@@ -285,15 +407,26 @@ async function verify(ctx: Context, id: number, data: Record<string, unknown>): 
   if (typeof data.verified !== "boolean") throw new BadRequest("verified must be true or false");
   const lobby = await findLobby(ctx.db, id);
   if (!lobby) return fail(404, "not_found", "No such lobby");
-  if (data.verified && data.version === undefined) return fail(409, "conflict", "Reload the lobby and send the version of the screenshot and result you checked");
+  if (data.verified && data.version === undefined)
+    return fail(
+      409,
+      "conflict",
+      "Reload the lobby and send the version of the screenshot and result you checked",
+    );
   if (data.version !== undefined) {
-    if (typeof data.version !== "number" || !Number.isSafeInteger(data.version) || data.version < 0) throw new BadRequest("version must be a non-negative integer");
+    if (typeof data.version !== "number" || !Number.isSafeInteger(data.version) || data.version < 0)
+      throw new BadRequest("version must be a non-negative integer");
     if (data.version !== lobby.version) return changedMeanwhile();
   }
   if (data.verified && (!lobby.matchId || !lobby.screenshotKey)) {
-    return fail(409, "conflict", "Link the lobby's match and upload its screenshot before verifying it");
+    return fail(
+      409,
+      "conflict",
+      "Link the lobby's match and upload its screenshot before verifying it",
+    );
   }
-  if ((lobby.verifiedAt !== null) === data.verified) return fail(409, "conflict", `The lobby is ${data.verified ? "already" : "not"} verified`);
+  if ((lobby.verifiedAt !== null) === data.verified)
+    return fail(409, "conflict", `The lobby is ${data.verified ? "already" : "not"} verified`);
   try {
     await setVerified(ctx.db, lobby, data.verified, {
       ...log(ctx, "lobby_verify", { lobby: id, tourney: lobby.tourneyId, verified: data.verified }),
@@ -303,7 +436,11 @@ async function verify(ctx: Context, id: number, data: Record<string, unknown>): 
     if (isLobbyChanged(error)) return changedMeanwhile();
     throw error;
   }
-  ctx.log.info("admin: lobby verified", { admin: ctx.admin.id, lobby: id, verified: data.verified });
+  ctx.log.info("admin: lobby verified", {
+    admin: ctx.admin.id,
+    lobby: id,
+    verified: data.verified,
+  });
   return Response.json({ lobby: await lobbyJson(ctx, id) });
 }
 
@@ -332,28 +469,37 @@ async function lobbyJson(ctx: Context, id: number) {
  * 1 to `tourneyRoundLimitMax`, or null for `tourneyRoundLimit`. `capacity`: 1 to
  * `tourneyLobbyCapacityMax` players, or null for `tourneyLobbyCapacity`.
  */
-async function lobbyFields(ctx: Context, data: Record<string, unknown>, from: LobbyFields): Promise<LobbyFields | Response> {
-  const isId = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
+async function lobbyFields(
+  ctx: Context,
+  data: Record<string, unknown>,
+  from: LobbyFields,
+): Promise<LobbyFields | Response> {
+  const isId = (v: unknown): v is number =>
+    typeof v === "number" && Number.isSafeInteger(v) && v > 0;
   let hostId = from.hostId;
   if (data.hostId !== undefined) {
-    if (data.hostId !== null && !isId(data.hostId)) throw new BadRequest("hostId must be a host id or null");
+    if (data.hostId !== null && !isId(data.hostId))
+      throw new BadRequest("hostId must be a host id or null");
     if (data.hostId !== null && data.hostId !== from.hostId) {
       const host = await findHostById(ctx.db, data.hostId);
       if (!host) return fail(404, "not_found", "No such host");
-      if (host.trust === "revoked") return fail(409, "conflict", `${host.name}'s token is revoked: make them a new one first`);
+      if (host.trust === "revoked")
+        return fail(409, "conflict", `${host.name}'s token is revoked: make them a new one first`);
     }
     hostId = data.hostId;
   }
   let roundLimit = from.roundLimit;
   if (data.roundLimit !== undefined) {
     const max = ctx.config.tourneyRoundLimitMax;
-    if (data.roundLimit !== null && !(isId(data.roundLimit) && data.roundLimit <= max)) throw new BadRequest(`roundLimit must be 1 to ${max}, or null for the default`);
+    if (data.roundLimit !== null && !(isId(data.roundLimit) && data.roundLimit <= max))
+      throw new BadRequest(`roundLimit must be 1 to ${max}, or null for the default`);
     roundLimit = data.roundLimit;
   }
   let capacity = from.capacity;
   if (data.capacity !== undefined) {
     const max = ctx.config.tourneyLobbyCapacityMax;
-    if (data.capacity !== null && !(isId(data.capacity) && data.capacity <= max)) throw new BadRequest(`capacity must be 1 to ${max} players, or null for the default`);
+    if (data.capacity !== null && !(isId(data.capacity) && data.capacity <= max))
+      throw new BadRequest(`capacity must be 1 to ${max} players, or null for the default`);
     capacity = data.capacity;
   }
   return { label: from.label, hostId, roundLimit, capacity };
@@ -366,41 +512,70 @@ function log(ctx: Context, action: string, detail: Record<string, unknown>): Act
 }
 
 /** The fields of a new tourney (`from` null) or an edited one: what's sent, else what it was. */
-function tourneyFields(ctx: Context, data: Record<string, unknown>, from: TourneyFields | null): TourneyFields {
+function tourneyFields(
+  ctx: Context,
+  data: Record<string, unknown>,
+  from: TourneyFields | null,
+): TourneyFields {
   const name = data.name === undefined && from ? from.name : text(data.name, ctx.config, "name");
   if (!name) throw new BadRequest("name is required");
-  const region = data.region === undefined && from ? from.region : regionField(data.region, ctx.config, "region");
+  const region =
+    data.region === undefined && from
+      ? from.region
+      : regionField(data.region, ctx.config, "region");
   let startsAt = from?.startsAt;
   if (data.startsAt !== undefined || !from) {
     // A time zone is required: `2026-10-10T19:00` alone would be read in the server's zone.
-    const ms = typeof data.startsAt === "string" && /(Z|[+-]\d\d:\d\d)$/.test(data.startsAt) ? Date.parse(data.startsAt) : NaN;
-    if (Number.isNaN(ms)) throw new BadRequest("startsAt must be an ISO 8601 time with a time zone, like 2026-10-10T19:00:00Z");
+    const ms =
+      typeof data.startsAt === "string" && /(Z|[+-]\d\d:\d\d)$/.test(data.startsAt)
+        ? Date.parse(data.startsAt)
+        : NaN;
+    if (Number.isNaN(ms))
+      throw new BadRequest(
+        "startsAt must be an ISO 8601 time with a time zone, like 2026-10-10T19:00:00Z",
+      );
     startsAt = isoSeconds(new Date(ms));
   }
   const status = data.status === undefined ? (from?.status ?? "scheduled") : data.status;
-  if (!(tourneyStatuses as unknown[]).includes(status)) throw new BadRequest(`status must be one of ${tourneyStatuses.join(", ")}`);
-  const notes = data.notes === undefined && from ? from.notes : text(data.notes, ctx.config, "notes", ctx.config.tourneyNotesMaxLength);
+  if (!(tourneyStatuses as unknown[]).includes(status))
+    throw new BadRequest(`status must be one of ${tourneyStatuses.join(", ")}`);
+  const notes =
+    data.notes === undefined && from
+      ? from.notes
+      : text(data.notes, ctx.config, "notes", ctx.config.tourneyNotesMaxLength);
   let winnerId = from?.winnerId ?? null;
   if (data.winnerId !== undefined) {
-    if (data.winnerId !== null && !(Number.isSafeInteger(data.winnerId) && (data.winnerId as number) > 0)) {
+    if (
+      data.winnerId !== null &&
+      !(Number.isSafeInteger(data.winnerId) && (data.winnerId as number) > 0)
+    ) {
       throw new BadRequest("winnerId must be a player id or null");
     }
     winnerId = data.winnerId as number | null;
   }
   // Only a played tourney has a winner: clear it before the tourney goes back to scheduled or live.
-  if (winnerId !== null && status !== "done") throw new BadRequest("Only a done tourney has a winner: clear winnerId first");
+  if (winnerId !== null && status !== "done")
+    throw new BadRequest("Only a done tourney has a winner: clear winnerId first");
   return { name, region, startsAt: startsAt!, status: status as TourneyStatus, notes, winnerId };
 }
 
 /** The winner sent is a player (a merged one counts as the player it went into, when read). */
-async function checkWinner(ctx: Context, fields: TourneyFields, from: TourneyFields | null): Promise<Response | null> {
+async function checkWinner(
+  ctx: Context,
+  fields: TourneyFields,
+  from: TourneyFields | null,
+): Promise<Response | null> {
   if (fields.winnerId === null || fields.winnerId === from?.winnerId) return null;
-  return (await resolvePlayers(ctx.db, [fields.winnerId])).has(fields.winnerId) ? null : fail(404, "not_found", "No such player");
+  return (await resolvePlayers(ctx.db, [fields.winnerId])).has(fields.winnerId)
+    ? null
+    : fail(404, "not_found", "No such player");
 }
 
 /** What an edit changed, for the action log. */
 function changes(from: TourneyFields, to: TourneyFields): Record<string, unknown> {
-  const keys = (["name", "region", "startsAt", "status", "notes", "winnerId"] as const).filter((k) => from[k] !== to[k]);
+  const keys = (["name", "region", "startsAt", "status", "notes", "winnerId"] as const).filter(
+    (k) => from[k] !== to[k],
+  );
   return Object.fromEntries(keys.map((k) => [k, { from: from[k], to: to[k] }]));
 }
 
@@ -423,7 +598,12 @@ async function relinkStatements(
   if (to !== null) {
     const match = await findMatch(ctx.db, to);
     if (!match) return fail(404, "not_found", "No such match");
-    if (region !== null && match.region !== region) return fail(409, "conflict", `The match was played in ${match.region}, the tourney is in ${region}`);
+    if (region !== null && match.region !== region)
+      return fail(
+        409,
+        "conflict",
+        `The match was played in ${match.region}, the tourney is in ${region}`,
+      );
     changed.push(to);
     if (match.status === "accepted") regions.add(match.region);
     statements.push(tournamentStatement(ctx.db, [to], true));
@@ -439,4 +619,3 @@ async function relinkStatements(
   if (changed.length) statements.push(ratingVersionStatement(ctx.db));
   return { statements, regions: [...regions] };
 }
-

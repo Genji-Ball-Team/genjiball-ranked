@@ -39,7 +39,8 @@ import type { ComparePart, MatchPart, PlayerPart, Show } from "./parts";
 import type { CompareCard, MatchCard, PlayerCard } from "./types";
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const present = (list: (Block | null | false | undefined | "")[]): Block[] => list.filter((b): b is Block => Boolean(b));
+const present = (list: (Block | null | false | undefined | "")[]): Block[] =>
+  list.filter((b): b is Block => Boolean(b));
 
 /** The ground, with a glow in `color` low on the right, where the line ends. */
 function ground(ctx: CanvasRenderingContext2D, W: number, H: number, color: Rgb | null): void {
@@ -54,7 +55,15 @@ function ground(ctx: CanvasRenderingContext2D, W: number, H: number, color: Rgb 
 }
 
 /** The line, from the left edge to `end`, shaded down to the card's bottom; `threshold` a dashed line across. */
-function climb(ctx: CanvasRenderingContext2D, points: number[], top: number, bottom: number, end: number, W: number, threshold: number | null): void {
+function climb(
+  ctx: CanvasRenderingContext2D,
+  points: number[],
+  top: number,
+  bottom: number,
+  end: number,
+  W: number,
+  threshold: number | null,
+): void {
   const color = trend(points);
   const lo = Math.min(...points, threshold ?? Infinity) - 80;
   const hi = Math.max(...points, threshold ?? -Infinity) + 40;
@@ -104,7 +113,16 @@ function climb(ctx: CanvasRenderingContext2D, points: number[], top: number, bot
 }
 
 /** The tier chip with a line of text after it (or at `end`, right-aligned), as a block. */
-function tagRow(ctx: CanvasRenderingContext2D, tier: PlayerCard["tier"], note: string | null, x: number, size: number, noteSize: number, gap: number, end?: number): Block | null {
+function tagRow(
+  ctx: CanvasRenderingContext2D,
+  tier: PlayerCard["tier"],
+  note: string | null,
+  x: number,
+  size: number,
+  noteSize: number,
+  gap: number,
+  end?: number,
+): Block | null {
   if (!tier && !note) return null;
   const h = Math.max(tier ? size * 1.55 : 0, noteSize * 0.72);
   // Alone, the note starts where the chip would.
@@ -114,12 +132,26 @@ function tagRow(ctx: CanvasRenderingContext2D, tier: PlayerCard["tier"], note: s
     if (!note) return;
     const after = tier ? x + chipWidth(ctx, tier, size * k) + size * k * 0.75 : x;
     const y = top + (h * k + noteSize * k * 0.72) / 2;
-    text(ctx, note, right ?? after, y, { size: noteSize * k, weight: 600, narrow: true, color: c.soft, align: right ? "right" : "left", max: (right ?? x + 2000) - after });
+    text(ctx, note, right ?? after, y, {
+      size: noteSize * k,
+      weight: 600,
+      narrow: true,
+      color: c.soft,
+      align: right ? "right" : "left",
+      max: (right ?? x + 2000) - after,
+    });
   });
 }
 
 /** "▲ 120 last 14 matches" from `x`, as a block. */
-function changeBlock(ctx: CanvasRenderingContext2D, points: number[], x: number, size: number, gap: number, align: CanvasTextAlign = "left"): Block | null {
+function changeBlock(
+  ctx: CanvasRenderingContext2D,
+  points: number[],
+  x: number,
+  size: number,
+  gap: number,
+  align: CanvasTextAlign = "left",
+): Block | null {
   const moved = change(points);
   if (!moved) return null;
   return block(size * 0.72, gap, (top, k) => {
@@ -128,33 +160,90 @@ function changeBlock(ctx: CanvasRenderingContext2D, points: number[], x: number,
     const o = { weight: 500, narrow: true, color: c.muted };
     if (align === "right") {
       const w = text(ctx, note, x, y, { ...o, size: size * k * 0.72, align: "right" });
-      text(ctx, moved.label, x - w - size * k * 0.4, y, { size: size * k, weight: 700, narrow: true, color: moved.color, align: "right" });
+      text(ctx, moved.label, x - w - size * k * 0.4, y, {
+        size: size * k,
+        weight: 700,
+        narrow: true,
+        color: moved.color,
+        align: "right",
+      });
     } else {
-      const w = text(ctx, moved.label, x, y, { size: size * k, weight: 700, narrow: true, color: moved.color });
+      const w = text(ctx, moved.label, x, y, {
+        size: size * k,
+        weight: 700,
+        narrow: true,
+        color: moved.color,
+      });
       text(ctx, note, x + w + size * k * 0.4, y, { ...o, size: size * k * 0.72 });
     }
   });
 }
 
 /** The big number: the rating, or the rank when the rating isn't picked, its label over it. */
-function bigNumber(ctx: CanvasRenderingContext2D, d: PlayerCard, on: Show<PlayerPart>, x: number, size: number, align: CanvasTextAlign, light: Rgb | null, max: number): Block[] {
+function bigNumber(
+  ctx: CanvasRenderingContext2D,
+  d: PlayerCard,
+  on: Show<PlayerPart>,
+  x: number,
+  size: number,
+  align: CanvasTextAlign,
+  light: Rgb | null,
+  max: number,
+): Block[] {
   const out: Block[] = [];
   if (on.has("rating")) {
     out.push(label(ctx, "Rating", x, size * 0.13, c.muted, align));
-    out.push(line(ctx, d.rating ?? "–", x, { size, weight: 700, narrow: true, align, color: light ?? c.fg, max }, size * 0.2, 0.15));
+    out.push(
+      line(
+        ctx,
+        d.rating ?? "–",
+        x,
+        { size, weight: 700, narrow: true, align, color: light ?? c.fg, max },
+        size * 0.2,
+        0.15,
+      ),
+    );
   } else if (on.has("rank")) {
     out.push(label(ctx, d.rank ? `Rank in ${d.region}` : "Rank", x, size * 0.13, c.muted, align));
-    out.push(line(ctx, d.rank ? `#${d.rank}` : rankLine(d), x, { size: d.rank ? size : size * 0.3, weight: 700, narrow: true, align, color: light ?? c.fg, max }, size * 0.2, 0.15));
+    out.push(
+      line(
+        ctx,
+        d.rank ? `#${d.rank}` : rankLine(d),
+        x,
+        {
+          size: d.rank ? size : size * 0.3,
+          weight: 700,
+          narrow: true,
+          align,
+          color: light ?? c.fg,
+          max,
+        },
+        size * 0.2,
+        0.15,
+      ),
+    );
   }
   return out;
 }
 
-export function playerCard(ctx: CanvasRenderingContext2D, W: number, H: number, d: PlayerCard, tall: boolean, on: Show<PlayerPart>): void {
+export function playerCard(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  d: PlayerCard,
+  tall: boolean,
+  on: Show<PlayerPart>,
+): void {
   const { look, seal } = on.has("title") ? crownOf(d) : { look: null, seal: null };
   const tier = on.has("tier") ? d.tier : null;
   const chart = on.has("chart");
   const moved = change(d.points);
-  ground(ctx, W, H, (chart || on.has("change")) && moved ? moved.color : (look?.glow ?? tier?.color ?? null));
+  ground(
+    ctx,
+    W,
+    H,
+    (chart || on.has("change")) && moved ? moved.color : (look?.glow ?? tier?.color ?? null),
+  );
   const stats = playerStats(d, on);
   // The rank sits by the chip under the rating; without the rating it's the big number.
   const rankNote = on.has("rank") && on.has("rating") ? rankLine(d) : null;
@@ -164,13 +253,23 @@ export function playerCard(ctx: CanvasRenderingContext2D, W: number, H: number, 
     const top = 116;
     header(ctx, pad, 74, 22, d.region);
     footer(ctx, W, 74, 22, "right", W - pad);
-    const right = present([...bigNumber(ctx, d, on, W - pad, 150, "right", look?.light ?? null, 360), on.has("change") && changeBlock(ctx, d.points, W - pad, 32, 26, "right")]);
+    const right = present([
+      ...bigNumber(ctx, d, on, W - pad, 150, "right", look?.light ?? null, 360),
+      on.has("change") && changeBlock(ctx, d.points, W - pad, 32, 26, "right"),
+    ]);
     const max = W - pad * 2 - (right.length ? 400 : 0);
     // Without the line, the figures go across the bottom.
     const figures = !chart && figuresBlock(ctx, stats, pad, W - pad * 2, 56);
     const left = present([
       seal && label(ctx, seal, pad, 18, look?.seal ?? c.fg),
-      line(ctx, d.name, pad, { size: 112, weight: 800, narrow: true, max, fill: look?.name }, 34, 0.3),
+      line(
+        ctx,
+        d.name,
+        pad,
+        { size: 112, weight: 800, narrow: true, max, fill: look?.name },
+        34,
+        0.3,
+      ),
       tagRow(ctx, tier, rankNote, pad, 22, 30, 30),
       chart && inlineBlock(ctx, stats, pad, max, 40, 40, 30),
       on.has("form") && formBlock(ctx, d.form, pad, max, 34, "left", 30, 16),
@@ -193,9 +292,18 @@ export function playerCard(ctx: CanvasRenderingContext2D, W: number, H: number, 
   footer(ctx, W, 150, 30, "right", W - pad);
   const blocks = present([
     seal && label(ctx, seal, pad, 28, look?.seal ?? c.fg),
-    line(ctx, d.name, pad, { size: 190, weight: 800, narrow: true, max: W - pad * 2, fill: look?.name }, 50, 0.2),
+    line(
+      ctx,
+      d.name,
+      pad,
+      { size: 190, weight: 800, narrow: true, max: W - pad * 2, fill: look?.name },
+      50,
+      0.2,
+    ),
     tagRow(ctx, tier, rankNote, pad, 40, 48, 50, W - pad),
-    ...bigNumber(ctx, d, on, pad, 280, "left", look?.light ?? null, W - pad * 2).map((b, i) => (i ? b : { ...b, gap: 130 })),
+    ...bigNumber(ctx, d, on, pad, 280, "left", look?.light ?? null, W - pad * 2).map((b, i) =>
+      i ? b : { ...b, gap: 130 },
+    ),
     on.has("change") && changeBlock(ctx, d.points, pad, 56, 50),
     inlineBlock(ctx, stats, pad, W - pad * 2, 80, 64, 110),
     on.has("form") && formBlock(ctx, d.form, pad, W - pad * 2, 70, "left", 90, 12),
@@ -208,7 +316,18 @@ export function playerCard(ctx: CanvasRenderingContext2D, W: number, H: number, 
 type Row = MatchCard["rows"][number];
 
 /** Each player's rating change as a bar up or down from a middle line, the name under it, then `extras` under that (`stacked`, or on one line). */
-function swings(ctx: CanvasRenderingContext2D, d: MatchCard, x: number, top: number, w: number, h: number, size: number, count: number, extras: ((p: Row) => string)[], stacked: boolean): void {
+function swings(
+  ctx: CanvasRenderingContext2D,
+  d: MatchCard,
+  x: number,
+  top: number,
+  w: number,
+  h: number,
+  size: number,
+  count: number,
+  extras: ((p: Row) => string)[],
+  stacked: boolean,
+): void {
   const rows = d.rows.slice(0, count);
   const deltas = rows.map((p) => rowDelta(p) ?? 0);
   const up = Math.max(0, ...deltas);
@@ -236,13 +355,46 @@ function swings(ctx: CanvasRenderingContext2D, d: MatchCard, x: number, top: num
       ctx.beginPath();
       ctx.roundRect(cx - bw / 2, y0, bw, len, delta > 0 ? [6, 6, 0, 0] : [0, 0, 6, 6]);
       ctx.fill();
-      text(ctx, `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`, cx, delta > 0 ? y0 - size * 0.4 : y0 + len + size * 1.1, { size, weight: 700, narrow: true, align: "center", color });
-    } else text(ctx, "–", cx, mid - size * 0.4, { size, weight: 700, narrow: true, align: "center", color: c.muted });
+      text(
+        ctx,
+        `${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`,
+        cx,
+        delta > 0 ? y0 - size * 0.4 : y0 + len + size * 1.1,
+        { size, weight: 700, narrow: true, align: "center", color },
+      );
+    } else
+      text(ctx, "–", cx, mid - size * 0.4, {
+        size,
+        weight: 700,
+        narrow: true,
+        align: "center",
+        color: c.muted,
+      });
     const first = p.place === 1;
-    text(ctx, p.name, cx, top + h + size * 1.3, { size: size * 0.9, weight: first ? 700 : 500, narrow: true, align: "center", color: first ? c.fg : c.soft, max: cell - 8, shrink: 0.6 });
-    const under = stacked ? extras.map((extra) => extra(p)) : extras.length ? [extras.map((extra) => extra(p)).join(" · ")] : [];
+    text(ctx, p.name, cx, top + h + size * 1.3, {
+      size: size * 0.9,
+      weight: first ? 700 : 500,
+      narrow: true,
+      align: "center",
+      color: first ? c.fg : c.soft,
+      max: cell - 8,
+      shrink: 0.6,
+    });
+    const under = stacked
+      ? extras.map((extra) => extra(p))
+      : extras.length
+        ? [extras.map((extra) => extra(p)).join(" · ")]
+        : [];
     under.forEach((s, j) => {
-      text(ctx, s, cx, top + h + size * (2.3 + j * 0.95), { size: size * 0.7, weight: 500, narrow: true, align: "center", color: c.muted, max: cell - 8, shrink: 0.6 });
+      text(ctx, s, cx, top + h + size * (2.3 + j * 0.95), {
+        size: size * 0.7,
+        weight: 500,
+        narrow: true,
+        align: "center",
+        color: c.muted,
+        max: cell - 8,
+        shrink: 0.6,
+      });
     });
   });
 }
@@ -258,21 +410,52 @@ function swingExtras(on: Show<MatchPart>): ((p: Row) => string)[] {
 }
 
 /** The match's standings in `top`–`bottom`: bars when the change is picked, else a table. */
-function standings(ctx: CanvasRenderingContext2D, d: MatchCard, on: Show<MatchPart>, x: number, top: number, bottom: number, w: number, size: number, count: number, prize: Rgb): void {
+function standings(
+  ctx: CanvasRenderingContext2D,
+  d: MatchCard,
+  on: Show<MatchPart>,
+  x: number,
+  top: number,
+  bottom: number,
+  w: number,
+  size: number,
+  count: number,
+  prize: Rgb,
+): void {
   if (on.has("changes")) {
     const extras = swingExtras(on);
     // One extra a line when that still leaves the bars room, else all on one line.
     const stacked = bottom - top - size * (0.8 + 1.6 + extras.length * 0.95 + 2.8) >= size * 5;
     caps(ctx, "Rating change", x, top + size * 0.5, size * 0.7, c.muted);
     const under = size * (1.6 + (stacked ? extras.length : Math.min(1, extras.length)) * 0.95);
-    swings(ctx, d, x, top + size * 0.8, w, bottom - top - size * 0.8 - under, size, count, extras, stacked);
+    swings(
+      ctx,
+      d,
+      x,
+      top + size * 0.8,
+      w,
+      bottom - top - size * 0.8 - under,
+      size,
+      count,
+      extras,
+      stacked,
+    );
     return;
   }
-  const t = on.has("standings") ? fitTable(ctx, d, on, { x, w, size, prize, look: "rules", head: true }, bottom - top) : null;
+  const t = on.has("standings")
+    ? fitTable(ctx, d, on, { x, w, size, prize, look: "rules", head: true }, bottom - top)
+    : null;
   if (t) stack([t], top, bottom, "start");
 }
 
-export function matchCard(ctx: CanvasRenderingContext2D, W: number, H: number, d: MatchCard, tall: boolean, on: Show<MatchPart>): void {
+export function matchCard(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  d: MatchCard,
+  tall: boolean,
+  on: Show<MatchPart>,
+): void {
   ground(ctx, W, H, d.tourney && on.has("tourney") ? c.gold : null);
   const prize = d.tourney ? c.gold : c.up;
   const winner = on.has("winner") ? d.winners.join(" & ") : "";
@@ -290,14 +473,37 @@ export function matchCard(ctx: CanvasRenderingContext2D, W: number, H: number, d
     footer(ctx, W, 74, 22, "right", W - pad);
     const right = present([
       id && label(ctx, id, W - pad, 20, c.muted, "right"),
-      tourney && line(ctx, tourney, W - pad, { size: 28, weight: 600, narrow: true, align: "right", max: 420 }, 24),
-      facts && line(ctx, facts, W - pad, { size: 24, weight: 500, narrow: true, color: c.soft, align: "right", max: 420 }, 22),
+      tourney &&
+        line(
+          ctx,
+          tourney,
+          W - pad,
+          { size: 28, weight: 600, narrow: true, align: "right", max: 420 },
+          24,
+        ),
+      facts &&
+        line(
+          ctx,
+          facts,
+          W - pad,
+          { size: 24, weight: 500, narrow: true, color: c.soft, align: "right", max: 420 },
+          22,
+        ),
     ]);
     const max = W - pad * 2 - (right.length ? 460 : 0);
     const left = present([
       winner && label(ctx, winLabel, pad, 20, prize),
-      winner && line(ctx, winner, pad, { size: 92, weight: 800, narrow: true, max, fill: nameFill }, 26, 0.4),
-      winnerLine && line(ctx, winnerLine, pad, { size: 30, weight: 500, narrow: true, color: c.soft, max }, 26),
+      winner &&
+        line(
+          ctx,
+          winner,
+          pad,
+          { size: 92, weight: 800, narrow: true, max, fill: nameFill },
+          26,
+          0.4,
+        ),
+      winnerLine &&
+        line(ctx, winnerLine, pad, { size: 30, weight: 500, narrow: true, color: c.soft, max }, 26),
     ]);
     const need = Math.max(natural(left), natural(right));
     const split = body ? clamp(top + need + 40, 210, 290) : H - 50;
@@ -312,17 +518,46 @@ export function matchCard(ctx: CanvasRenderingContext2D, W: number, H: number, d
   footer(ctx, W, 150, 30, "right", W - pad);
   const blocks = present([
     id && label(ctx, id, pad, 30, c.muted),
-    tourney && line(ctx, tourney, pad, { size: 44, weight: 600, narrow: true, max: W - pad * 2 }, 36),
-    facts && line(ctx, facts, pad, { size: 38, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 }, tourney ? 26 : 36),
+    tourney &&
+      line(ctx, tourney, pad, { size: 44, weight: 600, narrow: true, max: W - pad * 2 }, 36),
+    facts &&
+      line(
+        ctx,
+        facts,
+        pad,
+        { size: 38, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 },
+        tourney ? 26 : 36,
+      ),
     winner && label(ctx, winLabel, pad, 32, prize, "left", id || tourney || facts ? 130 : 0),
-    winner && line(ctx, winner, pad, { size: 170, weight: 800, narrow: true, max: W - pad * 2, fill: nameFill }, 46, 0.3),
-    winnerLine && line(ctx, winnerLine, pad, { size: 44, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 }, winner ? 40 : 130),
+    winner &&
+      line(
+        ctx,
+        winner,
+        pad,
+        { size: 170, weight: 800, narrow: true, max: W - pad * 2, fill: nameFill },
+        46,
+        0.3,
+      ),
+    winnerLine &&
+      line(
+        ctx,
+        winnerLine,
+        pad,
+        { size: 44, weight: 500, narrow: true, color: c.soft, max: W - pad * 2 },
+        winner ? 40 : 130,
+      ),
   ]);
   // A table goes under the rest; the bars take the bottom of the card.
   const bars = body && on.has("changes");
   if (body && !bars) {
     const room = H - 120 - top - natural(blocks) - 110;
-    const t = fitTable(ctx, d, on, { x: pad, w: W - pad * 2, size: 40, prize, look: "rules", head: true }, room);
+    const t = fitTable(
+      ctx,
+      d,
+      on,
+      { x: pad, w: W - pad * 2, size: 40, prize, look: "rules", head: true },
+      room,
+    );
     if (t) blocks.push({ ...t, gap: blocks.length ? 110 : 0 });
   }
   const split = bars ? clamp(top + natural(blocks) + 120, 560, 1000) : H - 120;
@@ -330,13 +565,26 @@ export function matchCard(ctx: CanvasRenderingContext2D, W: number, H: number, d
   if (bars) standings(ctx, d, on, pad, split, H - 80, W - pad * 2, 40, 6, prize);
 }
 
-export function compareCard(ctx: CanvasRenderingContext2D, W: number, H: number, d: CompareCard, tall: boolean, on: Show<ComparePart>): void {
+export function compareCard(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  d: CompareCard,
+  tall: boolean,
+  on: Show<ComparePart>,
+): void {
   ground(ctx, W, H, null);
-  const strokes: Pick<Series, "color" | "dash">[] = [{ color: c.fg }, { color: c.soft, dash: "dashed" }, { color: c.muted, dash: "dotted" }];
+  const strokes: Pick<Series, "color" | "dash">[] = [
+    { color: c.fg },
+    { color: c.soft, dash: "dashed" },
+    { color: c.muted, dash: "dotted" },
+  ];
   const stroke = (i: number) => strokes[i] ?? { color: c.muted };
   const n = Math.max(1, d.players.length);
   const pad = tall ? 80 : 64;
-  const series = on.has("chart") ? d.players.flatMap((p, i) => (p.points.length > 1 ? [{ points: p.points, ...stroke(i) }] : [])) : [];
+  const series = on.has("chart")
+    ? d.players.flatMap((p, i) => (p.points.length > 1 ? [{ points: p.points, ...stroke(i) }] : []))
+    : [];
   const rows = compareRows(on);
   const key = (i: number, x: number, w: number, s: number, gap: number): Block =>
     block(7 * s, gap, (top, k) => {
@@ -354,12 +602,23 @@ export function compareCard(ctx: CanvasRenderingContext2D, W: number, H: number,
       ctx.restore();
     });
   /** The rating with the chip after it, or either alone. */
-  const ratingRow = (p: CompareCard["players"][number], x: number, size: number, chipSize: number, gap: number): Block | null => {
+  const ratingRow = (
+    p: CompareCard["players"][number],
+    x: number,
+    size: number,
+    chipSize: number,
+    gap: number,
+  ): Block | null => {
     const tier = on.has("tier") ? p.tier : null;
     if (!on.has("rating")) return tier ? chipBlock(ctx, tier, x, chipSize, "left", gap) : null;
     return block(size * 0.72, gap, (top, k) => {
       const y = top + size * k * 0.72;
-      const w = text(ctx, p.rating ?? "–", x, y, { size: size * k, weight: 700, narrow: true, color: p.rating ? c.fg : c["control-border"] });
+      const w = text(ctx, p.rating ?? "–", x, y, {
+        size: size * k,
+        weight: 700,
+        narrow: true,
+        color: p.rating ? c.fg : c["control-border"],
+      });
       if (tier) chip(ctx, tier, x + w + chipSize * k * 0.8, y - chipSize * k * 1.55, chipSize * k);
     });
   };
@@ -380,15 +639,23 @@ export function compareCard(ctx: CanvasRenderingContext2D, W: number, H: number,
           return block(24 * 0.72, j ? 14 : 26, (t, k) => {
             const y = t + 24 * k * 0.72;
             caps(ctx, row[0], x, y, 15 * k, c.muted);
-            text(ctx, row[1](p), x + colW, y, { size: 24 * k, weight: lead ? 700 : 600, narrow: true, align: "right", color: lead ? c.fg : c.soft });
+            text(ctx, row[1](p), x + colW, y, {
+              size: 24 * k,
+              weight: lead ? 700 : 600,
+              narrow: true,
+              align: "right",
+              color: lead ? c.fg : c.soft,
+            });
           });
         }),
       ]);
     });
     const need = Math.max(...columns.map(natural));
     const split = series.length ? clamp(top + need + 40, 280, 420) : H - 50;
-    for (const col of columns) stack(col, top, series.length ? split - 20 : split, series.length ? "start" : "center", 1.6);
-    if (series.length) lines(ctx, series, pad, split + 20, W - pad * 2, H - 40 - split - 20, series.length === 1);
+    for (const col of columns)
+      stack(col, top, series.length ? split - 20 : split, series.length ? "start" : "center", 1.6);
+    if (series.length)
+      lines(ctx, series, pad, split + 20, W - pad * 2, H - 40 - split - 20, series.length === 1);
     return;
   }
   const top = 230;
@@ -402,8 +669,21 @@ export function compareCard(ctx: CanvasRenderingContext2D, W: number, H: number,
         const y = t + nameH * k;
         const off = 160 * k;
         key(i, pad, 120, 1.4, 0).draw(y - nameH * k * 0.5 - 5 * k, k);
-        const rw = on.has("rating") ? text(ctx, p.rating ?? "–", W - pad, y, { size: 84 * k, weight: 700, narrow: true, align: "right", color: p.rating ? c.fg : c["control-border"] }) : 0;
-        text(ctx, p.name, pad + off, y, { size: 84 * k, weight: 800, narrow: true, max: W - pad * 2 - off - rw - 40 * k });
+        const rw = on.has("rating")
+          ? text(ctx, p.rating ?? "–", W - pad, y, {
+              size: 84 * k,
+              weight: 700,
+              narrow: true,
+              align: "right",
+              color: p.rating ? c.fg : c["control-border"],
+            })
+          : 0;
+        text(ctx, p.name, pad + off, y, {
+          size: 84 * k,
+          weight: 800,
+          narrow: true,
+          max: W - pad * 2 - off - rw - 40 * k,
+        });
       }),
       tier && chipBlock(ctx, tier, pad + 160, 26, "left", 26),
       inlineBlock(

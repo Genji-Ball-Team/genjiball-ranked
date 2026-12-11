@@ -21,7 +21,8 @@ import { findPlayers, start } from "../shell";
 type Match = RecentMatches["matches"][number];
 
 /** One player's matches, or the region's. */
-const matchesLink = (playerId?: number): string => (playerId === undefined ? `/matches?${inRegion()}` : `/matches?player=${playerId}&${inRegion()}`);
+const matchesLink = (playerId?: number): string =>
+  playerId === undefined ? `/matches?${inRegion()}` : `/matches?player=${playerId}&${inRegion()}`;
 
 /** Whose place the list shows: the player it's filtered to, else this browser's player ("You"). */
 interface Focus {
@@ -41,7 +42,10 @@ function podium(m: Match): Html {
 function side(m: Match, focus: Focus): Html {
   const mine = focus.id === null ? undefined : m.players.find((p) => p.id === focus.id);
   if (!mine) return html`<span class="side muted">${count(m.players.length, "player")}</span>`;
-  const change = mine.ratingAfter !== null && mine.ratingBefore !== null ? mine.ratingAfter - mine.ratingBefore : 0;
+  const change =
+    mine.ratingAfter !== null && mine.ratingBefore !== null
+      ? mine.ratingAfter - mine.ratingBefore
+      : 0;
   return html`<span class="side">${focus.you && html`<span class="you">You</span>`}<b${mine.place === 1 && raw(' class="won"')}>${ordinal(mine.place)}</b>${
     change !== 0 && html`<gb-delta value="${change}"></gb-delta>`
   }</span>`;
@@ -61,7 +65,11 @@ function rows(matches: Match[], all: Match[], focus: Focus, after?: Match): Html
     const today = dayOf(m.playedAt);
     const heading = today !== day && html`<li class="day">${today}</li>`;
     day = today;
-    return html`${heading}${row(m, all.some((o) => o.legacy !== m.legacy), focus)}`;
+    return html`${heading}${row(
+      m,
+      all.some((o) => o.legacy !== m.legacy),
+      focus,
+    )}`;
   })}`;
 }
 
@@ -104,15 +112,27 @@ async function matchesPage(): Promise<void> {
   try {
     const d = await api<RecentMatches>(`recent?${query}`);
     const player = d.player ?? null;
-    const focus: Focus = player ? { id: player.id, you: player.id === me() } : { id: me(), you: true };
+    const focus: Focus = player
+      ? { id: player.id, you: player.id === me() }
+      : { id: me(), you: true };
     if (player) {
       title(`${player.name}'s matches (${site.short(site.region)})`);
-      render(byId("heading"), html`<a href="${playerLink(player.id)}">${player.name}</a><span class="muted">: matches</span>`);
+      render(
+        byId("heading"),
+        html`<a href="${playerLink(player.id)}">${player.name}</a><span class="muted">: matches</span>`,
+      );
       // There from the first paint for a ?player= link (site.css), with this region's link now.
       render(byId("about"), html`<a href="${matchesLink()}">All matches</a>`);
     }
-    const empty = player ? `${player.name} hasn't played a match in ${where} yet.` : `No matches in ${where} yet.`;
-    loaded(box, d.matches.length ? rows(d.matches, d.matches, focus) : html`<li><gb-empty>${empty}</gb-empty></li>`);
+    const empty = player
+      ? `${player.name} hasn't played a match in ${where} yet.`
+      : `No matches in ${where} yet.`;
+    loaded(
+      box,
+      d.matches.length
+        ? rows(d.matches, d.matches, focus)
+        : html`<li><gb-empty>${empty}</gb-empty></li>`,
+    );
     oneMap(d.matches);
     if (d.hasMore) showMore(d.matches, query, focus);
   } catch (error) {

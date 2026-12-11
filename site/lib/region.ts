@@ -54,12 +54,15 @@ const store = {
 };
 
 export function createSite(): Site {
-  const param = () => new URLSearchParams(location.search).get("region")?.trim().toLowerCase() || null;
-  const guess = () => (Intl.DateTimeFormat().resolvedOptions().timeZone?.startsWith("America/") ? "na" : "eu");
+  const param = () =>
+    new URLSearchParams(location.search).get("region")?.trim().toLowerCase() || null;
+  const guess = () =>
+    Intl.DateTimeFormat().resolvedOptions().timeZone?.startsWith("America/") ? "na" : "eu";
   let regions = store.get<Region[]>("regions");
   let flags = store.get<BannerFlags>("banners");
   // Before the server supplies the list, only the built-in regions are safe for API requests.
-  const known = (id: string) => (regions?.length ? regions.some((r) => r.id === id) : ["eu", "na"].includes(id));
+  const known = (id: string) =>
+    regions?.length ? regions.some((r) => r.id === id) : ["eu", "na"].includes(id);
   const preferred = [param(), store.get<string>("region"), guess()];
   const watchers: (() => void)[] = [];
   const changed = () => watchers.forEach((watcher) => watcher());

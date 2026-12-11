@@ -1,7 +1,16 @@
 import { gunzip } from "../bytes";
 import { staleFromMatchesStatement } from "../rating/store";
 import { matchPairsInsert } from "./pairs";
-import { nameKey, tourneyReasons, type HostTrust, type MatchPlan, type MatchRows, type MatchStatus, type StoredCopy, type UploadLobby } from "./plan";
+import {
+  nameKey,
+  tourneyReasons,
+  type HostTrust,
+  type MatchPlan,
+  type MatchRows,
+  type MatchStatus,
+  type StoredCopy,
+  type UploadLobby,
+} from "./plan";
 
 /**
  * The upload endpoint's D1 queries. Writes go in one `db.batch` (a transaction) with a fixed number
@@ -17,27 +26,46 @@ export interface Host {
 }
 
 export async function findHost(db: D1Database, tokenHash: string): Promise<Host | null> {
-  return db.prepare("SELECT id, name, trust, region FROM hosts WHERE token_hash = ?").bind(tokenHash).first<Host>();
+  return db
+    .prepare("SELECT id, name, trust, region FROM hosts WHERE token_hash = ?")
+    .bind(tokenHash)
+    .first<Host>();
 }
 
 /**
  * Files the host stored in its current hour of uploads, if that started after `since` (ISO), for the
  * rate limit. Kept on the host (`writeUpload`): a longer copy deletes the earlier file's row.
  */
-export async function countRecentUploads(db: D1Database, hostId: number, since: string): Promise<number> {
+export async function countRecentUploads(
+  db: D1Database,
+  hostId: number,
+  since: string,
+): Promise<number> {
   const row = await db
-    .prepare("SELECT CASE WHEN uploads_hour_start > ?2 THEN uploads_hour_count ELSE 0 END AS n FROM hosts WHERE id = ?1")
+    .prepare(
+      "SELECT CASE WHEN uploads_hour_start > ?2 THEN uploads_hour_count ELSE 0 END AS n FROM hosts WHERE id = ?1",
+    )
     .bind(hostId, since)
     .first<{ n: number }>();
   return row?.n ?? 0;
 }
 
-export async function findUploadByHash(db: D1Database, contentHash: string): Promise<{ id: number } | null> {
-  return db.prepare("SELECT id FROM uploads WHERE content_hash = ?").bind(contentHash).first<{ id: number }>();
+export async function findUploadByHash(
+  db: D1Database,
+  contentHash: string,
+): Promise<{ id: number } | null> {
+  return db
+    .prepare("SELECT id FROM uploads WHERE content_hash = ?")
+    .bind(contentHash)
+    .first<{ id: number }>();
 }
 
 /** The stored copies of these matches, for the host. */
-export async function findStoredCopies(db: D1Database, hostId: number, matchKeys: string[]): Promise<StoredCopy[]> {
+export async function findStoredCopies(
+  db: D1Database,
+  hostId: number,
+  matchKeys: string[],
+): Promise<StoredCopy[]> {
   if (!matchKeys.length) return [];
   const { results } = await db
     .prepare(
@@ -57,7 +85,8 @@ export async function findStoredCopies(db: D1Database, hostId: number, matchKeys
     >();
   return results.map(({ rejectionCode, rejectionMessage, hostAfk, ...copy }) => ({
     ...copy,
-    rejection: rejectionCode === null ? null : { code: rejectionCode, message: rejectionMessage ?? "" },
+    rejection:
+      rejectionCode === null ? null : { code: rejectionCode, message: rejectionMessage ?? "" },
     hostAfk: hostAfk === null ? [] : (JSON.parse(hostAfk) as number[]),
   }));
 }
@@ -70,7 +99,11 @@ export type StoredLobby = Omit<UploadLobby, "roundLimit"> & { roundLimit: number
  * matches, with their tourney's region and status: one query, through the unique indexes on
  * `lobby_key` and `match_id`.
  */
-export async function findUploadLobbies(db: D1Database, lobbyKeys: readonly string[], matchIds: readonly number[]): Promise<StoredLobby[]> {
+export async function findUploadLobbies(
+  db: D1Database,
+  lobbyKeys: readonly string[],
+  matchIds: readonly number[],
+): Promise<StoredLobby[]> {
   if (!lobbyKeys.length && !matchIds.length) return [];
   const { results } = await db
     .prepare(
@@ -85,11 +118,16 @@ export async function findUploadLobbies(db: D1Database, lobbyKeys: readonly stri
 }
 
 /** The raw log of these uploads, gunzipped, by upload id: for a `refresh` from a stored copy. */
-export async function findUploadLogs(db: D1Database, uploadIds: readonly number[]): Promise<Map<number, Uint8Array>> {
+export async function findUploadLogs(
+  db: D1Database,
+  uploadIds: readonly number[],
+): Promise<Map<number, Uint8Array>> {
   const logs = new Map<number, Uint8Array>();
   if (!uploadIds.length) return logs;
   const { results } = await db
-    .prepare("SELECT id, raw_log AS rawLog FROM uploads WHERE id IN (SELECT value FROM json_each(?1))")
+    .prepare(
+      "SELECT id, raw_log AS rawLog FROM uploads WHERE id IN (SELECT value FROM json_each(?1))",
+    )
     .bind(JSON.stringify(uploadIds))
     .all<{ id: number; rawLog: ArrayBuffer | number[] }>();
   for (const row of results) {
@@ -109,7 +147,11 @@ export interface MatchState {
 }
 
 /** The status now of the host's matches with these keys. Unknown keys are left out. */
-export async function findMatchStates(db: D1Database, hostId: number, matchKeys: string[]): Promise<MatchState[]> {
+export async function findMatchStates(
+  db: D1Database,
+  hostId: number,
+  matchKeys: string[],
+): Promise<MatchState[]> {
   if (!matchKeys.length) return [];
   const { results } = await db
     .prepare(
@@ -118,10 +160,18 @@ export async function findMatchStates(db: D1Database, hostId: number, matchKeys:
        FROM matches WHERE host_id = ?1 AND match_key IN (SELECT value FROM json_each(?2))`,
     )
     .bind(hostId, JSON.stringify(matchKeys))
-    .all<{ matchKey: string; matchId: number; status: MatchStatus; rejectionCode: string | null; rejectionMessage: string | null; reviewReasons: string | null }>();
+    .all<{
+      matchKey: string;
+      matchId: number;
+      status: MatchStatus;
+      rejectionCode: string | null;
+      rejectionMessage: string | null;
+      reviewReasons: string | null;
+    }>();
   return results.map(({ rejectionCode, rejectionMessage, reviewReasons, ...state }) => ({
     ...state,
-    rejection: rejectionCode === null ? null : { code: rejectionCode, message: rejectionMessage ?? "" },
+    rejection:
+      rejectionCode === null ? null : { code: rejectionCode, message: rejectionMessage ?? "" },
     reviewReasons: reviewReasons ? reviewReasons.split(",") : [],
   }));
 }
@@ -170,26 +220,41 @@ export class TooManyStatements extends Error {
 export async function writeUpload(
   db: D1Database,
   w: UploadWrite,
-): Promise<{ uploadId: number | null; statements: number; reviews: { matchKey: string; reviewReasons: string[] }[] }> {
+): Promise<{
+  uploadId: number | null;
+  statements: number;
+  reviews: { matchKey: string; reviewReasons: string[] }[];
+}> {
   const uploadId = "(SELECT id FROM uploads WHERE content_hash = ?2)";
   // CROSS JOIN keeps json_each the outer loop: SQLite has no row count for it, and with a plain JOIN
   // it may loop over every stored match (and its rounds and players) and scan the JSON for each,
   // which grows with the database until D1 runs out of CPU time.
-  const matchJoin = "CROSS JOIN matches m ON m.host_id = ?2 AND m.match_key = e.value ->> 'matchKey'";
+  const matchJoin =
+    "CROSS JOIN matches m ON m.host_id = ?2 AND m.match_key = e.value ->> 'matchKey'";
 
   const replacedIds = w.rows.replaced.flatMap((m) => (m.id === null ? [] : [m.id]));
   // A `refresh` (new host AFK rounds) rewrites a stored match's rows from its own copy: the file
   // isn't stored for it, and a refresh alone stores no file at all.
   const refreshIds = w.plans.filter((p) => p.action === "refresh").map((p) => p.storedId);
   const newUpload = w.plans.some((p) => p.action === "insert" || p.action === "replace");
-  const repointIds = newUpload ? w.plans.filter((p) => p.action === "repoint").map((p) => p.storedId) : [];
+  const repointIds = newUpload
+    ? w.plans.filter((p) => p.action === "repoint").map((p) => p.storedId)
+    : [];
   const longerIds = w.plans.filter((p) => p.action === "replace").map((p) => p.storedId);
   const oldUploadIds = w.plans
     .filter((p) => p.action === "replace" || (newUpload && p.action === "repoint"))
     .map((p) => p.storedUploadId);
   // Tourney matches linked to their lobby (`tourneyCheck` in plan.ts), as an admin's link does.
   const links = w.plans.flatMap((p) =>
-    p.lobbyId === null ? [] : [{ matchKey: p.matchKey, lobbyId: p.lobbyId, roundLimit: p.match.tourney?.roundLimit ?? null }],
+    p.lobbyId === null
+      ? []
+      : [
+          {
+            matchKey: p.matchKey,
+            lobbyId: p.lobbyId,
+            roundLimit: p.match.tourney?.roundLimit ?? null,
+          },
+        ],
   );
 
   // The stored copies this upload rewrites or repoints, as read: what the plans were made from.
@@ -277,14 +342,18 @@ export async function writeUpload(
       .bind(JSON.stringify(replacedIds)),
     // Deleting match_pairs takes them out of the head-to-head totals (a trigger, docs/database.md).
     ...["match_pairs", "rounds", "match_players", "events"].map((table) =>
-      db.prepare(`DELETE FROM ${table} WHERE match_id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(replacedIds)),
+      db
+        .prepare(`DELETE FROM ${table} WHERE match_id IN (SELECT value FROM json_each(?1))`)
+        .bind(JSON.stringify(replacedIds)),
     ),
     // A longer log changes the standings the screenshot was checked against, at the same match id.
     // Host AFK changes only the rating, not the standings: a refresh keeps the verification.
-    db.prepare(
-      `UPDATE tourney_lobbies SET verified_by = NULL, verified_at = NULL, version = version + 1
+    db
+      .prepare(
+        `UPDATE tourney_lobbies SET verified_by = NULL, verified_at = NULL, version = version + 1
        WHERE match_id IN (SELECT value FROM json_each(?))`,
-    ).bind(JSON.stringify(longerIds)),
+      )
+      .bind(JSON.stringify(longerIds)),
     db
       .prepare(
         `UPDATE matches SET upload_id = coalesce((SELECT u.id FROM uploads u WHERE u.content_hash = e.value ->> 'uploadHash'), ${uploadId}),
@@ -300,9 +369,13 @@ export async function writeUpload(
     // A rated match whose rounds just changed: the ratings are stale from it (docs/rating.md).
     staleFromMatchesStatement(db, replacedIds, w.now, true),
     // A refresh doesn't go through the match feed, which the records follow: queue its recount.
-    db.prepare("INSERT INTO match_stats_recount (match_id) SELECT value FROM json_each(?1)").bind(JSON.stringify(refreshIds)),
     db
-      .prepare(`UPDATE matches SET upload_id = ${uploadId} WHERE id IN (SELECT value FROM json_each(?1))`)
+      .prepare("INSERT INTO match_stats_recount (match_id) SELECT value FROM json_each(?1)")
+      .bind(JSON.stringify(refreshIds)),
+    db
+      .prepare(
+        `UPDATE matches SET upload_id = ${uploadId} WHERE id IN (SELECT value FROM json_each(?1))`,
+      )
       .bind(JSON.stringify(repointIds), w.contentHash),
     db
       .prepare(
@@ -363,7 +436,12 @@ export async function writeUpload(
 
     // Head-to-head (#18): the matches' pairs of players, after their rounds and events. The insert
     // trigger adds them to `pair_stats` when the match is accepted (migrations/0017_match_stats.sql).
-    db.prepare(matchPairsInsert("SELECT id FROM matches WHERE host_id = ?2 AND match_key IN (SELECT value FROM json_each(?1))"))
+    db
+      .prepare(
+        matchPairsInsert(
+          "SELECT id FROM matches WHERE host_id = ?2 AND match_key IN (SELECT value FROM json_each(?1))",
+        ),
+      )
       .bind(JSON.stringify([...new Set(w.rows.players.map((p) => p.matchKey))]), w.hostId),
 
     // The older file of a replaced or repointed match goes once no match is in it any more: a
@@ -395,12 +473,14 @@ export async function writeUpload(
   const linkReviewIndex = links.length ? statements.length : null;
   if (links.length) {
     statements.push(
-      db.prepare(
-        `UPDATE matches SET status = 'review', review_reasons = ${appendReason("?3")}
+      db
+        .prepare(
+          `UPDATE matches SET status = 'review', review_reasons = ${appendReason("?3")}
          WHERE host_id = ?1 AND match_key IN (SELECT e.value ->> 'matchKey' FROM json_each(?2) e) AND status IN ('accepted', 'review')
            AND NOT EXISTS (SELECT 1 FROM tourney_lobbies l WHERE l.match_id = matches.id)
          RETURNING match_key AS matchKey, review_reasons AS reviewReasons`,
-      ).bind(w.hostId, JSON.stringify(links), tourneyReasons.lobbyTaken),
+        )
+        .bind(w.hostId, JSON.stringify(links), tourneyReasons.lobbyTaken),
     );
   }
 
@@ -408,21 +488,29 @@ export async function writeUpload(
   // since parsing. Different aliases of one player in a round need review, like duplicate_name.
   const reviewIndex = statements.length;
   statements.push(
-    db.prepare(
-      `UPDATE matches SET status = 'review', review_reasons = ${appendReason("'merged_names'")}
+    db
+      .prepare(
+        `UPDATE matches SET status = 'review', review_reasons = ${appendReason("'merged_names'")}
        WHERE host_id = ?1 AND match_key IN (SELECT value FROM json_each(?2)) AND status IN ('accepted', 'review')
          AND EXISTS (SELECT 1 FROM rounds r JOIN round_players rp ON rp.round_id = r.id
            JOIN match_players mp ON mp.match_id = r.match_id AND mp.log_id = rp.log_id
            WHERE r.match_id = matches.id GROUP BY rp.round_id, rp.player_id HAVING COUNT(DISTINCT mp.alias_id) > 1)
        RETURNING match_key AS matchKey, review_reasons AS reviewReasons`,
-    ).bind(w.hostId, JSON.stringify([...w.rows.inserted, ...w.rows.replaced].map((m) => m.matchKey))),
+      )
+      .bind(
+        w.hostId,
+        JSON.stringify([...w.rows.inserted, ...w.rows.replaced].map((m) => m.matchKey)),
+      ),
   );
   if (statements.length > w.maxStatements) throw new TooManyStatements(statements.length);
-  const results = await db.batch<{ id: number; matchKey: string; reviewReasons: string }>(statements);
+  const results = await db.batch<{ id: number; matchKey: string; reviewReasons: string }>(
+    statements,
+  );
   // A match's reasons now are those of the last statement that sent it to review.
   const reviews = new Map<string, string[]>();
   for (const index of [linkReviewIndex, reviewIndex]) {
-    if (index !== null) for (const r of results[index]!.results) reviews.set(r.matchKey, r.reviewReasons.split(","));
+    if (index !== null)
+      for (const r of results[index]!.results) reviews.set(r.matchKey, r.reviewReasons.split(","));
   }
   return {
     uploadId: newUpload ? results[read.length ? 1 : 0]!.results[0]!.id : null,

@@ -42,12 +42,13 @@ export function compareRefs(a: MatchRef, b: MatchRef): number {
   return a.id - b.id;
 }
 
-
 /** The region's rating state. A region added to the config gets its row here, the first time. */
 export async function readState(db: D1Database, board: string): Promise<RatingState> {
   const read = () =>
     db
-      .prepare("SELECT version, stale_played_at AS playedAt, stale_match_id AS id FROM rating_state WHERE board = ?")
+      .prepare(
+        "SELECT version, stale_played_at AS playedAt, stale_match_id AS id FROM rating_state WHERE board = ?",
+      )
       .bind(board)
       .first<{ version: number; playedAt: string | null; id: number | null }>();
   let row = await read();
@@ -55,7 +56,10 @@ export async function readState(db: D1Database, board: string): Promise<RatingSt
     await stateRowStatement(db, board).run();
     row = (await read())!;
   }
-  return { version: row.version, staleFrom: row.playedAt === null ? null : { playedAt: row.playedAt, id: row.id ?? 0 } };
+  return {
+    version: row.version,
+    staleFrom: row.playedAt === null ? null : { playedAt: row.playedAt, id: row.id ?? 0 },
+  };
 }
 
 /** Adds the region's `rating_state` row, if it has none yet. */
@@ -65,12 +69,18 @@ export function stateRowStatement(db: D1Database, board: string): D1PreparedStat
 
 /** Whether any region's ratings are stale. */
 export async function anyStale(db: D1Database): Promise<boolean> {
-  return (await db.prepare("SELECT 1 FROM rating_state WHERE stale_played_at IS NOT NULL LIMIT 1").first()) !== null;
+  return (
+    (await db
+      .prepare("SELECT 1 FROM rating_state WHERE stale_played_at IS NOT NULL LIMIT 1")
+      .first()) !== null
+  );
 }
 
 /** The regions whose ratings are stale: a recompute is under way there (`/api/server`). */
 export async function staleRegions(db: D1Database): Promise<string[]> {
-  const { results } = await db.prepare("SELECT board FROM rating_state WHERE stale_played_at IS NOT NULL ORDER BY board").all<{ board: string }>();
+  const { results } = await db
+    .prepare("SELECT board FROM rating_state WHERE stale_played_at IS NOT NULL ORDER BY board")
+    .all<{ board: string }>();
   return results.map((row) => row.board);
 }
 
@@ -95,7 +105,9 @@ export async function readUnrated(db: D1Database, board: string): Promise<Candid
 /** The region's newest rated match (index `matches_rated`). */
 export async function readNewestRated(db: D1Database, board: string): Promise<MatchRef | null> {
   return db
-    .prepare("SELECT id, played_at AS playedAt FROM matches WHERE region = ? AND rated_at IS NOT NULL ORDER BY played_at DESC, id DESC LIMIT 1")
+    .prepare(
+      "SELECT id, played_at AS playedAt FROM matches WHERE region = ? AND rated_at IS NOT NULL ORDER BY played_at DESC, id DESC LIMIT 1",
+    )
     .bind(board)
     .first<MatchRef>();
 }
@@ -134,9 +146,21 @@ export function toCandidate(m: CandidateRow): CandidateMatch {
 /** A duel's JSON from `candidateColumns`; null for a match that isn't one, or one missing its rows. */
 function parseDuel(json: string | null): Duel | null {
   if (json === null) return null;
-  const d = JSON.parse(json) as { winner: number | null; loser: number | null; winnerScore: number; loserScore: number; rated: number };
+  const d = JSON.parse(json) as {
+    winner: number | null;
+    loser: number | null;
+    winnerScore: number;
+    loserScore: number;
+    rated: number;
+  };
   if (d.winner === null || d.loser === null) return null;
-  return { winner: d.winner, loser: d.loser, winnerScore: d.winnerScore, loserScore: d.loserScore, rated: d.rated === 1 };
+  return {
+    winner: d.winner,
+    loser: d.loser,
+    winnerScore: d.winnerScore,
+    loserScore: d.loserScore,
+    rated: d.rated === 1,
+  };
 }
 
 /** The players of these matches' duels: they have no rounds to find them by. */
@@ -145,7 +169,12 @@ export function duelPlayers(matches: readonly CandidateMatch[]): number[] {
 }
 
 /** The region's accepted matches from `from` on, in play order, at most `limit` (index `matches_region_status_played`). */
-export async function readAcceptedFrom(db: D1Database, board: string, from: MatchRef, limit: number): Promise<CandidateMatch[]> {
+export async function readAcceptedFrom(
+  db: D1Database,
+  board: string,
+  from: MatchRef,
+  limit: number,
+): Promise<CandidateMatch[]> {
   const { results } = await db
     .prepare(
       `SELECT ${candidateColumns} FROM matches
@@ -157,7 +186,12 @@ export async function readAcceptedFrom(db: D1Database, board: string, from: Matc
 }
 
 /** The region's rated matches that aren't accepted any more (voided, or replaced by a copy that isn't), from `from` up to `until`. */
-export async function readNoLongerAccepted(db: D1Database, board: string, from: MatchRef, until: MatchRef | null): Promise<number[]> {
+export async function readNoLongerAccepted(
+  db: D1Database,
+  board: string,
+  from: MatchRef,
+  until: MatchRef | null,
+): Promise<number[]> {
   const { results } = await db
     .prepare(
       `SELECT id FROM matches WHERE region = ?5 AND rated_at IS NOT NULL AND status != 'accepted' AND (played_at, id) >= (?1, ?2)
@@ -186,7 +220,10 @@ export interface RoundRow {
 }
 
 /** `roundsSql`'s rows as each match's finishing orders, in round order. Every match in `matchIds` gets an entry. */
-export function groupRounds(matchIds: readonly number[], rows: readonly RoundRow[]): Map<number, number[][]> {
+export function groupRounds(
+  matchIds: readonly number[],
+  rows: readonly RoundRow[],
+): Map<number, number[][]> {
   const byMatch = new Map<number, number[][]>(matchIds.map((id) => [id, []]));
   let last: RoundRow | null = null;
   for (const row of rows) {
@@ -200,9 +237,15 @@ export function groupRounds(matchIds: readonly number[], rows: readonly RoundRow
 }
 
 /** The finishing order of each rated round of these matches, by player id, in round order. */
-export async function readRounds(db: D1Database, matchIds: readonly number[]): Promise<Map<number, number[][]>> {
+export async function readRounds(
+  db: D1Database,
+  matchIds: readonly number[],
+): Promise<Map<number, number[][]>> {
   if (!matchIds.length) return groupRounds(matchIds, []);
-  const { results } = await db.prepare(roundsSql("SELECT value FROM json_each(?1)")).bind(JSON.stringify(matchIds)).all<RoundRow>();
+  const { results } = await db
+    .prepare(roundsSql("SELECT value FROM json_each(?1)"))
+    .bind(JSON.stringify(matchIds))
+    .all<RoundRow>();
   return groupRounds(matchIds, results);
 }
 
@@ -236,10 +279,16 @@ export function groupKills(rows: readonly KillRow[]): Map<number, Map<number, nu
 }
 
 /** The kills by player of these matches' tournaments (other matches don't need them: no query when there are none). */
-export async function readKills(db: D1Database, matches: readonly CandidateMatch[]): Promise<Map<number, Map<number, number>>> {
+export async function readKills(
+  db: D1Database,
+  matches: readonly CandidateMatch[],
+): Promise<Map<number, Map<number, number>>> {
   const ids = matches.filter((m) => m.tournament && !m.duel).map((m) => m.id);
   if (!ids.length) return new Map();
-  const { results } = await db.prepare(killsSql("SELECT value FROM json_each(?1)")).bind(JSON.stringify(ids)).all<KillRow>();
+  const { results } = await db
+    .prepare(killsSql("SELECT value FROM json_each(?1)"))
+    .bind(JSON.stringify(ids))
+    .all<KillRow>();
   return groupKills(results);
 }
 
@@ -259,7 +308,11 @@ export function ratingMatches(
   }));
 }
 
-export async function readRatings(db: D1Database, board: string, playerIds: readonly number[]): Promise<Map<number, StoredRating>> {
+export async function readRatings(
+  db: D1Database,
+  board: string,
+  playerIds: readonly number[],
+): Promise<Map<number, StoredRating>> {
   if (!playerIds.length) return new Map();
   const { results } = await db
     .prepare(
@@ -280,7 +333,11 @@ export async function readRatings(db: D1Database, board: string, playerIds: read
  * instead of seeking each match through `rating_history_match` (42 rows). The ORDER BY is the
  * primary key's order, the order the walk gave.
  */
-export async function readHistory(db: D1Database, board: string, matchIds: readonly number[]): Promise<HistoryEntry[]> {
+export async function readHistory(
+  db: D1Database,
+  board: string,
+  matchIds: readonly number[],
+): Promise<HistoryEntry[]> {
   if (!matchIds.length) return [];
   const { results } = await db
     .prepare(
@@ -329,7 +386,9 @@ export async function readRatingsBefore(
  */
 export function lockStatement(db: D1Database, board: string, version: number): D1PreparedStatement {
   return db
-    .prepare("UPDATE rating_state SET version = CASE WHEN version = ?2 THEN version + 1 END WHERE board = ?1")
+    .prepare(
+      "UPDATE rating_state SET version = CASE WHEN version = ?2 THEN version + 1 END WHERE board = ?1",
+    )
     .bind(board, version);
 }
 
@@ -348,7 +407,11 @@ export function ratingVersionStatement(db: D1Database): D1PreparedStatement {
  * region's with `board` null. Reads the region's `ratings` once: put it in the batches that change
  * who is on the board (rating writes, an alt marked), not in reads.
  */
-export function boardPlayersStatement(db: D1Database, board: string | null, minRounds: number): D1PreparedStatement {
+export function boardPlayersStatement(
+  db: D1Database,
+  board: string | null,
+  minRounds: number,
+): D1PreparedStatement {
   return db
     .prepare(
       `UPDATE rating_state SET board_players = (
@@ -369,16 +432,27 @@ export function isConflict(error: unknown): boolean {
  * from earlier already. With `onlyRated`, only matches that are rated count: for a batch that's
  * changing them.
  */
-export function staleFromMatchesStatement(db: D1Database, matchIds: readonly number[], now: string, onlyRated = false): D1PreparedStatement {
-  return staleFromWhere(db, "id IN (SELECT value FROM json_each(?1)) AND (?3 = 0 OR rated_at IS NOT NULL)")
-    .bind(JSON.stringify(matchIds), now, onlyRated ? 1 : 0);
+export function staleFromMatchesStatement(
+  db: D1Database,
+  matchIds: readonly number[],
+  now: string,
+  onlyRated = false,
+): D1PreparedStatement {
+  return staleFromWhere(
+    db,
+    "id IN (SELECT value FROM json_each(?1)) AND (?3 = 0 OR rated_at IS NOT NULL)",
+  ).bind(JSON.stringify(matchIds), now, onlyRated ? 1 : 0);
 }
 
 /**
  * Marks each region's ratings stale from the first rated match these players played there, for a
  * change to who played a match (a merge, #8). Reads `match_players` when the batch runs it.
  */
-export function staleFromPlayersStatement(db: D1Database, playerIds: readonly number[], now: string): D1PreparedStatement {
+export function staleFromPlayersStatement(
+  db: D1Database,
+  playerIds: readonly number[],
+  now: string,
+): D1PreparedStatement {
   return staleFromWhere(
     db,
     "rated_at IS NOT NULL AND id IN (SELECT match_id FROM match_players WHERE player_id IN (SELECT value FROM json_each(?1)))",
@@ -400,7 +474,12 @@ function staleFromWhere(db: D1Database, where: string): D1PreparedStatement {
 }
 
 /** Marks the region's ratings stale from `from` (`fromStart` for everything); every region's with `board` null. */
-export function staleFromStatement(db: D1Database, board: string | null, from: MatchRef, now: string): D1PreparedStatement {
+export function staleFromStatement(
+  db: D1Database,
+  board: string | null,
+  from: MatchRef,
+  now: string,
+): D1PreparedStatement {
   return db
     .prepare(
       `UPDATE rating_state SET version = version + 1, stale_since = coalesce(stale_since, ?4),
@@ -414,10 +493,17 @@ export function staleFromStatement(db: D1Database, board: string | null, from: M
 }
 
 /** Moves the start of the stale range to `next`, or clears it when the recompute is done. */
-export function staleUntilStatement(db: D1Database, board: string, next: MatchRef | null, now: string): D1PreparedStatement {
+export function staleUntilStatement(
+  db: D1Database,
+  board: string,
+  next: MatchRef | null,
+  now: string,
+): D1PreparedStatement {
   return next
     ? db
-        .prepare("UPDATE rating_state SET stale_played_at = ?2, stale_match_id = ?3, recomputed_at = ?4 WHERE board = ?1")
+        .prepare(
+          "UPDATE rating_state SET stale_played_at = ?2, stale_match_id = ?3, recomputed_at = ?4 WHERE board = ?1",
+        )
         .bind(board, next.playedAt, next.id, now)
     : db
         .prepare(
@@ -426,14 +512,22 @@ export function staleUntilStatement(db: D1Database, board: string, next: MatchRe
         .bind(board, now);
 }
 
-export function ratedAtStatement(db: D1Database, matchIds: readonly number[], ratedAt: string | null): D1PreparedStatement {
+export function ratedAtStatement(
+  db: D1Database,
+  matchIds: readonly number[],
+  ratedAt: string | null,
+): D1PreparedStatement {
   return db
     .prepare("UPDATE matches SET rated_at = ?2 WHERE id IN (SELECT value FROM json_each(?1))")
     .bind(JSON.stringify(matchIds), ratedAt);
 }
 
 /** The statements that write a plan: only the rows that changed. */
-export function writeStatements(db: D1Database, board: string, w: RatingWrites): D1PreparedStatement[] {
+export function writeStatements(
+  db: D1Database,
+  board: string,
+  w: RatingWrites,
+): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = [];
   if (w.historyRemove.length) {
     statements.push(
@@ -481,7 +575,9 @@ export function writeStatements(db: D1Database, board: string, w: RatingWrites):
   if (w.ratingsRemove.length) {
     statements.push(
       db
-        .prepare("DELETE FROM ratings WHERE board = ?1 AND player_id IN (SELECT value FROM json_each(?2))")
+        .prepare(
+          "DELETE FROM ratings WHERE board = ?1 AND player_id IN (SELECT value FROM json_each(?2))",
+        )
         .bind(board, JSON.stringify(w.ratingsRemove)),
     );
   }
@@ -494,19 +590,30 @@ export function writeStatements(db: D1Database, board: string, w: RatingWrites):
  * row (or deletes the rating, with none left). Later matches are left to the recompute, so put
  * `staleFromMatchesStatement` for the match before these, while it's still in the region.
  */
-export function leaveBoardStatements(db: D1Database, board: string, matchId: number): D1PreparedStatement[] {
+export function leaveBoardStatements(
+  db: D1Database,
+  board: string,
+  matchId: number,
+): D1PreparedStatement[] {
   const players = "SELECT player_id FROM match_players WHERE match_id = ?2";
   const latest = `SELECT h.mu, h.sigma, h.display, h.rounds, h.wins, h.streak, h.best_streak, h.played_at, h.scale_base_mu FROM rating_history h
     WHERE h.board = ratings.board AND h.player_id = ratings.player_id ORDER BY h.played_at DESC, h.match_id DESC LIMIT 1`;
-  const hasHistory = "EXISTS (SELECT 1 FROM rating_history h WHERE h.board = ratings.board AND h.player_id = ratings.player_id)";
+  const hasHistory =
+    "EXISTS (SELECT 1 FROM rating_history h WHERE h.board = ratings.board AND h.player_id = ratings.player_id)";
   return [
-    db.prepare("DELETE FROM rating_history WHERE board = ?1 AND match_id = ?2").bind(board, matchId),
+    db
+      .prepare("DELETE FROM rating_history WHERE board = ?1 AND match_id = ?2")
+      .bind(board, matchId),
     db
       .prepare(
         `UPDATE ratings SET (mu, sigma, display, rounds, wins, streak, best_streak, last_played_at, scale_base_mu) = (${latest})
          WHERE board = ?1 AND player_id IN (${players}) AND ${hasHistory}`,
       )
       .bind(board, matchId),
-    db.prepare(`DELETE FROM ratings WHERE board = ?1 AND player_id IN (${players}) AND NOT ${hasHistory}`).bind(board, matchId),
+    db
+      .prepare(
+        `DELETE FROM ratings WHERE board = ?1 AND player_id IN (${players}) AND NOT ${hasHistory}`,
+      )
+      .bind(board, matchId),
   ];
 }

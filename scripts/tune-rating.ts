@@ -55,7 +55,8 @@ const isCopy = (log: (typeof logs)[number]) =>
   logs.some(
     (other) =>
       other !== log &&
-      (other.kills.length > log.kills.length || (other.kills.length === log.kills.length && logs.indexOf(other) > logs.indexOf(log))) &&
+      (other.kills.length > log.kills.length ||
+        (other.kills.length === log.kills.length && logs.indexOf(other) > logs.indexOf(log))) &&
       log.kills.every((line, i) => other.kills[i] === line),
   );
 
@@ -85,7 +86,9 @@ for (const log of logs) {
   if (new Set(rounds.flat()).size >= defaults.minMatchPlayers) matches.push(rounds);
 }
 const totalRounds = matches.reduce((sum, rounds) => sum + rounds.length, 0);
-console.log(`${matches.length} matches, ${totalRounds} rated rounds, ${new Set(matches.flat(2)).size} players\n`);
+console.log(
+  `${matches.length} matches, ${totalRounds} rated rounds, ${new Set(matches.flat(2)).size} players\n`,
+);
 
 // --- Scoring a config -----------------------------------------------------------------------------
 
@@ -111,8 +114,13 @@ function score(config: RatingConfig) {
       order.forEach((id, i) => {
         if (!before.has(id)) before.set(id, { ...current[i]! });
       });
-      if (index++ >= totalRounds * (1 - scoredShare) && current.every((r) => r.rounds >= warmRounds)) {
-        const c = Math.sqrt(current.reduce((sum, r) => sum + r.sigma ** 2 + config.ratingBeta ** 2, 0));
+      if (
+        index++ >= totalRounds * (1 - scoredShare) &&
+        current.every((r) => r.rounds >= warmRounds)
+      ) {
+        const c = Math.sqrt(
+          current.reduce((sum, r) => sum + r.sigma ** 2 + config.ratingBeta ** 2, 0),
+        );
         const strengths = current.map((r) => Math.exp(r.mu / c));
         let rest = strengths.reduce((a, b) => a + b, 0);
         for (let i = 0; i < strengths.length - 1; i++) {
@@ -124,15 +132,30 @@ function score(config: RatingConfig) {
       rateRound(ratings, order, config);
     }
     // The per-match cap, as rateMatch applies it (no tournaments in these logs).
-    for (const [id, was] of before) capChange(ratings.get(id)!, was, config.ratingMatchMaxChange, config.ratingMatchMaxChange, config);
+    for (const [id, was] of before)
+      capChange(
+        ratings.get(id)!,
+        was,
+        config.ratingMatchMaxChange,
+        config.ratingMatchMaxChange,
+        config,
+      );
     for (const [id, was] of before) {
-      if (was.rounds >= regularRounds) moves.push(Math.abs(shown(ratings.get(id)!, config) - shown(was, config)));
+      if (was.rounds >= regularRounds)
+        moves.push(Math.abs(shown(ratings.get(id)!, config) - shown(was, config)));
     }
   }
   moves.sort((a, b) => a - b);
   // "n/a" rather than NaN or 0 when too few rounds or regulars were measured.
-  const at = (q: number) => (moves.length ? String(Math.round(moves[Math.floor(moves.length * q)]!)) : "n/a");
-  return { ratings, prediction: scored ? (gain / scored).toFixed(3) : "n/a", scored, moveMedian: at(0.5), moveP90: at(0.9) };
+  const at = (q: number) =>
+    moves.length ? String(Math.round(moves[Math.floor(moves.length * q)]!)) : "n/a";
+  return {
+    ratings,
+    prediction: scored ? (gain / scored).toFixed(3) : "n/a",
+    scored,
+    moveMedian: at(0.5),
+    moveP90: at(0.9),
+  };
 }
 
 const pad = (value: unknown, width: number) => String(value).padStart(width);
@@ -174,11 +197,19 @@ const counts = (config: RatingConfig) => {
 };
 
 const row = (label: string, n: (number | string)[]) =>
-  console.log(`${label.padEnd(36)}${n.map((v, i) => pad(v, tiersHighFirst[i]!.label.length + 2)).join("")}`);
-console.log(`Players with ${defaults.minRankedRounds}+ rated rounds: ${ranked.length}, in each tier`);
-row("", tiersHighFirst.map((t) => t.label));
+  console.log(
+    `${label.padEnd(36)}${n.map((v, i) => pad(v, tiersHighFirst[i]!.label.length + 2)).join("")}`,
+  );
+console.log(
+  `Players with ${defaults.minRankedRounds}+ rated rounds: ${ranked.length}, in each tier`,
+);
+row(
+  "",
+  tiersHighFirst.map((t) => t.label),
+);
 row(`scale ${defaults.displayScale} (config)`, counts(defaults));
-for (const displayScale of scalesToTry) row(`scale ${displayScale}`, counts({ ...defaults, displayScale }));
+for (const displayScale of scalesToTry)
+  row(`scale ${displayScale}`, counts({ ...defaults, displayScale }));
 
 console.log(`\nTop 30 with the config's display rating:`);
 ranked.slice(0, 30).forEach((p, i) => {

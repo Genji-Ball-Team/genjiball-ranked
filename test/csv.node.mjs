@@ -22,8 +22,8 @@ test("a name a spreadsheet would read as a formula gets a leading quote", () => 
   assert.equal(csvCell("-2"), "'-2");
   assert.equal(csvCell("@SUM(A1)"), "'@SUM(A1)");
   assert.equal(csvCell("\tx"), "'\tx");
-  assert.equal(csvCell("\rx"), "\"'\rx\"");
-  assert.equal(csvCell("=a,b"), "\"'=a,b\"");
+  assert.equal(csvCell("\rx"), '"\'\rx"');
+  assert.equal(csvCell("=a,b"), '"\'=a,b"');
 });
 
 test("numbers, empty cells and plain text pass as they are", () => {

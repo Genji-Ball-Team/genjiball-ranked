@@ -12,7 +12,8 @@ import { findCanonicalPlayer, findMatchDetail, findRating, rankOf } from "./stor
  * page as it is.
  */
 
-export type PreviewConfig = StandingConfig & Pick<Config, "regions" | "linkPreviewAgents" | "compareMaxPlayers">;
+export type PreviewConfig = StandingConfig &
+  Pick<Config, "regions" | "linkPreviewAgents" | "compareMaxPlayers">;
 
 export interface Preview {
   title: string;
@@ -27,13 +28,21 @@ export const previewPages: readonly string[] = ["/player", "/match", "/compare"]
 const siteName = "Genji Ball Ranked";
 
 /** Whether the request comes from a link preview crawler (`linkPreviewAgents`). */
-export function isPreviewAgent(request: Request, config: Pick<PreviewConfig, "linkPreviewAgents">): boolean {
+export function isPreviewAgent(
+  request: Request,
+  config: Pick<PreviewConfig, "linkPreviewAgents">,
+): boolean {
   const agent = (request.headers.get("User-Agent") ?? "").toLowerCase();
   return config.linkPreviewAgents.some((name) => agent.includes(name.toLowerCase()));
 }
 
 /** The page's preview, or null when it shows nothing (no such player or match): the site's own then. */
-export async function pagePreview(db: D1Database, config: PreviewConfig, url: URL, now: Date): Promise<Preview | null> {
+export async function pagePreview(
+  db: D1Database,
+  config: PreviewConfig,
+  url: URL,
+  now: Date,
+): Promise<Preview | null> {
   // A player or compare page in an unknown region shows the first, as the site does.
   const region = findRegion(config.regions, url.searchParams.get("region")) ?? config.regions[0]!;
   if (url.pathname === "/player") {
@@ -45,8 +54,12 @@ export async function pagePreview(db: D1Database, config: PreviewConfig, url: UR
     return id === null ? null : matchPreview(db, config, id);
   }
   if (url.pathname === "/compare") {
-    const ids = [...new Set((url.searchParams.get("ids") ?? "").split(",").map(positiveId))].filter((id) => id !== null);
-    return ids.length ? comparePreview(db, config, region, ids.slice(0, config.compareMaxPlayers), now) : null;
+    const ids = [...new Set((url.searchParams.get("ids") ?? "").split(",").map(positiveId))].filter(
+      (id) => id !== null,
+    );
+    return ids.length
+      ? comparePreview(db, config, region, ids.slice(0, config.compareMaxPlayers), now)
+      : null;
   }
   return null;
 }
@@ -56,7 +69,15 @@ async function rated(db: D1Database, config: PreviewConfig, region: Region, id: 
   const player = await findCanonicalPlayer(db, id);
   if (!player) return null;
   const rating = await findRating(db, region.id, player.id);
-  if (!rating) return { id: player.id, name: player.name, alt: player.alt, rating: null, rank: null, line: "" };
+  if (!rating)
+    return {
+      id: player.id,
+      name: player.name,
+      alt: player.alt,
+      rating: null,
+      rank: null,
+      line: "",
+    };
   const { siteTier } = standing(rating, config, now);
   const ranked = rating.rounds >= config.minRankedRounds && !player.alt;
   return {
@@ -65,40 +86,66 @@ async function rated(db: D1Database, config: PreviewConfig, region: Region, id: 
     alt: player.alt,
     rating,
     rank: ranked ? await rankOf(db, region.id, rating, config.minRankedRounds) : null,
-    line: [siteTier?.label, rating.display > 0 ? String(rating.display) : null].filter(Boolean).join(" · "),
+    line: [siteTier?.label, rating.display > 0 ? String(rating.display) : null]
+      .filter(Boolean)
+      .join(" · "),
   };
 }
 
-async function playerPreview(db: D1Database, config: PreviewConfig, region: Region, id: number, now: Date): Promise<Preview | null> {
+async function playerPreview(
+  db: D1Database,
+  config: PreviewConfig,
+  region: Region,
+  id: number,
+  now: Date,
+): Promise<Preview | null> {
   const p = await rated(db, config, region, id, now);
   if (!p) return null;
   // The player's own id: a link to a merged alt names the player it was merged into.
   const canonical = `/player?id=${p.id}&region=${region.id}`;
-  if (!p.rating) return { title: `${p.name} (${region.label})`, description: `No rated rounds in ${region.label} yet. Genji Ball ranked stats.`, canonical };
+  if (!p.rating)
+    return {
+      title: `${p.name} (${region.label})`,
+      description: `No rated rounds in ${region.label} yet. Genji Ball ranked stats.`,
+      canonical,
+    };
   const r = p.rating;
   const won = r.rounds ? Math.round((100 * r.wins) / r.rounds) : 0;
   return {
     title: `${p.name}${p.line ? ` · ${p.line}` : ""}`,
     description: [
-      p.rank ? `#${p.rank} on the ${region.label} leaderboard.` : p.alt ? "Alt account." : `Not on the ${region.label} leaderboard yet.`,
+      p.rank
+        ? `#${p.rank} on the ${region.label} leaderboard.`
+        : p.alt
+          ? "Alt account."
+          : `Not on the ${region.label} leaderboard yet.`,
       `${r.rounds} rated ${r.rounds === 1 ? "round" : "rounds"}, ${won}% won.`,
     ].join(" "),
     canonical,
   };
 }
 
-async function matchPreview(db: D1Database, config: PreviewConfig, id: number): Promise<Preview | null> {
+async function matchPreview(
+  db: D1Database,
+  config: PreviewConfig,
+  id: number,
+): Promise<Preview | null> {
   const detail = await findMatchDetail(db, id);
   if (!detail) return null;
   const m = matchView(detail);
   const region = findRegion(config.regions, m.region);
   const won = m.players.filter((p) => p.place === 1 && p.roundWins > 0);
-  const winner = won.length ? `${won.map((p) => p.name).join(" & ")} ${won.length > 1 ? "share the win" : "wins"}` : null;
+  const winner = won.length
+    ? `${won.map((p) => p.name).join(" & ")} ${won.length > 1 ? "share the win" : "wins"}`
+    : null;
   const day = m.playedAt.slice(0, 10);
   const top = [...m.players]
     .sort((a, b) => a.place - b.place)
     .slice(0, 3)
-    .map((p) => `${p.place}. ${p.name} (${p.roundWins} won, ${p.kills} ${p.kills === 1 ? "kill" : "kills"})`);
+    .map(
+      (p) =>
+        `${p.place}. ${p.name} (${p.roundWins} won, ${p.kills} ${p.kills === 1 ? "kill" : "kills"})`,
+    );
   return {
     title: [`Match ${m.id}`, winner, m.tourney?.name].filter(Boolean).join(" · "),
     description: [
@@ -111,11 +158,20 @@ async function matchPreview(db: D1Database, config: PreviewConfig, id: number): 
   };
 }
 
-async function comparePreview(db: D1Database, config: PreviewConfig, region: Region, ids: number[], now: Date): Promise<Preview | null> {
-  const players = (await Promise.all(ids.map((id) => rated(db, config, region, id, now)))).filter((p) => p !== null);
+async function comparePreview(
+  db: D1Database,
+  config: PreviewConfig,
+  region: Region,
+  ids: number[],
+  now: Date,
+): Promise<Preview | null> {
+  const players = (await Promise.all(ids.map((id) => rated(db, config, region, id, now)))).filter(
+    (p) => p !== null,
+  );
   if (!players.length) return null;
   return {
-    title: players.length > 1 ? players.map((p) => p.name).join(" vs ") : `Compare ${players[0]!.name}`,
+    title:
+      players.length > 1 ? players.map((p) => p.name).join(" vs ") : `Compare ${players[0]!.name}`,
     description: `${players.map((p) => `${p.name}: ${p.rating ? p.line || "unranked" : "not rated"}`).join(" · ")}. Side by side in ${region.label}.`,
     canonical: `/compare?ids=${[...new Set(players.map((p) => p.id))].join(",")}&region=${region.id}`,
   };
@@ -129,7 +185,9 @@ async function comparePreview(db: D1Database, config: PreviewConfig, region: Reg
  */
 export function withPreview(page: Response, preview: Preview | null, url: URL): Response {
   const image = new URL("/og.png", url).href;
-  const content = (value: string) => ({ element: (el: Element) => void el.setAttribute("content", value) });
+  const content = (value: string) => ({
+    element: (el: Element) => void el.setAttribute("content", value),
+  });
   const address = preview ? new URL(preview.canonical, url).href : url.href;
   let rewriter = new HTMLRewriter()
     .on('meta[property="og:image"]', content(image))
@@ -140,7 +198,12 @@ export function withPreview(page: Response, preview: Preview | null, url: URL): 
       .on("title", { element: (el) => void el.setInnerContent(`${preview.title} – ${siteName}`) })
       .on('meta[name="description"], meta[property="og:description"]', content(preview.description))
       .on('meta[property="og:title"]', content(preview.title))
-      .on("head", { element: (el) => void el.append(`<link rel="canonical" href="${address.replaceAll("&", "&amp;")}">`, { html: true }) });
+      .on("head", {
+        element: (el) =>
+          void el.append(`<link rel="canonical" href="${address.replaceAll("&", "&amp;")}">`, {
+            html: true,
+          }),
+      });
   }
   const res = rewriter.transform(page);
   const headers = new Headers(res.headers);

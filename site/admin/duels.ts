@@ -2,7 +2,20 @@
 // them (they count from now), and undo one by voiding its match.
 import { h, longTime } from "./dom";
 import { app, headerRegion, messageOf, post, regionLabel, regionOptions, staleNote } from "./state";
-import { btn, chip, confirmAction, empty, head, lede, note, notify, section, seg, table, type View } from "./ui";
+import {
+  btn,
+  chip,
+  confirmAction,
+  empty,
+  head,
+  lede,
+  note,
+  notify,
+  section,
+  seg,
+  table,
+  type View,
+} from "./ui";
 
 interface DuelLine {
   winner: string;
@@ -39,13 +52,20 @@ interface PublicDuel {
  */
 export function parseDuels(text: string): DuelLine[] | string {
   const duels: DuelLine[] = [];
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   for (const [i, line] of lines.entries()) {
     const m = /^(.+?)\s+(\d+)\s*[-–—:]\s*(\d+)\s+(.+)$/.exec(line);
     if (!m) return `Line ${i + 1} isn't "Name 15-12 Name": ${line}`;
     const [a, b] = [Number(m[2]), Number(m[3])];
     if (a === b) return `Line ${i + 1} is a draw: one player must win`;
-    duels.push(a > b ? { winner: m[1]!, loser: m[4]!, winnerScore: a, loserScore: b } : { winner: m[4]!, loser: m[1]!, winnerScore: b, loserScore: a });
+    duels.push(
+      a > b
+        ? { winner: m[1]!, loser: m[4]!, winnerScore: a, loserScore: b }
+        : { winner: m[4]!, loser: m[1]!, winnerScore: b, loserScore: a },
+    );
   }
   if (!duels.length) return "Type at least one duel.";
   return duels;
@@ -53,7 +73,11 @@ export function parseDuels(text: string): DuelLine[] | string {
 
 const change = (before: number, after: number): HTMLElement => {
   const d = after - before;
-  return h("span", { class: d > 0 ? "up" : d < 0 ? "down" : "muted" }, `${before} → ${after} (${d > 0 ? "+" : ""}${d})`);
+  return h(
+    "span",
+    { class: d > 0 ? "up" : d < 0 ? "down" : "muted" },
+    `${before} → ${after} (${d > 0 ? "+" : ""}${d})`,
+  );
 };
 
 export const duelsView: View = async (view) => {
@@ -71,7 +95,9 @@ export const duelsView: View = async (view) => {
 
   const showRecent = async (): Promise<void> => {
     try {
-      const res = await fetch(`/api/duels?region=${encodeURIComponent(region)}`, { cache: "no-store" });
+      const res = await fetch(`/api/duels?region=${encodeURIComponent(region)}`, {
+        cache: "no-store",
+      });
       const { duels } = (await res.json()) as { duels: PublicDuel[] };
       recent.replaceChildren(
         duels.length
@@ -105,7 +131,9 @@ export const duelsView: View = async (view) => {
                         );
                         if (!ok) return;
                         try {
-                          const r = await post<{ ratingsStale?: boolean }>(`matches/${d.id}/void`, { reason: "Duel undone" });
+                          const r = await post<{ ratingsStale?: boolean }>(`matches/${d.id}/void`, {
+                            reason: "Duel undone",
+                          });
                           notify(`Duel undone.${staleNote(r)}`);
                         } catch (e) {
                           notify(`Undo: ${messageOf(e)}`, "error");
@@ -132,12 +160,19 @@ export const duelsView: View = async (view) => {
     const duels = parseDuels(input.value);
     if (typeof duels === "string") return out.replaceChildren(h("p", { class: "error" }, duels));
     try {
-      const res = await post<{ duels: PlannedDuel[]; newPlayers: string[] }>("duels/preview", { region, duels });
+      const res = await post<{ duels: PlannedDuel[]; newPlayers: string[] }>("duels/preview", {
+        region,
+        duels,
+      });
       newBoxes.clear();
       const newList = res.newPlayers.map((name) => {
         const box = h("input", { type: "checkbox" });
         newBoxes.set(name, box);
-        return h("li", null, h("label", null, box, " Add ", h("b", null, name), " as a new player"));
+        return h(
+          "li",
+          null,
+          h("label", null, box, " Add ", h("b", null, name), " as a new player"),
+        );
       });
       out.replaceChildren(
         table(
@@ -146,10 +181,28 @@ export const duelsView: View = async (view) => {
             h(
               "tr",
               null,
-              h("td", null, d.winner.name, d.winner.id === null && " ", d.winner.id === null && chip("new", "warn")),
+              h(
+                "td",
+                null,
+                d.winner.name,
+                d.winner.id === null && " ",
+                d.winner.id === null && chip("new", "warn"),
+              ),
               h("td", null, `${d.winnerScore}-${d.loserScore}`),
-              h("td", null, d.loser.name, d.loser.id === null && " ", d.loser.id === null && chip("new", "warn")),
-              h("td", null, d.rated ? change(d.winnerBefore, d.winnerAfter) : chip("not rated", "plain", "Past the pair's rated duels for the day")),
+              h(
+                "td",
+                null,
+                d.loser.name,
+                d.loser.id === null && " ",
+                d.loser.id === null && chip("new", "warn"),
+              ),
+              h(
+                "td",
+                null,
+                d.rated
+                  ? change(d.winnerBefore, d.winnerAfter)
+                  : chip("not rated", "plain", "Past the pair's rated duels for the day"),
+              ),
               h("td", null, d.rated ? change(d.loserBefore, d.loserAfter) : ""),
             ),
           ),
@@ -158,11 +211,23 @@ export const duelsView: View = async (view) => {
           ? h(
               "div",
               { class: "callout warn" },
-              h("p", null, "These names aren't a player yet. Check the spelling: it must be their in-game name exactly, so their lobbies count for the same player later."),
+              h(
+                "p",
+                null,
+                "These names aren't a player yet. Check the spelling: it must be their in-game name exactly, so their lobbies count for the same player later.",
+              ),
               h("ul", { class: "plain" }, newList),
             )
           : "",
-        h("div", { class: "actions" }, btn(`Save ${res.duels.length === 1 ? "duel" : `${res.duels.length} duels`} in ${regionLabel(region)}`, save, { variant: "primary" })),
+        h(
+          "div",
+          { class: "actions" },
+          btn(
+            `Save ${res.duels.length === 1 ? "duel" : `${res.duels.length} duels`} in ${regionLabel(region)}`,
+            save,
+            { variant: "primary" },
+          ),
+        ),
       );
     } catch (e) {
       out.replaceChildren(h("p", { class: "error" }, messageOf(e)));
@@ -174,8 +239,14 @@ export const duelsView: View = async (view) => {
     if (typeof duels === "string") return notify(duels, "error");
     const newPlayers = [...newBoxes].filter(([, box]) => box.checked).map(([name]) => name);
     try {
-      const res = await post<{ duels: unknown[]; ratingsStale?: boolean }>("duels", { region, duels, newPlayers });
-      notify(`${res.duels.length === 1 ? "Duel" : `${res.duels.length} duels`} saved.${staleNote(res)}`);
+      const res = await post<{ duels: unknown[]; ratingsStale?: boolean }>("duels", {
+        region,
+        duels,
+        newPlayers,
+      });
+      notify(
+        `${res.duels.length === 1 ? "Duel" : `${res.duels.length} duels`} saved.${staleNote(res)}`,
+      );
       input.value = "";
       out.replaceChildren();
       await showRecent();
@@ -187,7 +258,7 @@ export const duelsView: View = async (view) => {
   view.append(
     head("Duels"),
     lede(
-      "Enter 1v1 results, one a line, like \"Nachos 15-12 Fealthy\" (either order: the higher score wins). They count from the moment you save, in the region you pick, and change that region's rating. Preview first to check names and rating changes.",
+      'Enter 1v1 results, one a line, like "Nachos 15-12 Fealthy" (either order: the higher score wins). They count from the moment you save, in the region you pick, and change that region\'s rating. Preview first to check names and rating changes.',
     ),
     h(
       "div",

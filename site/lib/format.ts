@@ -29,7 +29,10 @@ export const date = (iso: string): string =>
  * than one year), so the ends of a long range still say which year they're in.
  */
 export const shortDate = (iso: string, years = false): string =>
-  new Date(iso).toLocaleDateString(undefined, years ? { year: "numeric", month: "short" } : { month: "short", day: "numeric" });
+  new Date(iso).toLocaleDateString(
+    undefined,
+    years ? { year: "numeric", month: "short" } : { month: "short", day: "numeric" },
+  );
 
 export const dateTime = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -46,12 +49,14 @@ export function ago(iso: string): string {
     ["hour", 3600],
     ["minute", 60],
   ];
-  for (const [unit, size] of units) if (Math.abs(s) >= size) return rtf.format(Math.round(s / size), unit);
+  for (const [unit, size] of units)
+    if (Math.abs(s) >= size) return rtf.format(Math.round(s / size), unit);
   return "just now";
 }
 
 export const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);
-export const count = (n: number, one: string, many?: string): string => `${num(n)} ${plural(n, one, many)}`;
+export const count = (n: number, one: string, many?: string): string =>
+  `${num(n)} ${plural(n, one, many)}`;
 
 /** The UI library's tier name for a tier from the API ("Grandmaster" → "grandmaster"), if it has it. */
 export function tierName(tier: Tier | null | undefined): TierName | undefined {
@@ -72,7 +77,10 @@ export function ordinal(n: number): string {
   return `${n}${ends[new Intl.PluralRules("en", { type: "ordinal" }).select(n)] ?? "th"}`;
 }
 
-const mapNames: Record<string, string> = { "workshop-island-night": "Workshop Island Night", other: "Another map" };
+const mapNames: Record<string, string> = {
+  "workshop-island-night": "Workshop Island Night",
+  other: "Another map",
+};
 export const mapName = (map: string | null): string => (map ? (mapNames[map] ?? map) : "");
 
 /** A match's grey chips: a tourney match, a void one, one from an older game version. */

@@ -97,7 +97,13 @@ export interface AdminPlayer {
   mergedInto: number | null;
   createdAt: string;
   aliases: Alias[];
-  ratings: { region: string; rating: number; rounds: number; wins: number; lastPlayedAt: string | null }[];
+  ratings: {
+    region: string;
+    rating: number;
+    rounds: number;
+    wins: number;
+    lastPlayedAt: string | null;
+  }[];
   matches: number;
 }
 
@@ -145,7 +151,17 @@ export interface ParsedMatch {
 }
 
 export interface ParseAnswer {
-  upload: { status: number; result?: string; error?: string; message?: string; matches?: unknown[] };
+  upload: {
+    status: number;
+    result?: string;
+    error?: string;
+    message?: string;
+    matches?: unknown[];
+  };
   duplicateOf?: number | null;
-  parser: { error?: { message: string } | null; matches: ParsedMatch[]; warnings: (string | { message?: string })[] };
+  parser: {
+    error?: { message: string } | null;
+    matches: ParsedMatch[];
+    warnings: (string | { message?: string })[];
+  };
 }

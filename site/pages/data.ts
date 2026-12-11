@@ -56,18 +56,14 @@ const csvColumns = [
   "inactiveSince",
 ] as const;
 
-async function downloadCsv(
-  button: HTMLElement & { disabled: boolean },
-): Promise<void> {
+async function downloadCsv(button: HTMLElement & { disabled: boolean }): Promise<void> {
   const state = byId("csv-state");
   button.disabled = true;
   const lines = [csvColumns.join(",")];
   try {
     for (let page = 1; ; page++) {
       state.textContent = `Reading page ${page}…`;
-      const board = await api<Leaderboard>(
-        `leaderboard?page=${page}&${inRegion()}`,
-      );
+      const board = await api<Leaderboard>(`leaderboard?page=${page}&${inRegion()}`);
       for (const p of board.players) {
         const row = {
           ...p,
@@ -79,9 +75,7 @@ async function downloadCsv(
       if (!board.hasMore) break;
     }
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(
-      new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" }),
-    );
+    a.href = URL.createObjectURL(new Blob([lines.join("\r\n") + "\r\n"], { type: "text/csv" }));
     a.download = `genjiball-${site.region}-leaderboard-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);

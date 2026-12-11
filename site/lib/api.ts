@@ -27,7 +27,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export const inRegion = (region = site.region): string => `region=${encodeURIComponent(region)}`;
 
 /** A player's page in this page's region: their rating there, also when the link is shared. */
-export const playerLink = (id: number, region = site.region): string => `/player?id=${id}&${inRegion(region)}`;
+export const playerLink = (id: number, region = site.region): string =>
+  `/player?id=${id}&${inRegion(region)}`;
 
 export const matchLink = (id: number): string => `/match?id=${id}`;
 

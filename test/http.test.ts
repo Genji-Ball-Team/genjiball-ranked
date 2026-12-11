@@ -9,14 +9,18 @@ describe("request helpers", () => {
   it("reads positive ids", () => {
     expect(positiveId("42")).toBe(42);
     expect(positiveId("1234567890123456")).toBe(1234567890123456);
-    for (const bad of [null, undefined, "", "0", "-1", "01", "1.5", "abc", "10000000000000000"]) expect(positiveId(bad)).toBeNull();
+    for (const bad of [null, undefined, "", "0", "-1", "01", "1.5", "abc", "10000000000000000"])
+      expect(positiveId(bad)).toBeNull();
   });
 
   it("reads a request's region, from where the route reads it", async () => {
     const { regions } = defaults;
-    const req = (query = "", headers: Record<string, string> = {}) => new Request(`https://example.com/api/x${query}`, { headers });
-    const id = (r: unknown) => (r instanceof Response ? r.status : (r as { id: string } | null)?.id ?? null);
-    const message = async (r: unknown) => ((await (r as Response).json()) as { message: string }).message;
+    const req = (query = "", headers: Record<string, string> = {}) =>
+      new Request(`https://example.com/api/x${query}`, { headers });
+    const id = (r: unknown) =>
+      r instanceof Response ? r.status : ((r as { id: string } | null)?.id ?? null);
+    const message = async (r: unknown) =>
+      ((await (r as Response).json()) as { message: string }).message;
 
     // A public read: ?region=, the first region without one.
     expect(id(askedRegion(req("?region=NA"), regions))).toBe("na");
@@ -32,11 +36,28 @@ describe("request helpers", () => {
     const required = askedRegion(req(), regions, { missing: "required" });
     expect(await message(required)).toBe("region is required");
     // X-Region alone (an upload), or ?region= first and X-Region after (a host's tourney lobbies).
-    expect(id(askedRegion(req("?region=na"), regions, { from: "header", missing: "none" }))).toBeNull();
-    expect(id(askedRegion(req("", { "X-Region": "na" }), regions, { from: "header", missing: "none" }))).toBe("na");
-    expect(await message(askedRegion(req("", { "X-Region": "xx" }), regions, { from: "header", missing: "none" }))).toBe(notARegion(regions, "X-Region"));
-    expect(id(askedRegion(req("?region=eu", { "X-Region": "na" }), regions, { from: "either", missing: "none" }))).toBe("eu");
-    expect(id(askedRegion(req("", { "X-Region": "na" }), regions, { from: "either", missing: "none" }))).toBe("na");
+    expect(
+      id(askedRegion(req("?region=na"), regions, { from: "header", missing: "none" })),
+    ).toBeNull();
+    expect(
+      id(askedRegion(req("", { "X-Region": "na" }), regions, { from: "header", missing: "none" })),
+    ).toBe("na");
+    expect(
+      await message(
+        askedRegion(req("", { "X-Region": "xx" }), regions, { from: "header", missing: "none" }),
+      ),
+    ).toBe(notARegion(regions, "X-Region"));
+    expect(
+      id(
+        askedRegion(req("?region=eu", { "X-Region": "na" }), regions, {
+          from: "either",
+          missing: "none",
+        }),
+      ),
+    ).toBe("eu");
+    expect(
+      id(askedRegion(req("", { "X-Region": "na" }), regions, { from: "either", missing: "none" })),
+    ).toBe("na");
   });
 
   it("reads page numbers and counts", () => {
@@ -45,9 +66,13 @@ describe("request helpers", () => {
   });
 
   it("reads a bearer token", () => {
-    const auth = (value?: string) => new Request("https://example.com", { headers: value === undefined ? {} : { Authorization: value } });
+    const auth = (value?: string) =>
+      new Request("https://example.com", {
+        headers: value === undefined ? {} : { Authorization: value },
+      });
     expect(bearerToken(auth("Bearer abc "))).toBe("abc");
-    for (const bad of [undefined, "", "Bearer ", "Bearer   ", "Basic abc"]) expect(bearerToken(auth(bad))).toBeNull();
+    for (const bad of [undefined, "", "Bearer ", "Bearer   ", "Basic abc"])
+      expect(bearerToken(auth(bad))).toBeNull();
   });
 
   it("reads a JSON object, or says what's wrong", () => {
@@ -63,7 +88,8 @@ describe("request helpers", () => {
 });
 
 describe("error answers", () => {
-  const send = (path: string, method = "GET", body?: string) => SELF.fetch(`https://example.com${path}`, { method, body });
+  const send = (path: string, method = "GET", body?: string) =>
+    SELF.fetch(`https://example.com${path}`, { method, body });
 
   it.each([
     ["/api/leaderboard", "POST", "GET, HEAD", "Use GET"],
@@ -90,22 +116,35 @@ describe("error answers", () => {
   });
 
   it("checks the region before the route and the method", async () => {
-    for (const [path, method] of [["/api/leaderboard?region=mars", "POST"], ["/api/players/1/unknown?region=mars", "GET"], ["/api/players/1?region=mars", "DELETE"]]) {
+    for (const [path, method] of [
+      ["/api/leaderboard?region=mars", "POST"],
+      ["/api/players/1/unknown?region=mars", "GET"],
+      ["/api/players/1?region=mars", "DELETE"],
+    ]) {
       const res = await send(path!, method);
       expect(res.status, `${method} ${path}`).toBe(400);
-      expect(await res.json()).toEqual({ error: "bad_request", message: "region must be one of eu, na" });
+      expect(await res.json()).toEqual({
+        error: "bad_request",
+        message: "region must be one of eu, na",
+      });
     }
   });
 
   it("answers an unknown region with the regions", async () => {
     const res = await send("/api/leaderboard?region=mars");
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "bad_request", message: "region must be one of eu, na" });
+    expect(await res.json()).toEqual({
+      error: "bad_request",
+      message: "region must be one of eu, na",
+    });
   });
 
   it("answers a sign-up that isn't a JSON object", async () => {
     const res = await send("/api/tourneys/1/signups", "POST", "[]");
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "bad_request", message: "The body must be a JSON object: { name }" });
+    expect(await res.json()).toEqual({
+      error: "bad_request",
+      message: "The body must be a JSON object: { name }",
+    });
   });
 });

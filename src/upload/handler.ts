@@ -105,7 +105,12 @@ export type UploadConfig = UpdateConfig &
 
 const hourBefore = (now: Date) => isoSeconds(new Date(now.getTime() - hourMs));
 
-export async function handleUpload(request: Request, db: D1Database, config: UploadConfig, log: Logger): Promise<Response> {
+export async function handleUpload(
+  request: Request,
+  db: D1Database,
+  config: UploadConfig,
+  log: Logger,
+): Promise<Response> {
   if (request.method !== "POST") return notAllowed("POST");
 
   const host = await authHost(request, db);
@@ -122,7 +127,16 @@ export async function handleUpload(request: Request, db: D1Database, config: Upl
   const bytes = await readBody(request, config);
   if (bytes instanceof Response) return bytes;
   // Two queries so far: the host and the rate limit.
-  return storeLog(db, config, log, { host, region: region.id, bytes, request, now, legacy: false, queriesBefore: 2, hostAfk });
+  return storeLog(db, config, log, {
+    host,
+    region: region.id,
+    bytes,
+    request,
+    now,
+    legacy: false,
+    queriesBefore: 2,
+    hostAfk,
+  });
 }
 
 /** The `429 rate_limited` for a host past `maxUploadsPerHour` stored uploads in its hour of uploads, else null. */
@@ -136,7 +150,9 @@ export async function rateLimit(
   const recent = await countRecentUploads(db, hostId, hourBefore(now));
   if (recent < config.maxUploadsPerHour) return null;
   log?.info("upload rate limited", { host: hostId, recent });
-  return fail(429, "rate_limited", `At most ${config.maxUploadsPerHour} uploads an hour`, { "Retry-After": "3600" });
+  return fail(429, "rate_limited", `At most ${config.maxUploadsPerHour} uploads an hour`, {
+    "Retry-After": "3600",
+  });
 }
 
 /**
@@ -147,7 +163,9 @@ export async function handleHostMe(request: Request, db: D1Database): Promise<Re
   if (request.method !== "GET") return notAllowed("GET");
   const host = await authHost(request, db);
   if (host instanceof Response) return host;
-  return Response.json({ host: { id: host.id, name: host.name, trust: host.trust, region: host.region } });
+  return Response.json({
+    host: { id: host.id, name: host.name, trust: host.trust, region: host.region },
+  });
 }
 
 /**
@@ -155,11 +173,17 @@ export async function handleHostMe(request: Request, db: D1Database): Promise<Re
  * host tool sees an admin's accept, reject or void. `{ matches: [{ matchKey, matchId, status,
  * rejection, reviewReasons }] }`, leaving out keys the host has no match for. At most `hostMatchKeysMax` keys.
  */
-export async function handleHostMatches(request: Request, db: D1Database, config: Pick<Config, "hostMatchKeysMax">): Promise<Response> {
+export async function handleHostMatches(
+  request: Request,
+  db: D1Database,
+  config: Pick<Config, "hostMatchKeysMax">,
+): Promise<Response> {
   if (request.method !== "GET") return notAllowed("GET");
   const host = await authHost(request, db);
   if (host instanceof Response) return host;
-  const keys = [...new Set((new URL(request.url).searchParams.get("keys") ?? "").split(",").filter(Boolean))];
+  const keys = [
+    ...new Set((new URL(request.url).searchParams.get("keys") ?? "").split(",").filter(Boolean)),
+  ];
   if (keys.length > config.hostMatchKeysMax) {
     return fail(400, "bad_request", `At most ${config.hostMatchKeysMax} keys`);
   }
@@ -170,10 +194,19 @@ export async function handleHostMatches(request: Request, db: D1Database, config
  * Where a host request was played (#47): `X-Region`, else the host's home region. `400 bad_request`
  * for an `X-Region` that isn't a region, `422 no_region` with neither. `what` ends the 422's message.
  */
-export function hostRegion(request: Request, host: Host, config: Pick<Config, "regions">, what: string): Region | Response {
+export function hostRegion(
+  request: Request,
+  host: Host,
+  config: Pick<Config, "regions">,
+  what: string,
+): Region | Response {
   const asked = askedRegion(request, config.regions, { from: "header", missing: "none" });
   if (asked instanceof Response) return asked;
-  return asked ?? findRegion(config.regions, host.region) ?? fail(422, "no_region", `This host has no home region: send the region ${what} as X-Region`);
+  return (
+    asked ??
+    findRegion(config.regions, host.region) ??
+    fail(422, "no_region", `This host has no home region: send the region ${what} as X-Region`)
+  );
 }
 
 /**
@@ -182,7 +215,8 @@ export function hostRegion(request: Request, host: Host, config: Pick<Config, "r
  */
 export async function authHost(request: Request, db: D1Database): Promise<Host | Response> {
   const token = bearerToken(request);
-  if (!token) return fail(401, "unauthorized", "Send the host token as Authorization: Bearer <token>");
+  if (!token)
+    return fail(401, "unauthorized", "Send the host token as Authorization: Bearer <token>");
   const host = await findHost(db, await sha256(token));
   if (!host) return fail(401, "unauthorized", "Unknown host token");
   if (host.trust === "revoked") return fail(403, "revoked", "This host token has been revoked");
@@ -208,7 +242,10 @@ export interface StoreLog {
 }
 
 /** The file's body, or the error response when it's empty or too large. */
-export async function readBody(request: Request, config: Pick<Config, "maxUploadBytes">): Promise<Uint8Array | Response> {
+export async function readBody(
+  request: Request,
+  config: Pick<Config, "maxUploadBytes">,
+): Promise<Uint8Array | Response> {
   const declaredSize = Number(request.headers.get("Content-Length") ?? 0);
   if (declaredSize > config.maxUploadBytes) return tooLarge(config);
   const bytes = await readLimited(request, config.maxUploadBytes);
@@ -218,12 +255,28 @@ export async function readBody(request: Request, config: Pick<Config, "maxUpload
 }
 
 /** Parses a log file and stores its matches: the upload endpoint and the legacy import share it. */
-export async function storeLog(db: D1Database, config: UploadConfig, log: Logger, s: StoreLog): Promise<Response> {
+export async function storeLog(
+  db: D1Database,
+  config: UploadConfig,
+  log: Logger,
+  s: StoreLog,
+): Promise<Response> {
   const { host, region, bytes, request, now } = s;
   const contentHash = await sha256(bytes);
   const existing = await findUploadByHash(db, contentHash);
-  const duplicate = () => Response.json({ result: "duplicate", uploadId: existing!.id, region, matches: [] } satisfies UploadResponse);
-  if (existing) log.debug("duplicate upload", { host: host.id, upload: existing.id, hostAfkMatches: s.hostAfk?.size ?? 0 });
+  const duplicate = () =>
+    Response.json({
+      result: "duplicate",
+      uploadId: existing!.id,
+      region,
+      matches: [],
+    } satisfies UploadResponse);
+  if (existing)
+    log.debug("duplicate upload", {
+      host: host.id,
+      upload: existing.id,
+      hostAfkMatches: s.hostAfk?.size ?? 0,
+    });
   // A file sent again can still bring new host AFK rounds: read on only then.
   if (existing && !s.hostAfk?.size) return duplicate();
 
@@ -267,7 +320,12 @@ export async function storeLog(db: D1Database, config: UploadConfig, log: Logger
   const refreshes = plans.some((p) => p.action === "refresh");
   if (existing && !refreshes) return duplicate();
   if (!stores && !refreshes) {
-    return Response.json({ result: "unchanged", uploadId: null, region, matches } satisfies UploadResponse);
+    return Response.json({
+      result: "unchanged",
+      uploadId: null,
+      region,
+      matches,
+    } satisfies UploadResponse);
   }
 
   const receivedAt = isoSeconds(now);
@@ -302,8 +360,16 @@ export async function storeLog(db: D1Database, config: UploadConfig, log: Logger
     }
   } catch (error) {
     if (error instanceof TooManyStatements) {
-      log.info("upload needs too many queries", { host: host.id, statements: error.statements, before: queries });
-      return fail(413, "too_large", `The file has more rows than one upload can write (${error.statements} statements)`);
+      log.info("upload needs too many queries", {
+        host: host.id,
+        statements: error.statements,
+        before: queries,
+      });
+      return fail(
+        413,
+        "too_large",
+        `The file has more rows than one upload can write (${error.statements} statements)`,
+      );
     }
     if (error instanceof RowTooLarge) {
       log.info("upload row too large", { host: host.id, bytes: error.bytes });
@@ -313,7 +379,11 @@ export async function storeLog(db: D1Database, config: UploadConfig, log: Logger
     // stored copy changed. Nothing was written (the batch is one transaction); trying again sees it.
     if (String(error).includes("UNIQUE constraint failed") || isStaleCopy(error)) {
       log.info("upload conflict", { host: host.id, error: String(error) });
-      return fail(409, "conflict", "Another upload of this match was being stored at the same time. Try again");
+      return fail(
+        409,
+        "conflict",
+        "Another upload of this match was being stored at the same time. Try again",
+      );
     }
     throw error;
   }
@@ -325,12 +395,22 @@ export async function storeLog(db: D1Database, config: UploadConfig, log: Logger
   });
 
   const toRate = new Set(
-    matches.filter((m) => (m.action === "insert" || m.action === "replace" || m.action === "refresh") && m.status === "accepted").map((m) => m.region),
+    matches
+      .filter(
+        (m) =>
+          (m.action === "insert" || m.action === "replace" || m.action === "refresh") &&
+          m.status === "accepted",
+      )
+      .map((m) => m.region),
   );
   for (const matchRegion of toRate) {
     // The free plan's queries per request: what's left can't rate, so the cron does (within 10 minutes).
     if (queries + rateNewQueries > config.queriesPerRequest) {
-      log.info("rating left to the cron: no queries left", { upload: uploadId, region: matchRegion, queries });
+      log.info("rating left to the cron: no queries left", {
+        upload: uploadId,
+        region: matchRegion,
+        queries,
+      });
       continue;
     }
     queries += rateNewQueries;
@@ -338,11 +418,20 @@ export async function storeLog(db: D1Database, config: UploadConfig, log: Logger
       await rateNewMatches(db, config, now, log, matchRegion);
     } catch (error) {
       // The match is stored and still unrated: the cron rates it.
-      log.error("rating after upload failed", { upload: uploadId, region: matchRegion, error: String(error) });
+      log.error("rating after upload failed", {
+        upload: uploadId,
+        region: matchRegion,
+        error: String(error),
+      });
     }
   }
   const outcome = stores ? "stored" : existing ? "duplicate" : "unchanged";
-  return Response.json({ result: outcome, uploadId: uploadId ?? existing?.id ?? null, region, matches } satisfies UploadResponse);
+  return Response.json({
+    result: outcome,
+    uploadId: uploadId ?? existing?.id ?? null,
+    region,
+    matches,
+  } satisfies UploadResponse);
 }
 
 /**
@@ -386,16 +475,27 @@ export async function tourneyContext(
   const tourneyMatches = matches.filter((m) => m.tourney !== null);
   if (!tourneyMatches.length) return undefined;
   const lobbyKeys = [...new Set(tourneyMatches.map((m) => m.tourney!.lobbyKey))];
-  const storedIds = stored.filter((copy) => tourneyMatches.some((m) => m.matchKey === copy.matchKey)).map((copy) => copy.id);
+  const storedIds = stored
+    .filter((copy) => tourneyMatches.some((m) => m.matchKey === copy.matchKey))
+    .map((copy) => copy.id);
   const lobbies = await findUploadLobbies(db, lobbyKeys, storedIds);
-  return { hostId, region, lobbies: lobbies.map((l) => ({ ...l, roundLimit: roundLimitOf(l.roundLimit, config) })) };
+  return {
+    hostId,
+    region,
+    lobbies: lobbies.map((l) => ({ ...l, roundLimit: roundLimitOf(l.roundLimit, config) })),
+  };
 }
 
 /**
  * The file's matches, as an upload (or, with `legacy`, a legacy import) reads them, or the 422 it
  * answers for a file with none. The upload and the dry-run parse (`POST /api/admin/parse`) share it.
  */
-export function parseFile(bytes: Uint8Array, contentHash: string, legacy: boolean, config: UploadConfig): ParsedMatch[] | Response {
+export function parseFile(
+  bytes: Uint8Array,
+  contentHash: string,
+  legacy: boolean,
+  config: UploadConfig,
+): ParsedMatch[] | Response {
   const text = new TextDecoder().decode(bytes);
   if (legacy) {
     const match = parseLegacyLog(text, {
@@ -406,7 +506,11 @@ export function parseFile(bytes: Uint8Array, contentHash: string, legacy: boolea
     });
     if (!match) return fail(422, "not_legacy", "No KILL line: this isn't a v1.3.2 log");
     if (parseLog(text, { acceptedFormats: config.acceptedLogFormats }).matches.length) {
-      return fail(422, "not_legacy", "This file has a GBR line: upload it as a ranked log, not a legacy one");
+      return fail(
+        422,
+        "not_legacy",
+        "This file has a GBR line: upload it as a ranked log, not a legacy one",
+      );
     }
     // Legacy logs have no matchKey. Each file is its own match, keyed by its content; the import
     // script leaves out a file that's the start of a longer one (docs/legacy.md).
@@ -415,14 +519,21 @@ export function parseFile(bytes: Uint8Array, contentHash: string, legacy: boolea
   const parsed = parseLog(text, { acceptedFormats: config.acceptedLogFormats });
   if (!parsed.matches.length) {
     return parsed.legacy
-      ? fail(422, "legacy_log", "This is a v1.3.2 log (KILL lines, no GBR). Old logs are imported by an admin, not uploaded")
+      ? fail(
+          422,
+          "legacy_log",
+          "This is a v1.3.2 log (KILL lines, no GBR). Old logs are imported by an admin, not uploaded",
+        )
       : fail(422, "not_ranked", "No GBR line: this file has no ranked match");
   }
   return parsed.matches;
 }
 
 /** Each plan's region: `region` for a new match. A match keeps the region it was first stored in: another copy doesn't move it. */
-export function planRegion<R extends string | null>(stored: readonly StoredCopy[], region: R): (plan: MatchPlan) => string | R {
+export function planRegion<R extends string | null>(
+  stored: readonly StoredCopy[],
+  region: R,
+): (plan: MatchPlan) => string | R {
   const storedRegion = new Map(stored.map((copy) => [copy.id, copy.region]));
   return (plan) => (plan.storedId === null ? region : (storedRegion.get(plan.storedId) ?? region));
 }
@@ -452,4 +563,3 @@ function startedAt(header: string | null, now: Date): string | null {
   if (Number.isNaN(time.getTime()) || time > now) return null;
   return isoSeconds(time);
 }
-

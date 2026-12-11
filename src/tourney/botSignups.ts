@@ -23,11 +23,16 @@ import { checkName, signupSummary } from "./signups";
 
 export type BotSignupConfig = Pick<
   Config,
-  "playerNameMaxLength" | "tourneyLobbyCapacity" | "tourneySignupsMax" | "botSignupsPerRequest" | "botSignupBodyMaxBytes"
+  | "playerNameMaxLength"
+  | "tourneyLobbyCapacity"
+  | "tourneySignupsMax"
+  | "botSignupsPerRequest"
+  | "botSignupBodyMaxBytes"
 >;
 
 /** What happened to one Discord user's sign-up. */
-export type BotSignupStatus = "created" | "linked" | "exists" | "removed" | "name_taken" | "too_many" | "conflict";
+export type BotSignupStatus =
+  "created" | "linked" | "exists" | "removed" | "name_taken" | "too_many" | "conflict";
 
 /** Stored as their `ip_hash`: the bot's sign-ups aren't rate-limited by IP. */
 const discordIpHash = "discord";
@@ -62,11 +67,15 @@ export async function handleBotSignups(
   now = new Date(),
 ): Promise<Response> {
   const token = bearerToken(request);
-  if (!token) return fail(401, "unauthorized", "Send the bot token as Authorization: Bearer <token>");
+  if (!token)
+    return fail(401, "unauthorized", "Send the bot token as Authorization: Bearer <token>");
   // Compare hashes, not the strings: the time taken says nothing about the token.
-  if (!botToken || (await sha256(token)) !== (await sha256(botToken))) return fail(401, "unauthorized", "Unknown bot token");
+  if (!botToken || (await sha256(token)) !== (await sha256(botToken)))
+    return fail(401, "unauthorized", "Unknown bot token");
 
-  const m = /^\/api\/bot\/tourneys\/([^/]+)\/signups(?:\/([^/]+))?\/?$/.exec(new URL(request.url).pathname);
+  const m = /^\/api\/bot\/tourneys\/([^/]+)\/signups(?:\/([^/]+))?\/?$/.exec(
+    new URL(request.url).pathname,
+  );
   const tourneyId = positiveId(m?.[1]);
   if (!m || tourneyId === null) return fail(404, "not_found", "No such route");
 
@@ -90,7 +99,10 @@ const listQuery = `SELECT name, discord_user_id AS discordUserId, signed_up_at A
   WHERE tourney_id = ? AND removed_at IS NULL ORDER BY signed_up_at, id`;
 
 function summary(state: TourneyState & { count: number }) {
-  return { capacity: state.capacity, signups: signupSummary(state.status, state.count, state.capacity) };
+  return {
+    capacity: state.capacity,
+    signups: signupSummary(state.status, state.count, state.capacity),
+  };
 }
 
 /** `GET`: every sign-up not removed, with its Discord user. */
@@ -108,7 +120,14 @@ async function list(db: D1Database, config: BotSignupConfig, tourneyId: number):
  * `POST`: signs the Discord users up. Two round trips whatever the number: the state and the rows
  * the names or users already have, then one batch with the claims, the new rows and the re-read.
  */
-async function register(request: Request, db: D1Database, config: BotSignupConfig, tourneyId: number, log: Logger, now: Date): Promise<Response> {
+async function register(
+  request: Request,
+  db: D1Database,
+  config: BotSignupConfig,
+  tourneyId: number,
+  log: Logger,
+  now: Date,
+): Promise<Response> {
   const items = await readItems(request, config);
   if (!Array.isArray(items)) return fail(400, "bad_request", items.error);
 
@@ -119,14 +138,25 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
         `SELECT id, name, name_key AS nameKey, discord_user_id AS discordUserId, removed_at IS NOT NULL AS removed FROM tourney_signups
          WHERE tourney_id = ?1 AND (name_key IN (SELECT value FROM json_each(?2)) OR discord_user_id IN (SELECT value FROM json_each(?3)))`,
       )
-      .bind(tourneyId, JSON.stringify(items.map((i) => i.nameKey)), JSON.stringify(items.map((i) => i.discordUserId))),
+      .bind(
+        tourneyId,
+        JSON.stringify(items.map((i) => i.nameKey)),
+        JSON.stringify(items.map((i) => i.discordUserId)),
+      ),
   ]);
   const state = stateRes!.results[0] as TourneyState | undefined;
   if (!state) return fail(404, "not_found", "No such tourney");
-  if (state.status !== "scheduled") return fail(409, "closed", "Sign-ups are closed: the tourney has started, ended or been cancelled");
+  if (state.status !== "scheduled")
+    return fail(
+      409,
+      "closed",
+      "Sign-ups are closed: the tourney has started, ended or been cancelled",
+    );
 
   const rows = rowsRes!.results as unknown as ExistingRow[];
-  const byUser = new Map(rows.filter((r) => r.discordUserId !== null).map((r) => [r.discordUserId!, r]));
+  const byUser = new Map(
+    rows.filter((r) => r.discordUserId !== null).map((r) => [r.discordUserId!, r]),
+  );
   const byName = new Map(rows.map((r) => [r.nameKey, r]));
   const planned = new Map<string, BotSignupStatus>();
   const claims: { id: number; discordUserId: string }[] = [];
@@ -139,7 +169,10 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
     if (own) status = own.removed ? "removed" : "exists";
     else if (named?.removed) status = "removed";
     else if (named || takenKeys.has(item.nameKey)) {
-      status = named && named.discordUserId === null && !takenKeys.has(item.nameKey) ? "linked" : "name_taken";
+      status =
+        named && named.discordUserId === null && !takenKeys.has(item.nameKey)
+          ? "linked"
+          : "name_taken";
       if (status === "linked") claims.push({ id: named!.id, discordUserId: item.discordUserId });
     } else if (state.stored + creates.length >= config.tourneySignupsMax) status = "too_many";
     else {
@@ -178,14 +211,25 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
            AND key < ?5 - (SELECT count(*) FROM tourney_signups WHERE tourney_id = ?1)
          ON CONFLICT DO NOTHING`,
       )
-      .bind(tourneyId, JSON.stringify(creates), discordIpHash, isoSeconds(now), config.tourneySignupsMax),
+      .bind(
+        tourneyId,
+        JSON.stringify(creates),
+        discordIpHash,
+        isoSeconds(now),
+        config.tourneySignupsMax,
+      ),
   ];
   // A user signed up meanwhile (another request), so a claim would give them a second row: the
   // unique index fails the whole batch, nothing is written, and the writes are a `conflict`.
   let clashed = false;
   let mineRes: D1Result, afterRes: D1Result;
   try {
-    [, , mineRes, afterRes] = (await db.batch([...writes, ...reads])) as [D1Result, D1Result, D1Result, D1Result];
+    [, , mineRes, afterRes] = (await db.batch([...writes, ...reads])) as [
+      D1Result,
+      D1Result,
+      D1Result,
+      D1Result,
+    ];
   } catch (error) {
     if (!isUserSignedUp(error)) throw error;
     clashed = true;
@@ -193,7 +237,12 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
   }
 
   const after = afterRes.results[0] as TourneyState & { count: number };
-  const mine = new Map((mineRes.results as { name: string; discordUserId: string; signedUpAt: string }[]).map((r) => [r.discordUserId, r]));
+  const mine = new Map(
+    (mineRes.results as { name: string; discordUserId: string; signedUpAt: string }[]).map((r) => [
+      r.discordUserId,
+      r,
+    ]),
+  );
   const results = items.map((item) => {
     let status = planned.get(item.discordUserId)!;
     const row = mine.get(item.discordUserId);
@@ -201,9 +250,11 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
     // filling the tourney up to `tourneySignupsMax`.
     if ((status === "created" || status === "linked") && clashed) status = "conflict";
     else if ((status === "created" || status === "linked") && !row) {
-      status = status === "created" && after.stored >= config.tourneySignupsMax ? "too_many" : "conflict";
+      status =
+        status === "created" && after.stored >= config.tourneySignupsMax ? "too_many" : "conflict";
     }
-    const signedUp = row && status !== "removed" ? { name: row.name, signedUpAt: row.signedUpAt } : null;
+    const signedUp =
+      row && status !== "removed" ? { name: row.name, signedUpAt: row.signedUpAt } : null;
     return { discordUserId: item.discordUserId, status, signup: signedUp };
   });
   const written = results.filter((r) => r.status === "created" || r.status === "linked").length;
@@ -212,7 +263,13 @@ async function register(request: Request, db: D1Database, config: BotSignupConfi
 }
 
 /** `DELETE`: the player unregistered in Discord. */
-async function unregister(db: D1Database, config: BotSignupConfig, tourneyId: number, discordUserId: string, log: Logger): Promise<Response> {
+async function unregister(
+  db: D1Database,
+  config: BotSignupConfig,
+  tourneyId: number,
+  discordUserId: string,
+  log: Logger,
+): Promise<Response> {
   const [gone, stateRes] = await db.batch([
     db
       .prepare(
@@ -226,13 +283,21 @@ async function unregister(db: D1Database, config: BotSignupConfig, tourneyId: nu
   const state = stateRes!.results[0] as (TourneyState & { count: number }) | undefined;
   if (!state) return fail(404, "not_found", "No such tourney");
   const name = (gone!.results[0] as { name: string } | undefined)?.name ?? null;
-  if (!name && state.status !== "scheduled") return fail(409, "closed", "Sign-ups are closed: the tourney has started, ended or been cancelled");
+  if (!name && state.status !== "scheduled")
+    return fail(
+      409,
+      "closed",
+      "Sign-ups are closed: the tourney has started, ended or been cancelled",
+    );
   if (name) log.info("bot sign-up removed", { tourney: tourneyId, name });
   return Response.json({ removed: name !== null, name, ...summary(state) });
 }
 
 /** The body's sign-ups, checked, or what's wrong with them. */
-async function readItems(request: Request, config: BotSignupConfig): Promise<Item[] | { error: string }> {
+async function readItems(
+  request: Request,
+  config: BotSignupConfig,
+): Promise<Item[] | { error: string }> {
   const bytes = await readLimited(request, config.botSignupBodyMaxBytes);
   if (!bytes) return { error: `The body is larger than ${config.botSignupBodyMaxBytes} bytes` };
   let body: unknown;
@@ -242,14 +307,18 @@ async function readItems(request: Request, config: BotSignupConfig): Promise<Ite
     return { error: "The body must be JSON: { signups: [{ discordUserId, name }] }" };
   }
   const signups = (body as { signups?: unknown } | null)?.signups;
-  if (!Array.isArray(signups) || !signups.length) return { error: "signups must be a list of { discordUserId, name }" };
-  if (signups.length > config.botSignupsPerRequest) return { error: `At most ${config.botSignupsPerRequest} sign-ups at once` };
+  if (!Array.isArray(signups) || !signups.length)
+    return { error: "signups must be a list of { discordUserId, name }" };
+  if (signups.length > config.botSignupsPerRequest)
+    return { error: `At most ${config.botSignupsPerRequest} sign-ups at once` };
   const items: Item[] = [];
   const seen = new Set<string>();
   for (const [i, s] of signups.entries()) {
     const { discordUserId, name } = (s ?? {}) as Record<string, unknown>;
-    if (typeof discordUserId !== "string" || !snowflake.test(discordUserId)) return { error: `signups[${i}].discordUserId must be a Discord user id` };
-    if (seen.has(discordUserId)) return { error: `signups[${i}]: ${discordUserId} is listed twice` };
+    if (typeof discordUserId !== "string" || !snowflake.test(discordUserId))
+      return { error: `signups[${i}].discordUserId must be a Discord user id` };
+    if (seen.has(discordUserId))
+      return { error: `signups[${i}]: ${discordUserId} is listed twice` };
     seen.add(discordUserId);
     const checked = checkName(name, config);
     if (typeof checked !== "string") return { error: `signups[${i}]: ${checked.error}` };
@@ -260,5 +329,7 @@ async function readItems(request: Request, config: BotSignupConfig): Promise<Ite
 
 /** Whether a write failed because the Discord user already has a sign-up in the tourney (`tourney_signups_discord`). */
 export function isUserSignedUp(error: unknown): boolean {
-  return /UNIQUE constraint failed: tourney_signups\.tourney_id, tourney_signups\.discord_user_id/.test(String(error));
+  return /UNIQUE constraint failed: tourney_signups\.tourney_id, tourney_signups\.discord_user_id/.test(
+    String(error),
+  );
 }

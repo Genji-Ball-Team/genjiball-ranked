@@ -10,12 +10,39 @@ import type { GbRatingChart, TierLine } from "@genji-ball-team/ui/rating-chart.j
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import { api, idParam, inRegion, matchLink, NotFound, playerLink } from "../lib/api";
 import { duelIcon, duelsLink, record } from "../lib/duels";
-import { count, date, killDeath, mapName, matchFlags, num, ordinal, rating, shortDate, tierChip, tierName, title, winRate } from "../lib/format";
+import {
+  count,
+  date,
+  killDeath,
+  mapName,
+  matchFlags,
+  num,
+  ordinal,
+  rating,
+  shortDate,
+  tierChip,
+  tierName,
+  title,
+  winRate,
+} from "../lib/format";
 import { byId, html, Html, raw, render } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import { me, setMe } from "../lib/me";
 import { site } from "../lib/site";
-import type { History, HistoryPoint, PlayerDuel, PlayerDuels, PlayerMatch, PlayerMatches, PlayerPage, PlayerRating, Rival, Tier, Titles, TitleName } from "../lib/types";
+import type {
+  History,
+  HistoryPoint,
+  PlayerDuel,
+  PlayerDuels,
+  PlayerMatch,
+  PlayerMatches,
+  PlayerPage,
+  PlayerRating,
+  Rival,
+  Tier,
+  Titles,
+  TitleName,
+} from "../lib/types";
 import { attach, type PlayerCard } from "../share";
 import { start } from "../shell";
 import { titleChip, titleFx, titleLooks, titleSeals } from "../titles";
@@ -46,12 +73,17 @@ async function duelsButton(box: HTMLElement, id: number): Promise<void> {
   if (!d?.duels) return;
   box.insertAdjacentHTML(
     "beforeend",
-    html`<a class="duels-button" href="${duelsLink(id)}">${duelIcon()}Duels stats <small class="num">${record(d.wins, d.losses)}</small></a>`.value,
+    html`<a class="duels-button" href="${duelsLink(id)}">${duelIcon()}Duels stats <small class="num">${record(d.wins, d.losses)}</small></a>`
+      .value,
   );
 }
 
 /** The share card: the profile now, with the rating history once it's loaded. */
-function shareCard(p: PlayerPage["player"], crown: TitleName | undefined, h: History | null): PlayerCard {
+function shareCard(
+  p: PlayerPage["player"],
+  crown: TitleName | undefined,
+  h: History | null,
+): PlayerCard {
   const r = p.rating;
   const where = site.label(site.region);
   return {
@@ -87,7 +119,8 @@ function progress(r: PlayerRating, next: Tier): Html {
     <p><span class="num">${num(next.threshold - r.rating)}</span> to ${tierChip(next)}</p>`;
 }
 
-const fact = (label: string, value: Html | string | number): Html => html`<span>${label} <b class="num">${value}</b></span>`;
+const fact = (label: string, value: Html | string | number): Html =>
+  html`<span>${label} <b class="num">${value}</b></span>`;
 
 function figures(r: PlayerRating, e: PlayerPage["eliminations"], tourneyWins: number): Html {
   const figure = (label: string, value: string, tip?: string) =>
@@ -110,11 +143,17 @@ function about(p: PlayerPage["player"]): Html {
   // A rating in another region is a separate one: a link to it, not a mix on this page.
   const elsewhere = p.regions
     .filter((id) => id !== site.region)
-    .map((id, i) => html`${i ? " and " : ""}<a href="${playerLink(p.id, id)}">${site.label(id)}</a>`);
+    .map(
+      (id, i) => html`${i ? " and " : ""}<a href="${playerLink(p.id, id)}">${site.label(id)}</a>`,
+    );
   const lines = [
-    r?.inactiveSince && html`Inactive since ${date(r.inactiveSince)}: still on the leaderboard, but no rank tag in game.`,
+    r?.inactiveSince &&
+      html`Inactive since ${date(r.inactiveSince)}: still on the leaderboard, but no rank tag in game.`,
     p.alt && html`Alt account: rated as normal, but not on the leaderboard.`,
-    r && !r.rank && !p.alt && html`Not on the ${here} leaderboard yet: it takes a few more rated rounds.`,
+    r &&
+      !r.rank &&
+      !p.alt &&
+      html`Not on the ${here} leaderboard yet: it takes a few more rated rounds.`,
     !r && html`No rated rounds in ${here}${elsewhere.length ? "" : " yet"}.`,
     elsewhere.length > 0 && html`${r ? "Also rated" : "Rated"} in ${elsewhere}.`,
     others.length > 0 && html`Also played as ${others.join(", ")}.`,
@@ -127,7 +166,10 @@ function titleHero(crown: TitleName): void {
   const [name, what] = titleSeals[crown];
   const hero = byId("hero");
   hero.classList.add(titleLooks[crown]);
-  hero.insertAdjacentHTML("beforeend", `<span class="fx" aria-hidden="true">${titleFx(crown, "profile")}</span>`);
+  hero.insertAdjacentHTML(
+    "beforeend",
+    `<span class="fx" aria-hidden="true">${titleFx(crown, "profile")}</span>`,
+  );
   byId("tier").insertAdjacentHTML("afterbegin", `${titleChip(crown).value} `);
   const seal = byId("seal");
   render(seal, html`${name}<b>${site.label(site.region)} ${what}</b>`);
@@ -157,7 +199,8 @@ function rivals(p: PlayerPage["player"], eliminated: Rival[], eliminatedBy: Riva
 /** The rating after a match or duel, and what it changed by. */
 function change(m: Pick<PlayerMatch, "ratingAfter" | "ratingBefore">): Html {
   if (m.ratingAfter === null) return html`<span class="muted">Not rated</span>`;
-  if (m.ratingBefore === null) return html`${rating(m.ratingAfter)}<gb-chip title="Their first rated match">New</gb-chip>`;
+  if (m.ratingBefore === null)
+    return html`${rating(m.ratingAfter)}<gb-chip title="Their first rated match">New</gb-chip>`;
   const d = m.ratingAfter - m.ratingBefore;
   return html`${rating(m.ratingAfter)}${d !== 0 && html`<gb-delta value="${d}"></gb-delta>`}`;
 }
@@ -166,7 +209,13 @@ function change(m: Pick<PlayerMatch, "ratingAfter" | "ratingBefore">): Html {
 function when(iso: string): string {
   const d = new Date(iso);
   const thisYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleString(undefined, { month: "short", day: "numeric", year: thisYear ? undefined : "numeric", hour: "numeric", minute: "2-digit" });
+  return d.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: thisYear ? undefined : "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 /** A row of the recent list: a match, or a duel among them. */
@@ -174,7 +223,10 @@ type Recent = { match: PlayerMatch } | { duel: PlayerDuel };
 
 /** Matches and duels together, newest first. */
 function recentRows(matches: PlayerMatch[], duels: PlayerDuel[]): Recent[] {
-  const rows: Recent[] = [...matches.map((match) => ({ match })), ...duels.map((duel) => ({ duel }))];
+  const rows: Recent[] = [
+    ...matches.map((match) => ({ match })),
+    ...duels.map((duel) => ({ duel })),
+  ];
   const of = (r: Recent) => ("match" in r ? r.match : r.duel);
   return rows.sort((a, b) => of(b).playedAt.localeCompare(of(a).playedAt) || of(b).id - of(a).id);
 }
@@ -202,12 +254,19 @@ function duelRow(d: PlayerDuel, playerId: number, maps: boolean): Html {
 function recentList(matches: PlayerMatch[], duels: PlayerDuel[], playerId: number): Html {
   const maps = new Set(matches.map((m) => m.map)).size > 1;
   const mixed = new Set(matches.map((m) => m.legacy)).size > 1;
-  const rows = recentRows(matches, duels).map((r) => ("match" in r ? matchRow(r.match, maps, mixed) : duelRow(r.duel, playerId, maps)));
+  const rows = recentRows(matches, duels).map((r) =>
+    "match" in r ? matchRow(r.match, maps, mixed) : duelRow(r.duel, playerId, maps),
+  );
   return html`${rows}`;
 }
 
 /** "Show more": the next older matches and duels under the list, until there are none. */
-function showMore(id: number, matches: PlayerMatch[], duels: PlayerDuel[], nextBefore: number): void {
+function showMore(
+  id: number,
+  matches: PlayerMatch[],
+  duels: PlayerDuel[],
+  nextBefore: number,
+): void {
   const button = byId<GbButton>("more-matches");
   const list = byId("matches");
   let before = nextBefore;
@@ -243,7 +302,9 @@ function formList(form: History["form"]): Html {
 
 /** The points of the last `days` days, or all of them. */
 const since = (points: HistoryPoint[], days: number | null): HistoryPoint[] =>
-  days === null ? points : points.filter((p) => Date.parse(p.playedAt) >= Date.now() - days * 86_400_000);
+  days === null
+    ? points
+    : points.filter((p) => Date.parse(p.playedAt) >= Date.now() - days * 86_400_000);
 
 /**
  * The chart over 7 days, 30 days or everything, each point dated for the chart's date row. A
@@ -263,7 +324,9 @@ function chartRange(chart: GbRatingChart, h: History, playerId: number): void {
       href: p.duel ? duelsLink(playerId) : matchLink(p.matchId),
     }));
   };
-  for (const option of range.options) if (option instanceof HTMLButtonElement) option.disabled = since(h.points, days(option.value)).length < 2;
+  for (const option of range.options)
+    if (option instanceof HTMLButtonElement)
+      option.disabled = since(h.points, days(option.value)).length < 2;
   range.value = "all";
   range.addEventListener("change", draw);
   draw();
@@ -278,9 +341,17 @@ function history(h: History, r: PlayerRating | null, playerId: number): void {
   section.removeAttribute("data-loading");
   render(
     byId("history-facts"),
-    html`${h.peak && fact("Peak", html`${rating(h.peak.rating)}${
-      h.peak.siteTier && h.peak.siteTier.label !== r?.siteTier?.label && html` ${tierChip(h.peak.siteTier)}`
-    }<small> on ${date(h.peak.playedAt)}</small>`)}${fact(
+    html`${
+      h.peak &&
+      fact(
+        "Peak",
+        html`${rating(h.peak.rating)}${
+          h.peak.siteTier &&
+          h.peak.siteTier.label !== r?.siteTier?.label &&
+          html` ${tierChip(h.peak.siteTier)}`
+        }<small> on ${date(h.peak.playedAt)}</small>`,
+      )
+    }${fact(
       "Rated matches",
       num(h.matches),
     )}${h.points.length < h.matches && html`<span class="muted">${num(h.points.length)} of them shown</span>`}`,
@@ -330,7 +401,16 @@ async function playerPage(): Promise<void> {
     () => [],
   );
   try {
-    const { player: p, matches, duels = [], nextBefore, mostEliminated, mostEliminatedBy, eliminations, tourneyWins } = await api<PlayerPage>(`players/${id}?${inRegion()}`);
+    const {
+      player: p,
+      matches,
+      duels = [],
+      nextBefore,
+      mostEliminated,
+      mostEliminatedBy,
+      eliminations,
+      tourneyWins,
+    } = await api<PlayerPage>(`players/${id}?${inRegion()}`);
     const r = p.rating;
     title(`${p.name} (${site.short(site.region)})`);
     byId("name").textContent = p.name;
@@ -369,7 +449,8 @@ async function playerPage(): Promise<void> {
   } catch (error) {
     byId("name").textContent = error instanceof NotFound ? "Player not found" : "Player";
     loaded(byId("stats"), html``);
-    for (const box of ["next-tier", "history", "rivals-section", "compare-link"]) byId(box).hidden = true;
+    for (const box of ["next-tier", "history", "rivals-section", "compare-link"])
+      byId(box).hidden = true;
     showError(byId("matches"), error, "player");
   }
 }

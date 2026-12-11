@@ -11,17 +11,39 @@ const tokens = { trusted: "trusted-token", untrusted: "untrusted-token", revoked
 
 beforeEach(async () => {
   // Storage is isolated per test file, not per test.
-  const tables = ["events", "round_players", "rounds", "match_players", "rating_history", "ratings", "matches", "uploads", "aliases", "players", "hosts"];
+  const tables = [
+    "events",
+    "round_players",
+    "rounds",
+    "match_players",
+    "rating_history",
+    "ratings",
+    "matches",
+    "uploads",
+    "aliases",
+    "players",
+    "hosts",
+  ];
   await db().batch(tables.map((t) => db().prepare(`DELETE FROM ${t}`)));
-  const hosts = await Promise.all(Object.entries(tokens).map(async ([trust, token]) => ({ trust, hash: await sha256(token) })));
+  const hosts = await Promise.all(
+    Object.entries(tokens).map(async ([trust, token]) => ({ trust, hash: await sha256(token) })),
+  );
   await db().batch(
     hosts.map(({ trust, hash }, i) =>
-      db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (?, ?, ?, ?, 'eu')").bind(i + 1, trust, hash, trust),
+      db()
+        .prepare(
+          "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (?, ?, ?, ?, 'eu')",
+        )
+        .bind(i + 1, trust, hash, trust),
     ),
   );
 });
 
-function upload(body: string, token: string | null = tokens.trusted, headers: Record<string, string> = {}) {
+function upload(
+  body: string,
+  token: string | null = tokens.trusted,
+  headers: Record<string, string> = {},
+) {
   return SELF.fetch("https://example.com/api/upload", {
     method: "POST",
     body,
@@ -29,7 +51,11 @@ function upload(body: string, token: string | null = tokens.trusted, headers: Re
   });
 }
 
-async function uploadOk(body: string, token = tokens.trusted, headers: Record<string, string> = {}): Promise<UploadResponse> {
+async function uploadOk(
+  body: string,
+  token = tokens.trusted,
+  headers: Record<string, string> = {},
+): Promise<UploadResponse> {
   const res = await upload(body, token, headers);
   expect(res.status).toBe(200);
   return res.json();
@@ -39,7 +65,14 @@ async function uploadOk(body: string, token = tokens.trusted, headers: Record<st
  * A 4-player match: Alpha wins round 1, Bravo round 2. `rounds` cuts it short, like an early copy.
  * With `host`, Alpha's `JOIN` marks them as the lobby host.
  */
-function matchLog({ key = "000000000001", rounds = 2, end = true, extra = [] as string[], host = false, build = "" } = {}): string {
+function matchLog({
+  key = "000000000001",
+  rounds = 2,
+  end = true,
+  extra = [] as string[],
+  host = false,
+  build = "",
+} = {}): string {
   const lines = [
     `GBR|1.00|1|1.3.3R|${key}${build ? `|${build}` : ""}`,
     "MATCH_START|1.00|workshop-island-night|Default|0|",
@@ -74,12 +107,17 @@ async function count(table: string): Promise<number> {
 }
 
 async function storedMatch(key = "000000000001") {
-  return db().prepare("SELECT * FROM matches WHERE match_key = ?").bind(key).first<Record<string, unknown>>();
+  return db()
+    .prepare("SELECT * FROM matches WHERE match_key = ?")
+    .bind(key)
+    .first<Record<string, unknown>>();
 }
 
 /** D1 returns a BLOB as an array of bytes. */
 async function gunzip(data: number[]): Promise<string> {
-  const stream = new Blob([new Uint8Array(data)]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const stream = new Blob([new Uint8Array(data)])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"));
   return new Response(stream).text();
 }
 
@@ -87,7 +125,9 @@ describe("upload: auth", () => {
   it("needs a known host token", async () => {
     expect((await upload(matchLog(), null)).status).toBe(401);
     expect((await upload(matchLog(), "nope")).status).toBe(401);
-    expect(await (await upload(matchLog(), "nope")).json()).toMatchObject({ error: "unauthorized" });
+    expect(await (await upload(matchLog(), "nope")).json()).toMatchObject({
+      error: "unauthorized",
+    });
   });
 
   it("rejects a revoked token without storing anything", async () => {
@@ -105,13 +145,18 @@ describe("upload: auth", () => {
 
 describe("host: check a token", () => {
   function me(token: string | null, method = "GET") {
-    return SELF.fetch("https://example.com/api/host/me", { method, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    return SELF.fetch("https://example.com/api/host/me", {
+      method,
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
   }
 
   it("answers the token's host", async () => {
     const res = await me(tokens.untrusted);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ host: { id: 2, name: "untrusted", trust: "untrusted", region: "eu" } });
+    expect(await res.json()).toEqual({
+      host: { id: 2, name: "untrusted", trust: "untrusted", region: "eu" },
+    });
   });
 
   it("answers like an upload for a missing, unknown or revoked token", async () => {
@@ -144,13 +189,25 @@ describe("host: match status", () => {
     await uploadOk(matchLog({ key: "000000000002" }), tokens.trusted);
     const before = await matches(tokens.untrusted, "000000000001,000000000002,999");
     expect(before.status).toBe(200);
-    const stored = await db().prepare("SELECT id FROM matches WHERE match_key = '000000000001'").first<{ id: number }>();
+    const stored = await db()
+      .prepare("SELECT id FROM matches WHERE match_key = '000000000001'")
+      .first<{ id: number }>();
     expect(await before.json()).toEqual({
-      matches: [{ matchKey: "000000000001", matchId: stored?.id, status: "review", rejection: null, reviewReasons: ["untrusted_host"] }],
+      matches: [
+        {
+          matchKey: "000000000001",
+          matchId: stored?.id,
+          status: "review",
+          rejection: null,
+          reviewReasons: ["untrusted_host"],
+        },
+      ],
     });
 
     // An admin accepts it on the site.
-    await db().prepare("UPDATE matches SET status = 'accepted' WHERE match_key = '000000000001'").run();
+    await db()
+      .prepare("UPDATE matches SET status = 'accepted' WHERE match_key = '000000000001'")
+      .run();
     expect(await (await matches(tokens.untrusted, "000000000001")).json()).toMatchObject({
       matches: [{ matchKey: "000000000001", status: "accepted" }],
     });
@@ -161,7 +218,9 @@ describe("host: match status", () => {
   });
 
   it("takes at most hostMatchKeysMax keys", async () => {
-    const keys = Array.from({ length: defaults.hostMatchKeysMax + 1 }, (_, i) => String(i)).join(",");
+    const keys = Array.from({ length: defaults.hostMatchKeysMax + 1 }, (_, i) => String(i)).join(
+      ",",
+    );
     const res = await matches(tokens.trusted, keys);
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ error: "bad_request" });
@@ -176,22 +235,41 @@ describe("host: match status", () => {
 
 describe("upload: a new match", () => {
   it("stores the file, the match, its players, rounds and events", async () => {
-    const body = await uploadOk(matchLog(), tokens.trusted, { "X-Log-File": "Log-26-10-03-20-00-00.txt" });
-    expect(body).toMatchObject({ result: "stored", matches: [{ matchKey: "000000000001", action: "insert", status: "accepted", rejection: null }] });
+    const body = await uploadOk(matchLog(), tokens.trusted, {
+      "X-Log-File": "Log-26-10-03-20-00-00.txt",
+    });
+    expect(body).toMatchObject({
+      result: "stored",
+      matches: [
+        { matchKey: "000000000001", action: "insert", status: "accepted", rejection: null },
+      ],
+    });
 
-    const upload = await db().prepare("SELECT * FROM uploads").first<{ id: number; raw_log: number[]; raw_size: number; file_name: string }>();
+    const upload = await db()
+      .prepare("SELECT * FROM uploads")
+      .first<{ id: number; raw_log: number[]; raw_size: number; file_name: string }>();
     expect(upload!.id).toBe(body.uploadId);
     expect(upload!.file_name).toBe("Log-26-10-03-20-00-00.txt");
     expect(await gunzip(upload!.raw_log)).toBe(matchLog());
     expect(upload!.raw_size).toBe(new TextEncoder().encode(matchLog()).length);
 
-    expect(await storedMatch()).toMatchObject({ host_id: 1, upload_id: upload!.id, status: "accepted", complete: 1, format: 1, map: "workshop-island-night", preset: "Default" });
+    expect(await storedMatch()).toMatchObject({
+      host_id: 1,
+      upload_id: upload!.id,
+      status: "accepted",
+      complete: 1,
+      format: 1,
+      map: "workshop-island-night",
+      preset: "Default",
+    });
     expect(await count("players")).toBe(4);
     expect(await count("aliases")).toBe(4);
     expect(await count("match_players")).toBe(4);
     expect(await count("events")).toBe(2);
 
-    const rounds = await db().prepare("SELECT number, result, winner_id, rated FROM rounds ORDER BY number").all();
+    const rounds = await db()
+      .prepare("SELECT number, result, winner_id, rated FROM rounds ORDER BY number")
+      .all();
     expect(rounds.results).toEqual([
       { number: 1, result: "WIN", winner_id: 1, rated: 1 },
       { number: 2, result: "WIN", winner_id: 2, rated: 1 },
@@ -208,13 +286,17 @@ describe("upload: a new match", () => {
       { name: "Charlie", position: 3, place: 3 },
       { name: "Bravo", position: 4, place: 4 },
     ]);
-    const host = await db().prepare("SELECT last_upload_at FROM hosts WHERE id = 1").first<{ last_upload_at: string }>();
+    const host = await db()
+      .prepare("SELECT last_upload_at FROM hosts WHERE id = 1")
+      .first<{ last_upload_at: string }>();
     expect(host!.last_upload_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   });
 
   it("stores the spec example: leavers out of the order, a duplicate name sent to review", async () => {
     const body = await uploadOk(example);
-    expect(body.matches).toMatchObject([{ matchKey: "482913507226", status: "review", reviewReasons: ["duplicate_name"] }]);
+    expect(body.matches).toMatchObject([
+      { matchKey: "482913507226", status: "review", reviewReasons: ["duplicate_name"] },
+    ]);
     const orders = await db()
       .prepare(
         `SELECT r.number, group_concat(rp.log_id) AS ids FROM (SELECT * FROM round_players ORDER BY position) rp
@@ -226,7 +308,9 @@ describe("upload: a new match", () => {
       { number: 2, ids: "6,5,1,4,3" },
       { number: 3, ids: "1,4,5,3,6" },
     ]);
-    const tidal = await db().prepare("SELECT position, left_round FROM round_players WHERE log_id = 2").first();
+    const tidal = await db()
+      .prepare("SELECT position, left_round FROM round_players WHERE log_id = 2")
+      .first();
     expect(tidal).toEqual({ position: null, left_round: 1 });
     // Both Ghosts are one name, so one player: the review is for an admin to sort out.
     expect(await count("players")).toBe(5);
@@ -240,7 +324,11 @@ describe("upload: a new match", () => {
   it("stores an unranked match as rejected, with the reasons", async () => {
     const body = await uploadOk(matchLog({ extra: ["UNRANKED|1.50|BOT", "UNRANKED|1.60|MAP"] }));
     expect(body.matches[0]).toMatchObject({ status: "rejected", rejection: { code: "unranked" } });
-    expect(await storedMatch()).toMatchObject({ status: "rejected", rejection_code: "unranked", unranked: "BOT,MAP" });
+    expect(await storedMatch()).toMatchObject({
+      status: "rejected",
+      rejection_code: "unranked",
+      unranked: "BOT,MAP",
+    });
   });
 
   it("accepts a 1v1", async () => {
@@ -260,7 +348,11 @@ describe("upload: a new match", () => {
 
   it("rejects a match with no rated round", async () => {
     // Restarted straight away: the next match is in a new file.
-    const restarted = ["GBR|1.00|1|1.3.3R|000000000001", "MATCH_START|1.00|workshop-island-night|Default|0|", "JOIN|1.00|1|Alpha"].join("\n");
+    const restarted = [
+      "GBR|1.00|1|1.3.3R|000000000001",
+      "MATCH_START|1.00|workshop-island-night|Default|0|",
+      "JOIN|1.00|1|Alpha",
+    ].join("\n");
     const body = await uploadOk(restarted);
     expect(body.matches[0]).toMatchObject({
       status: "rejected",
@@ -270,7 +362,11 @@ describe("upload: a new match", () => {
 
   it("stores a match in an unknown format as rejected, to re-parse later", async () => {
     const body = await uploadOk(matchLog().replace("GBR|1.00|1|", "GBR|1.00|99|"));
-    expect(body.matches[0]).toMatchObject({ action: "insert", status: "rejected", rejection: { code: "unknown_format" } });
+    expect(body.matches[0]).toMatchObject({
+      action: "insert",
+      status: "rejected",
+      rejection: { code: "unknown_format" },
+    });
     expect(await storedMatch()).toMatchObject({ format: 99, status: "rejected" });
     expect(await count("uploads")).toBe(1);
   });
@@ -282,14 +378,20 @@ describe("upload: a new match", () => {
     });
     expect(await count("players")).toBe(4);
     expect(await count("aliases")).toBe(4);
-    const player = await db().prepare("SELECT p.name FROM players p JOIN aliases a ON a.player_id = p.id WHERE a.name_key = 'alpha'").first();
+    const player = await db()
+      .prepare(
+        "SELECT p.name FROM players p JOIN aliases a ON a.player_id = p.id WHERE a.name_key = 'alpha'",
+      )
+      .first();
     expect(player).toEqual({ name: "ALPHA" });
   });
 
   it("uses X-Log-Started-At as the play time, unless it's in the future", async () => {
     await uploadOk(matchLog(), tokens.trusted, { "X-Log-Started-At": "2026-10-02T20:15:33+02:00" });
     expect(await storedMatch()).toMatchObject({ played_at: "2026-10-02T18:15:33Z" });
-    await uploadOk(matchLog({ key: "000000000002" }), tokens.trusted, { "X-Log-Started-At": "2999-01-01T00:00:00Z" });
+    await uploadOk(matchLog({ key: "000000000002" }), tokens.trusted, {
+      "X-Log-Started-At": "2999-01-01T00:00:00Z",
+    });
     const future = await storedMatch("000000000002");
     expect(String(future!.played_at) < "2999").toBe(true);
   });
@@ -299,7 +401,12 @@ describe("upload: copies of a match", () => {
   it("stores the same file once", async () => {
     const first = await uploadOk(matchLog());
     const again = await uploadOk(matchLog());
-    expect(again).toEqual({ result: "duplicate", uploadId: first.uploadId, region: "eu", matches: [] });
+    expect(again).toEqual({
+      result: "duplicate",
+      uploadId: first.uploadId,
+      region: "eu",
+      matches: [],
+    });
     expect(await count("uploads")).toBe(1);
   });
 
@@ -334,7 +441,11 @@ describe("upload: copies of a match", () => {
   it("writes nothing for a copy that isn't longer", async () => {
     await uploadOk(matchLog());
     const short = await uploadOk(matchLog({ rounds: 1, end: false }));
-    expect(short).toMatchObject({ result: "unchanged", uploadId: null, matches: [{ action: "skip", status: "accepted" }] });
+    expect(short).toMatchObject({
+      result: "unchanged",
+      uploadId: null,
+      matches: [{ action: "skip", status: "accepted" }],
+    });
     expect(await count("uploads")).toBe(1);
   });
 
@@ -347,7 +458,9 @@ describe("upload: copies of a match", () => {
   });
 
   it("keeps an older file that still holds another match", async () => {
-    await uploadOk(`${matchLog({ rounds: 1, end: false })}\r\n${matchLog({ key: "000000000002" })}`);
+    await uploadOk(
+      `${matchLog({ rounds: 1, end: false })}\r\n${matchLog({ key: "000000000002" })}`,
+    );
     await uploadOk(matchLog());
     expect(await count("uploads")).toBe(2);
   });
@@ -389,16 +502,27 @@ describe("upload: host AFK (X-Host-Afk)", () => {
   it("drops the host from the AFK rounds only, and stores the rounds", async () => {
     const body = await uploadOk(matchLog({ host: true }), tokens.trusted, afk("1"));
     expect(body.matches[0]).toMatchObject({ action: "insert", status: "accepted", hostAfk: [1] });
-    expect(await stored()).toEqual({ rounds: [{ order: ["Delta", "Charlie", "Bravo"], afk: ["Alpha"] }, round2], hostAfk: "[1]" });
+    expect(await stored()).toEqual({
+      rounds: [{ order: ["Delta", "Charlie", "Bravo"], afk: ["Alpha"] }, round2],
+      hostAfk: "[1]",
+    });
     // Stats don't change: Alpha still won round 1.
-    const winner = await db().prepare("SELECT winner_id FROM rounds WHERE number = 1").first("winner_id");
+    const winner = await db()
+      .prepare("SELECT winner_id FROM rounds WHERE number = 1")
+      .first("winner_id");
     expect(winner).toBe(1);
     // The match page marks the host AFK in that round.
     const id = (await storedMatch(key))!.id;
-    const page = await (await SELF.fetch(`https://example.com/api/matches/${id}`)).json<{
-      match: { rounds: { placements: { name: string; position: number | null; afk: boolean }[] }[] };
+    const page = await (
+      await SELF.fetch(`https://example.com/api/matches/${id}`)
+    ).json<{
+      match: {
+        rounds: { placements: { name: string; position: number | null; afk: boolean }[] }[];
+      };
     }>();
-    expect(page.match.rounds.map((r) => r.placements.filter((p) => p.afk).map((p) => p.name))).toEqual([["Alpha"], []]);
+    expect(
+      page.match.rounds.map((r) => r.placements.filter((p) => p.afk).map((p) => p.name)),
+    ).toEqual([["Alpha"], []]);
   });
 
   it("ignores a log without the host field, and a header without the match", async () => {
@@ -410,7 +534,9 @@ describe("upload: host AFK (X-Host-Afk)", () => {
   });
 
   it("refuses a malformed header with 400, storing nothing", async () => {
-    const tooMany = Array.from({ length: defaults.hostAfkMaxRounds + 1 }, (_, i) => i + 1).join(",");
+    const tooMany = Array.from({ length: defaults.hostAfkMaxRounds + 1 }, (_, i) => i + 1).join(
+      ",",
+    );
     for (const header of ["1,2", `${key}:x`, `${key}:0`, `${key}:${tooMany}`]) {
       const res = await upload(matchLog({ host: true }), tokens.trusted, { "X-Host-Afk": header });
       expect(res.status, header).toBe(400);
@@ -440,28 +566,58 @@ describe("upload: host AFK (X-Host-Afk)", () => {
   it("re-rates the stored match when the same file comes again with new rounds", async () => {
     const first = await uploadOk(matchLog({ host: true }), tokens.trusted, afk("1"));
     const again = await uploadOk(matchLog({ host: true }), tokens.trusted, afk("1,2"));
-    expect(again).toMatchObject({ result: "duplicate", uploadId: first.uploadId, matches: [{ action: "refresh", hostAfk: [1, 2] }] });
-    expect((await stored()).rounds[1]).toEqual({ order: ["Bravo", "Delta", "Charlie"], afk: ["Alpha"] });
+    expect(again).toMatchObject({
+      result: "duplicate",
+      uploadId: first.uploadId,
+      matches: [{ action: "refresh", hostAfk: [1, 2] }],
+    });
+    expect((await stored()).rounds[1]).toEqual({
+      order: ["Bravo", "Delta", "Charlie"],
+      afk: ["Alpha"],
+    });
     expect(await storedMatch(key)).toMatchObject({ upload_id: first.uploadId, host_afk: "[1,2]" });
     expect(await count("uploads")).toBe(1);
     // Nothing new: a plain duplicate.
     const same = await uploadOk(matchLog({ host: true }), tokens.trusted, afk("2"));
-    expect(same).toEqual({ result: "duplicate", uploadId: first.uploadId, region: "eu", matches: [] });
+    expect(same).toEqual({
+      result: "duplicate",
+      uploadId: first.uploadId,
+      region: "eu",
+      matches: [],
+    });
   });
 
   it("re-rates a longer stored copy from its own log when a shorter one brings new rounds", async () => {
     const long = await uploadOk(matchLog({ host: true }));
-    const short = await uploadOk(matchLog({ host: true, rounds: 1, end: false }), tokens.trusted, afk("1"));
-    expect(short).toMatchObject({ result: "unchanged", uploadId: null, matches: [{ action: "refresh", hostAfk: [1] }] });
-    expect(await stored()).toEqual({ rounds: [{ order: ["Delta", "Charlie", "Bravo"], afk: ["Alpha"] }, round2], hostAfk: "[1]" });
+    const short = await uploadOk(
+      matchLog({ host: true, rounds: 1, end: false }),
+      tokens.trusted,
+      afk("1"),
+    );
+    expect(short).toMatchObject({
+      result: "unchanged",
+      uploadId: null,
+      matches: [{ action: "refresh", hostAfk: [1] }],
+    });
+    expect(await stored()).toEqual({
+      rounds: [{ order: ["Delta", "Charlie", "Bravo"], afk: ["Alpha"] }, round2],
+      hostAfk: "[1]",
+    });
     expect(await storedMatch(key)).toMatchObject({ upload_id: long.uploadId, complete: 1 });
     expect(await count("uploads")).toBe(1);
   });
 
   it("writes nothing for rounds that don't drop the host from the stored copy", async () => {
     await uploadOk(matchLog({ host: true }), tokens.trusted, afk("1"));
-    const short = await uploadOk(matchLog({ host: true, rounds: 1, end: false }), tokens.trusted, afk("1,7"));
-    expect(short).toMatchObject({ result: "unchanged", matches: [{ action: "skip", hostAfk: [1] }] });
+    const short = await uploadOk(
+      matchLog({ host: true, rounds: 1, end: false }),
+      tokens.trusted,
+      afk("1,7"),
+    );
+    expect(short).toMatchObject({
+      result: "unchanged",
+      matches: [{ action: "skip", hostAfk: [1] }],
+    });
     expect((await stored()).hostAfk).toBe("[1]");
   });
 });
@@ -498,7 +654,12 @@ describe("upload: bad files and limits", () => {
       headers: { Authorization: `Bearer ${tokens.trusted}` },
     });
     expect(request.headers.get("Content-Length")).toBeNull();
-    const res = await handleUpload(request, db(), { ...defaults, maxUploadBytes: chunk.length * 2 }, createLogger("error"));
+    const res = await handleUpload(
+      request,
+      db(),
+      { ...defaults, maxUploadBytes: chunk.length * 2 },
+      createLogger("error"),
+    );
     expect(res.status).toBe(413);
     expect(sent).toBeLessThan(100);
   });
@@ -517,7 +678,11 @@ describe("upload: bad files and limits", () => {
     // Once the hour is over, a new one starts with this upload.
     await startHour(new Date(Date.now() - 61 * 60 * 1000));
     expect((await upload(matchLog({ key: "000000000002" }))).status).toBe(200);
-    expect(await db().prepare("SELECT uploads_hour_count FROM hosts WHERE id = 1").first("uploads_hour_count")).toBe(1);
+    expect(
+      await db()
+        .prepare("SELECT uploads_hour_count FROM hosts WHERE id = 1")
+        .first("uploads_hour_count"),
+    ).toBe(1);
   });
 
   it("rejects an untrusted host's match when untrustedHostUploads is reject", async () => {
@@ -526,9 +691,17 @@ describe("upload: bad files and limits", () => {
       body: matchLog(),
       headers: { Authorization: `Bearer ${tokens.untrusted}` },
     });
-    const res = await handleUpload(request, db(), { ...defaults, untrustedHostUploads: "reject" }, createLogger("error"));
+    const res = await handleUpload(
+      request,
+      db(),
+      { ...defaults, untrustedHostUploads: "reject" },
+      createLogger("error"),
+    );
     const body: UploadResponse = await res.json();
-    expect(body.matches[0]).toMatchObject({ status: "rejected", rejection: { code: "untrusted_host" } });
+    expect(body.matches[0]).toMatchObject({
+      status: "rejected",
+      rejection: { code: "untrusted_host" },
+    });
   });
 
   it("answers 409 when another upload of the match was stored at the same time", async () => {
@@ -581,7 +754,10 @@ describe("upload: bad files and limits", () => {
     const res = await handleUpload(request, racing, defaults, createLogger("error"));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: "conflict" });
-    expect(await storedMatch()).toMatchObject({ complete: 1, upload_id: await db().prepare("SELECT id FROM uploads").first("id") });
+    expect(await storedMatch()).toMatchObject({
+      complete: 1,
+      upload_id: await db().prepare("SELECT id FROM uploads").first("id"),
+    });
     expect(await count("uploads")).toBe(1);
     expect(await count("rounds")).toBe(2);
     // Trying again sees the longer copy.
@@ -592,7 +768,11 @@ describe("upload: bad files and limits", () => {
     const config = { ...defaults, maxUploadsPerHour: 2 };
     const send = (body: string) =>
       handleUpload(
-        new Request("https://example.com/api/upload", { method: "POST", body, headers: { Authorization: `Bearer ${tokens.trusted}` } }),
+        new Request("https://example.com/api/upload", {
+          method: "POST",
+          body,
+          headers: { Authorization: `Bearer ${tokens.trusted}` },
+        }),
         db(),
         config,
         createLogger("error"),
@@ -604,13 +784,21 @@ describe("upload: bad files and limits", () => {
   });
 
   it("splits big inserts into chunks", async () => {
-    const extra = Array.from({ length: 30 }, (_, i) => `DEFLECT|1.${String(i).padStart(2, "0")}|0|1|21|2`);
+    const extra = Array.from(
+      { length: 30 },
+      (_, i) => `DEFLECT|1.${String(i).padStart(2, "0")}|0|1|21|2`,
+    );
     const request = new Request("https://example.com/api/upload", {
       method: "POST",
       body: matchLog({ extra }),
       headers: { Authorization: `Bearer ${tokens.trusted}` },
     });
-    const res = await handleUpload(request, db(), { ...defaults, insertChunkBytes: 300 }, createLogger("error"));
+    const res = await handleUpload(
+      request,
+      db(),
+      { ...defaults, insertChunkBytes: 300 },
+      createLogger("error"),
+    );
     expect(res.status).toBe(200);
     expect(await count("events")).toBe(32);
     expect(await count("round_players")).toBe(8);

@@ -12,10 +12,15 @@ const parse = (text: string) => parseLog(text, options);
 
 /** Builds a log from lines without the Workshop prefix, adding a prefix to every other one. */
 function log(...lines: string[]): string {
-  return lines.map((line, i) => (i % 2 ? `[00:00:${String(i).padStart(2, "0")}] ${line}` : line)).join("\n");
+  return lines
+    .map((line, i) => (i % 2 ? `[00:00:${String(i).padStart(2, "0")}] ${line}` : line))
+    .join("\n");
 }
 
-const header = ["GBR|1.00|1|1.3.3R|000000000001", "MATCH_START|1.00|workshop-island-night|Default|0|"];
+const header = [
+  "GBR|1.00|1|1.3.3R|000000000001",
+  "MATCH_START|1.00|workshop-island-night|Default|0|",
+];
 
 describe("parseLog: the spec example", () => {
   const result = parse(example);
@@ -42,7 +47,12 @@ describe("parseLog: the spec example", () => {
       endResult: "TIME",
       endTime: 114,
     });
-    expect(match.settings).toEqual({ map: "workshop-island-night", preset: "Default", feel: false, addOns: [] });
+    expect(match.settings).toEqual({
+      map: "workshop-island-night",
+      preset: "Default",
+      feel: false,
+      addOns: [],
+    });
   });
 
   it("reads players, with the leaver and two players named Ghost", () => {
@@ -63,7 +73,9 @@ describe("parseLog: the spec example", () => {
   });
 
   it("gives the finishing orders from the spec", () => {
-    expect(match.rounds.map((r) => [r.number, r.result, r.playerIds, r.finishingOrder, r.leftIds])).toEqual([
+    expect(
+      match.rounds.map((r) => [r.number, r.result, r.playerIds, r.finishingOrder, r.leftIds]),
+    ).toEqual([
       [1, "WIN", [1, 2, 3, 4, 5], [1, 5, 3, 4], [2]],
       [2, "WIN", [1, 3, 4, 5, 6], [6, 5, 1, 4, 3], []],
       [3, "WIN", [1, 3, 4, 5, 6], [1, 4, 5, 3, 6], []],
@@ -83,7 +95,13 @@ describe("parseLog: the spec example", () => {
 
   it("reads a fall as a kill and an elim with no killer", () => {
     const fall = match.kills.find((k) => k.time === 58.4)!;
-    expect(fall).toMatchObject({ attackerName: null, attackerId: null, victimName: "Ghost", victimId: 4, round: 2 });
+    expect(fall).toMatchObject({
+      attackerName: null,
+      attackerId: null,
+      victimName: "Ghost",
+      victimId: 4,
+      round: 2,
+    });
     expect(match.rounds[1]!.elims[1]).toMatchObject({ id: 4, killerId: null });
   });
 
@@ -97,7 +115,8 @@ describe("parseLog: the spec example", () => {
 
 describe("parseLog: lines and fields", () => {
   it("accepts , as the decimal mark", () => {
-    const match = parse(log(...header.map((l) => l.replace("1.00", "1,50")), "MATCH_END|9,25|TIME")).matches[0]!;
+    const match = parse(log(...header.map((l) => l.replace("1.00", "1,50")), "MATCH_END|9,25|TIME"))
+      .matches[0]!;
     expect(match.startTime).toBe(1.5);
     expect(match.endTime).toBe(9.25);
   });
@@ -113,7 +132,8 @@ describe("parseLog: lines and fields", () => {
   });
 
   it("handles CRLF line endings and a BOM", () => {
-    const match = parse("﻿" + log(...header, "MATCH_END|3|TIME").replace(/\n/g, "\r\n")).matches[0]!;
+    const match = parse("﻿" + log(...header, "MATCH_END|3|TIME").replace(/\n/g, "\r\n"))
+      .matches[0]!;
     expect(match.matchKey).toBe("000000000001");
     expect(match.endResult).toBe("TIME");
   });
@@ -154,7 +174,12 @@ describe("parseLog: matches", () => {
 
   it("rejects a match with an unknown format version and skips its lines", () => {
     const result = parse(
-      log("GBR|1|3|1.4.0R|000000000009", "MATCH_START|1|x|y|0|", "GBR|1|1|1.3.3R|000000000001", "MATCH_END|3|TIME"),
+      log(
+        "GBR|1|3|1.4.0R|000000000009",
+        "MATCH_START|1|x|y|0|",
+        "GBR|1|1|1.3.3R|000000000001",
+        "MATCH_END|3|TIME",
+      ),
     );
     expect(result.matches[0]).toMatchObject({ format: 3, lineCount: 1, settings: null });
     expect(result.matches[0]!.rejection?.code).toBe("unknown_format");
@@ -162,7 +187,8 @@ describe("parseLog: matches", () => {
   });
 
   it("rejects a match with any UNRANKED line, and lists every reason once", () => {
-    const match = parse(log(...header, "UNRANKED|1|MAP", "UNRANKED|1|BOT", "UNRANKED|2|BOT")).matches[0]!;
+    const match = parse(log(...header, "UNRANKED|1|MAP", "UNRANKED|1|BOT", "UNRANKED|2|BOT"))
+      .matches[0]!;
     expect(match.rejection).toEqual({ code: "unranked", message: "Unranked match: MAP" });
     expect(match.unranked).toEqual(["MAP", "BOT"]);
   });
@@ -182,7 +208,9 @@ describe("parseLog: matches", () => {
     ).matches[0]!;
     expect(match.endResult).toBeNull();
     expect(match.rounds.map((r) => r.number)).toEqual([1]);
-    expect(match.problems.map((p) => [p.line, p.message])).toEqual([[9, "round 2 has no ROUND_END (file ended)"]]);
+    expect(match.problems.map((p) => [p.line, p.message])).toEqual([
+      [9, "round 2 has no ROUND_END (file ended)"],
+    ]);
   });
 
   it("flags a log with KILL lines and no GBR as legacy", () => {
@@ -250,7 +278,14 @@ describe("parseLog: rounds", () => {
 
   it("drops a leaver from the order without counting them as eliminated", () => {
     const match = parse(
-      log(...header, ...players, "ROUND_START|2|1|1,2,3", "LEAVE|3|2", "ELIM|4|1|3|1|2", "ROUND_END|4|1|1|WIN"),
+      log(
+        ...header,
+        ...players,
+        "ROUND_START|2|1|1,2,3",
+        "LEAVE|3|2",
+        "ELIM|4|1|3|1|2",
+        "ROUND_END|4|1|1|WIN",
+      ),
     ).matches[0]!;
     expect(match.rounds[0]).toMatchObject({ leftIds: [2], finishingOrder: [1, 3] });
   });
@@ -310,7 +345,9 @@ describe("parseLog: rounds", () => {
       ),
     ).matches[0]!;
     expect(match.rounds.map((r) => r.number)).toEqual([2]);
-    expect(match.problems.map((p) => p.message)).toEqual(["round 1 has no ROUND_END before round 2"]);
+    expect(match.problems.map((p) => p.message)).toEqual([
+      "round 1 has no ROUND_END before round 2",
+    ]);
   });
 
   it("keeps the first of two finished rounds with the same number", () => {
@@ -352,7 +389,9 @@ describe("parseLog: players", () => {
     ]);
   });
   it("reads the host field: 1 is the host, a host who rejoins is marked again, an older log has no host", () => {
-    const match = parse(log(...header, "JOIN|1|1|A|1", "JOIN|1|2|B|", "LEAVE|2|1", "JOIN|3|3|A|1", "JOIN|3|4|C|0")).matches[0]!;
+    const match = parse(
+      log(...header, "JOIN|1|1|A|1", "JOIN|1|2|B|", "LEAVE|2|1", "JOIN|3|3|A|1", "JOIN|3|4|C|0"),
+    ).matches[0]!;
     expect(match.players.map((p) => [p.id, p.host])).toEqual([
       [1, true],
       [2, false],
@@ -366,7 +405,8 @@ describe("parseLog: players", () => {
 });
 
 describe("parseLog: build id", () => {
-  const withBuild = (build: string) => parse(log(`GBR|1.00|2|1.3.3R|000000000001|${build}`, header[1]!)).matches[0]!;
+  const withBuild = (build: string) =>
+    parse(log(`GBR|1.00|2|1.3.3R|000000000001|${build}`, header[1]!)).matches[0]!;
 
   it("reads the last field of GBR, as text", () => {
     expect(withBuild("3fa9c07b").build).toBe("3fa9c07b");
@@ -382,7 +422,8 @@ describe("parseLog: build id", () => {
   });
 
   it("ignores fields after it", () => {
-    const match = parse(log("GBR|1.00|2|1.3.3R|000000000001|3fa9c07b|something|new", header[1]!)).matches[0]!;
+    const match = parse(log("GBR|1.00|2|1.3.3R|000000000001|3fa9c07b|something|new", header[1]!))
+      .matches[0]!;
     expect(match).toMatchObject({ build: "3fa9c07b", matchKey: "000000000001", problems: [] });
   });
 });
@@ -425,7 +466,12 @@ describe("parseLog: the tourney example", () => {
       endResult: "ROUNDS",
       endTime: 80.16,
     });
-    expect(match.settings).toEqual({ map: "workshop-island-night", preset: "Tournament", feel: false, addOns: [] });
+    expect(match.settings).toEqual({
+      map: "workshop-island-night",
+      preset: "Tournament",
+      feel: false,
+      addOns: [],
+    });
     expect(match.problems).toEqual([]);
   });
 
@@ -443,9 +489,22 @@ describe("parseLog: the tourney example", () => {
   });
 
   it("gives the spec's standings: Tidal first, Sparrow and Mochi share 2nd, Ghost 4th", () => {
-    const players = match.players.map((p) => ({ logId: p.id, playerId: p.id, name: p.name, ratingBefore: null, ratingAfter: null }));
+    const players = match.players.map((p) => ({
+      logId: p.id,
+      playerId: p.id,
+      name: p.name,
+      ratingBefore: null,
+      ratingAfter: null,
+    }));
     const wins = [...new Set(match.rounds.map((r) => r.winnerId))].flatMap((id) =>
-      id === null ? [] : [{ logId: id, n: match.rounds.filter((r) => r.result === "WIN" && r.winnerId === id).length }],
+      id === null
+        ? []
+        : [
+            {
+              logId: id,
+              n: match.rounds.filter((r) => r.result === "WIN" && r.winnerId === id).length,
+            },
+          ],
     );
     const kills = [...matchStats(match).kills].map(([logId, n]) => ({ logId, n }));
     expect(standings(players, wins, kills).map((s) => [s.place, s.name, s.wins, s.kills])).toEqual([
@@ -458,15 +517,26 @@ describe("parseLog: the tourney example", () => {
 
   it("keeps TOURNEY in every copy of the match", () => {
     const copy = parse(tourneyExample.split(/\r?\n/).slice(0, 21).join("\n")).matches[0]!;
-    expect(copy).toMatchObject({ matchKey: "219604738815", tourney: { lobbyKey: "073518264903", roundLimit: 3 }, endResult: null });
+    expect(copy).toMatchObject({
+      matchKey: "219604738815",
+      tourney: { lobbyKey: "073518264903", roundLimit: 3 },
+      endResult: null,
+    });
     expect(copy.lineCount).toBeLessThan(match.lineCount);
   });
 });
 
 describe("parseLog: tourney lines", () => {
   const gbr = "GBR|1.00|2|1.3.3R|000000000001";
-  const round = ["JOIN|1|1|A", "JOIN|1|2|B", "ROUND_START|2|1|1,2", "ELIM|3|1|2|1|2", "ROUND_END|3|1|1|WIN"];
-  const messages = (...lines: string[]) => parse(log(...lines)).matches[0]!.problems.map((p) => p.message);
+  const round = [
+    "JOIN|1|1|A",
+    "JOIN|1|2|B",
+    "ROUND_START|2|1|1,2",
+    "ELIM|3|1|2|1|2",
+    "ROUND_END|3|1|1|WIN",
+  ];
+  const messages = (...lines: string[]) =>
+    parse(log(...lines)).matches[0]!.problems.map((p) => p.message);
 
   it("reads a format 2 match without TOURNEY as a ranked match ending TIME", () => {
     const match = parse(log(gbr, header[1]!, ...round, "MATCH_END|4|TIME")).matches[0]!;
@@ -474,20 +544,27 @@ describe("parseLog: tourney lines", () => {
   });
 
   it("reports a MATCH_END that doesn't fit the kind of match, and keeps it", () => {
-    expect(messages(gbr, header[1]!, ...round, "MATCH_END|4|ROUNDS")).toEqual(['MATCH_END: "ROUNDS" ends a ranked match, expected TIME']);
-    const tourney = parse(log(gbr, "TOURNEY|1|000000000042|1", header[1]!, ...round, "MATCH_END|4|TIME")).matches[0]!;
+    expect(messages(gbr, header[1]!, ...round, "MATCH_END|4|ROUNDS")).toEqual([
+      'MATCH_END: "ROUNDS" ends a ranked match, expected TIME',
+    ]);
+    const tourney = parse(
+      log(gbr, "TOURNEY|1|000000000042|1", header[1]!, ...round, "MATCH_END|4|TIME"),
+    ).matches[0]!;
     expect(tourney.endResult).toBe("TIME");
-    expect(tourney.problems.map((p) => p.message)).toEqual(['MATCH_END: "TIME" ends a tourney match, expected ROUNDS']);
-  });
-
-  it("reports ROUNDS before round roundLimit", () => {
-    expect(messages(gbr, "TOURNEY|1|000000000042|3", header[1]!, ...round, "MATCH_END|4|ROUNDS")).toEqual([
-      "MATCH_END: ROUNDS after round 1, the roundLimit is 3",
+    expect(tourney.problems.map((p) => p.message)).toEqual([
+      'MATCH_END: "TIME" ends a tourney match, expected ROUNDS',
     ]);
   });
 
+  it("reports ROUNDS before round roundLimit", () => {
+    expect(
+      messages(gbr, "TOURNEY|1|000000000042|3", header[1]!, ...round, "MATCH_END|4|ROUNDS"),
+    ).toEqual(["MATCH_END: ROUNDS after round 1, the roundLimit is 3"]);
+  });
+
   it("still reads a TOURNEY line that's late or has bad fields, so the match is never taken for a ranked one", () => {
-    const match = parse(log(gbr, header[1]!, "TOURNEY|1|12ab|x", "TOURNEY|1|000000000042|3")).matches[0]!;
+    const match = parse(log(gbr, header[1]!, "TOURNEY|1|12ab|x", "TOURNEY|1|000000000042|3"))
+      .matches[0]!;
     expect(match.tourney).toEqual({ lobbyKey: "12ab", roundLimit: null });
     expect(match.problems.map((p) => p.message)).toEqual([
       "TOURNEY: after MATCH_START (read anyway)",

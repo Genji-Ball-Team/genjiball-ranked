@@ -32,8 +32,21 @@ const tune = {
 
 type State = "idle" | "playing" | "paused" | "over";
 type Palette = Record<"green" | "down" | "fg" | "soft" | "line" | "border" | "panel", string>;
-interface Spark { x: number; y: number; vx: number; vy: number; life: number; age: number; color: string }
-interface Pop { x: number; y: number; age: number; text: string }
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  age: number;
+  color: string;
+}
+interface Pop {
+  x: number;
+  y: number;
+  age: number;
+  text: string;
+}
 
 const bestKey = "lost:best";
 
@@ -57,7 +70,8 @@ function remember(value: number): void {
 }
 
 /** A colour from the tokens, see-through by `alpha` (canvas takes any CSS colour, `oklch()` too). */
-const fade = (color: string, alpha: number): string => `color-mix(in oklab, ${color} ${Math.round(alpha * 100)}%, transparent)`;
+const fade = (color: string, alpha: number): string =>
+  `color-mix(in oklab, ${color} ${Math.round(alpha * 100)}%, transparent)`;
 
 /** Sets up the game on the page's `#arena` and the score line above it. */
 export function playLost(): void {
@@ -85,7 +99,16 @@ export function playLost(): void {
   let onScreen = true;
 
   const player = { x: 0, y: 0, tx: 0, ty: 0, deflect: 0, cooldown: 0, swing: 0 };
-  const ball = { x: 0, y: 0, vx: 0, vy: 0, speed: 0, turn: 0, free: 0, trail: [] as { x: number; y: number }[] };
+  const ball = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    speed: 0,
+    turn: 0,
+    free: 0,
+    trail: [] as { x: number; y: number }[],
+  };
   const keys = new Set<string>();
   let sparks: Spark[] = [];
   let pops: Pop[] = [];
@@ -97,7 +120,15 @@ export function playLost(): void {
   function readColors(): void {
     const css = getComputedStyle(document.documentElement);
     const get = (name: string) => css.getPropertyValue(`--${name}`).trim();
-    colors = { green: get("green"), down: get("down"), fg: get("fg"), soft: get("soft"), line: get("line"), border: get("border"), panel: get("panel") };
+    colors = {
+      green: get("green"),
+      down: get("down"),
+      fg: get("fg"),
+      soft: get("soft"),
+      line: get("line"),
+      border: get("border"),
+      panel: get("panel"),
+    };
   }
 
   function resize(): void {
@@ -190,7 +221,16 @@ export function playLost(): void {
     }
     const said = `Eliminated. ${deflects} ${deflects === 1 ? "deflect" : "deflects"}.`;
     // Let the burst play out before the card covers it.
-    setTimeout(() => show(said, record && deflects > 0 ? "New best!" : `Best: ${best}`, "Play again", record && deflects > 0), 650);
+    setTimeout(
+      () =>
+        show(
+          said,
+          record && deflects > 0 ? "New best!" : `Best: ${best}`,
+          "Play again",
+          record && deflects > 0,
+        ),
+      650,
+    );
     run();
   }
 
@@ -214,7 +254,15 @@ export function playLost(): void {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = speed * (0.25 + Math.random() * 0.75);
-      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.4 + Math.random() * 0.5, age: 0, color });
+      sparks.push({
+        x,
+        y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        life: 0.4 + Math.random() * 0.5,
+        age: 0,
+        color,
+      });
     }
   }
 
@@ -433,7 +481,13 @@ export function playLost(): void {
         c.strokeStyle = colors.border;
         c.lineWidth = 3;
         c.beginPath();
-        c.arc(player.x, player.y, r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - player.cooldown / tune.deflectCooldown));
+        c.arc(
+          player.x,
+          player.y,
+          r + 6,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * (1 - player.cooldown / tune.deflectCooldown),
+        );
         c.stroke();
       }
     }
@@ -483,7 +537,11 @@ export function playLost(): void {
     if (state === "playing") update(dt);
     else if (state === "idle" && !calm()) idle(dt);
     draw(dt);
-    if (onScreen && !document.hidden && (state === "playing" || (state === "idle" && !calm()) || sparks.length || shake || flash)) {
+    if (
+      onScreen &&
+      !document.hidden &&
+      (state === "playing" || (state === "idle" && !calm()) || sparks.length || shake || flash)
+    ) {
       frame = requestAnimationFrame(tick);
     }
   }

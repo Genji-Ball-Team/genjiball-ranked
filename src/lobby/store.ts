@@ -30,7 +30,8 @@ export interface Heartbeat {
   tooSoonAfter: string;
 }
 
-const returning = "RETURNING region, name, players, names, opened_at AS openedAt, seen_at AS seenAt";
+const returning =
+  "RETURNING region, name, players, names, opened_at AS openedAt, seen_at AS seenAt";
 
 /** `names` is stored as JSON text. */
 type Stored<T extends { names: string[] | null }> = Omit<T, "names"> & { names: string | null };
@@ -49,7 +50,10 @@ const parsed = <T extends { names: string[] | null }>(row: Stored<T>): T =>
  * or too soon) does the upsert run, which opens a new lobby (`opened_at` starts again) unless it's
  * too soon.
  */
-export async function upsertLobby(db: D1Database, h: Heartbeat): Promise<{ lobby: LiveLobby | null; rowsWritten: number }> {
+export async function upsertLobby(
+  db: D1Database,
+  h: Heartbeat,
+): Promise<{ lobby: LiveLobby | null; rowsWritten: number }> {
   const names = h.names === null ? null : JSON.stringify(h.names);
   const refreshed = await db
     .prepare(
@@ -59,7 +63,8 @@ export async function upsertLobby(db: D1Database, h: Heartbeat): Promise<{ lobby
     )
     .bind(h.hostId, h.region, h.name, h.players, h.now, h.staleBefore, h.tooSoonAfter, names)
     .run<Stored<LiveLobby>>();
-  if (refreshed.results.length) return { lobby: parsed(refreshed.results[0]!), rowsWritten: refreshed.meta.rows_written };
+  if (refreshed.results.length)
+    return { lobby: parsed(refreshed.results[0]!), rowsWritten: refreshed.meta.rows_written };
   const opened = await db
     .prepare(
       `INSERT INTO live_lobbies (host_id, region, name, players, opened_at, seen_at, names)
@@ -73,7 +78,10 @@ export async function upsertLobby(db: D1Database, h: Heartbeat): Promise<{ lobby
     .bind(h.hostId, h.region, h.name, h.players, h.now, h.tooSoonAfter, names)
     .run<Stored<LiveLobby>>();
   const lobby = opened.results[0];
-  return { lobby: lobby ? parsed(lobby) : null, rowsWritten: refreshed.meta.rows_written + opened.meta.rows_written };
+  return {
+    lobby: lobby ? parsed(lobby) : null,
+    rowsWritten: refreshed.meta.rows_written + opened.meta.rows_written,
+  };
 }
 
 /** Closes the host's lobby, keeping the row. Whether one was open (stale or not). */
@@ -90,7 +98,10 @@ export async function closeLobby(db: D1Database, hostId: number, now: string): P
  * aren't listed, and are past the rate limit's window. How many.
  */
 export async function deleteStaleLobbies(db: D1Database, staleBefore: string): Promise<number> {
-  const { meta } = await db.prepare("DELETE FROM live_lobbies WHERE coalesce(closed_at, seen_at) <= ?").bind(staleBefore).run();
+  const { meta } = await db
+    .prepare("DELETE FROM live_lobbies WHERE coalesce(closed_at, seen_at) <= ?")
+    .bind(staleBefore)
+    .run();
   return meta.changes;
 }
 
@@ -104,7 +115,11 @@ export interface LiveLobbyRow {
 }
 
 /** The region's open lobbies seen after `staleBefore`, longest open first. A revoked host's aren't listed. */
-export async function listLiveLobbies(db: D1Database, region: string, staleBefore: string): Promise<LiveLobbyRow[]> {
+export async function listLiveLobbies(
+  db: D1Database,
+  region: string,
+  staleBefore: string,
+): Promise<LiveLobbyRow[]> {
   const { results } = await db
     .prepare(
       `SELECT h.name AS hostName, l.name, l.players, l.names, l.opened_at AS openedAt, l.seen_at AS seenAt

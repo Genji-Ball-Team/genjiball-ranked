@@ -8,7 +8,14 @@ import * as sheet from "./sheet";
 import * as spotlight from "./spotlight";
 import type { ShareCard } from "./types";
 
-type Draw<T, P extends string> = (ctx: CanvasRenderingContext2D, W: number, H: number, card: T, tall: boolean, on: Show<P>) => void;
+type Draw<T, P extends string> = (
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  card: T,
+  tall: boolean,
+  on: Show<P>,
+) => void;
 
 interface Style {
   label: string;
@@ -26,10 +33,17 @@ export const styles = {
 } satisfies Record<string, Style>;
 
 export type StyleName = keyof typeof styles;
-export const isStyle = (value: string | null | undefined): value is StyleName => value != null && Object.hasOwn(styles, value);
+export const isStyle = (value: string | null | undefined): value is StyleName =>
+  value != null && Object.hasOwn(styles, value);
 
 /** Draws `card` in `style` with the `picked` parts onto the canvas, which is the size's width and height. */
-export function drawCard(ctx: CanvasRenderingContext2D, style: StyleName, card: ShareCard, tall: boolean, picked: readonly string[]): void {
+export function drawCard(
+  ctx: CanvasRenderingContext2D,
+  style: StyleName,
+  card: ShareCard,
+  tall: boolean,
+  picked: readonly string[],
+): void {
   const { width: W, height: H } = ctx.canvas;
   const s: Style = styles[style];
   if (card.kind === "player") s.playerCard(ctx, W, H, card, tall, showFor(card, picked));

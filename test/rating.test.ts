@@ -19,7 +19,11 @@ import {
 
 const config = defaults;
 
-function match(id: number, rounds: number[][], playedAt = `2026-10-${String(id).padStart(2, "0")}T20:00:00Z`): RatingMatch {
+function match(
+  id: number,
+  rounds: number[][],
+  playedAt = `2026-10-${String(id).padStart(2, "0")}T20:00:00Z`,
+): RatingMatch {
   return { id, playedAt, rounds };
 }
 
@@ -70,7 +74,19 @@ describe("rateRound", () => {
   });
 
   it("carries a win streak from one match to the next, in play order", () => {
-    const { ratings } = recompute([match(2, [[1, 2], [1, 2]]), match(1, [[2, 1], [1, 2]])], config);
+    const { ratings } = recompute(
+      [
+        match(2, [
+          [1, 2],
+          [1, 2],
+        ]),
+        match(1, [
+          [2, 1],
+          [1, 2],
+        ]),
+      ],
+      config,
+    );
     expect(ratings.get(1)).toMatchObject({ streak: 3, bestStreak: 3 });
     expect(ratings.get(2)).toMatchObject({ streak: 0, bestStreak: 1 });
   });
@@ -116,7 +132,9 @@ describe("rateRound", () => {
     expect(ratings.get(1)!.sigma).toBeLessThan(config.ratingSigma / 2);
     const mu = ratings.get(1)!.mu;
     rateRound(ratings, [1, 2, 3], config);
-    expect(displayRating(ratings.get(1)!, config) - displayRating({ mu }, config)).toBeLessThanOrEqual(2);
+    expect(
+      displayRating(ratings.get(1)!, config) - displayRating({ mu }, config),
+    ).toBeLessThanOrEqual(2);
   });
 
   it("doesn't rate a round with fewer than two players or a player listed twice", () => {
@@ -173,10 +191,18 @@ describe("stability", () => {
     const ratings: Ratings = new Map();
     const next = random(3);
     // Each round, a player finishes by skill plus a lot of luck: player 1 is a bit better than 2, 2 than 3.
-    const skill = new Map([[1, 0.3], [2, 0], [3, -0.3]]);
+    const skill = new Map([
+      [1, 0.3],
+      [2, 0],
+      [3, -0.3],
+    ]);
     for (let round = 0; round < 1000; round++) {
       const performance = new Map([1, 2, 3].map((id) => [id, skill.get(id)! + next()]));
-      rateRound(ratings, [1, 2, 3].sort((a, b) => performance.get(b)! - performance.get(a)!), config);
+      rateRound(
+        ratings,
+        [1, 2, 3].sort((a, b) => performance.get(b)! - performance.get(a)!),
+        config,
+      );
     }
     expect(ratings.get(1)!.mu).toBeGreaterThan(ratings.get(2)!.mu);
     expect(ratings.get(2)!.mu).toBeGreaterThan(ratings.get(3)!.mu);
@@ -219,7 +245,8 @@ describe("rateMatch", () => {
 describe("new players", () => {
   const before = "2026-10-01T20:00:00Z";
   const after = "2026-11-01T20:00:00Z";
-  const lowerMu = config.ratingMu + (config.ratingNewPlayerStart - config.displayCenter) / config.displayScale;
+  const lowerMu =
+    config.ratingMu + (config.ratingNewPlayerStart - config.displayCenter) / config.displayScale;
 
   it("start at ratingMu before ratingNewPlayerStartFrom and at ratingNewPlayerStart from it on", () => {
     expect(newRating(config).mu).toBe(config.ratingMu);
@@ -244,7 +271,8 @@ describe("new players", () => {
       rateMatch(ratings, match(2, [[3, 2]], after), cfg);
       return { veteran, ratings };
     };
-    const on = play(config), was = play(off);
+    const on = play(config),
+      was = play(off);
     expect(on.veteran).toEqual(was.veteran);
     // Player 3 is new and wins: from the lower start, so they end under where they would have.
     expect(on.ratings.get(3)!.mu).toBeGreaterThan(lowerMu);
@@ -257,7 +285,11 @@ describe("new players", () => {
     expect(regionRatingConfig(config, "eu")).toBe(config);
     expect(regionRatingConfig(config, "toString")).toBe(config);
     const na = regionRatingConfig(config, "na");
-    expect(na).toEqual({ ...config, ratingNewPlayerStart: 1000, ratingRoundLossCapFrom: "2000-01-01T00:00:00Z" });
+    expect(na).toEqual({
+      ...config,
+      ratingNewPlayerStart: 1000,
+      ratingRoundLossCapFrom: "2000-01-01T00:00:00Z",
+    });
     // From the switch on an NA newcomer starts at mu = ratingMu (1000 shown), as everyone did before it.
     expect(newRating(na, after).mu).toBe(config.ratingMu);
     expect(displayRating(newRating(na, after), na)).toBe(config.displayCenter);
@@ -266,20 +298,41 @@ describe("new players", () => {
   });
 
   it("leave a recompute of the matches before the switch exactly as it was without it", () => {
-    const old = [match(1, [[1, 2, 3], [3, 2, 1]], before), match(2, [[2, 3, 4]], "2026-10-02T20:00:00Z")];
+    const old = [
+      match(
+        1,
+        [
+          [1, 2, 3],
+          [3, 2, 1],
+        ],
+        before,
+      ),
+      match(2, [[2, 3, 4]], "2026-10-02T20:00:00Z"),
+    ];
     const off = { ...config, ratingNewPlayerStart: config.displayCenter };
     expect(recompute(old, config)).toEqual(recompute(old, off));
     const withNew = recompute([...old, match(3, [[5, 1]], after)], config);
     expect(withNew.ratings.get(5)!.mu).toBeLessThan(config.ratingMu);
-    expect(withNew.history.filter((entry) => entry.matchId !== 3)).toEqual(recompute(old, config).history);
+    expect(withNew.history.filter((entry) => entry.matchId !== 3)).toEqual(
+      recompute(old, config).history,
+    );
   });
 });
 
 describe("recompute", () => {
   const matches = [
-    match(1, [[1, 2, 3, 4], [2, 1, 4, 3]]),
-    match(2, [[3, 4, 1], [4, 3, 1]]),
-    match(3, [[1, 3, 2, 5], [5, 1, 3, 2]]),
+    match(1, [
+      [1, 2, 3, 4],
+      [2, 1, 4, 3],
+    ]),
+    match(2, [
+      [3, 4, 1],
+      [4, 3, 1],
+    ]),
+    match(3, [
+      [1, 3, 2, 5],
+      [5, 1, 3, 2],
+    ]),
     match(4, [[2, 5, 4]]),
   ];
 
@@ -299,15 +352,22 @@ describe("recompute", () => {
   it("orders by playedAt, then id", () => {
     const early = match(9, [[1, 2]], "2026-09-01T00:00:00Z");
     const late = match(1, [[2, 1]], "2026-11-01T00:00:00Z");
-    expect(recompute([late, early], config).history.map((entry) => entry.matchId)).toEqual([9, 9, 1, 1]);
+    expect(recompute([late, early], config).history.map((entry) => entry.matchId)).toEqual([
+      9, 9, 1, 1,
+    ]);
     const tieA = match(5, [[1, 2]], "2026-10-10T00:00:00Z");
     const tieB = match(4, [[2, 1]], "2026-10-10T00:00:00Z");
-    expect(recompute([tieA, tieB], config).history.map((entry) => entry.matchId)).toEqual([4, 4, 5, 5]);
+    expect(recompute([tieA, tieB], config).history.map((entry) => entry.matchId)).toEqual([
+      4, 4, 5, 5,
+    ]);
   });
 
   it("after a void, is as if the match was never played", () => {
     const all = recompute(matches, config);
-    const voided = recompute(matches.filter((m) => m.id !== 2), config);
+    const voided = recompute(
+      matches.filter((m) => m.id !== 2),
+      config,
+    );
     expect(voided).toEqual(recompute([matches[0]!, matches[2]!, matches[3]!], config));
     expect(voided.ratings.get(4)).not.toEqual(all.ratings.get(4));
     expect(voided.history.some((entry) => entry.matchId === 2)).toBe(false);
@@ -318,18 +378,24 @@ describe("recompute", () => {
     const legacy = match(100, [[4, 3, 2, 1]], "2025-01-01T00:00:00Z");
     const withLegacy = recompute([...matches, legacy], config);
     expect(withLegacy.history[0]).toMatchObject({ matchId: 100 });
-    expect(withLegacy.ratings.get(4)!.rounds).toBe(recompute(matches, config).ratings.get(4)!.rounds + 1);
+    expect(withLegacy.ratings.get(4)!.rounds).toBe(
+      recompute(matches, config).ratings.get(4)!.rounds + 1,
+    );
   });
 });
 
 describe("displayRating", () => {
   it("is displayCenter for a new player and displayScale per point of mu above it", () => {
     expect(displayRating({ mu: config.ratingMu }, config)).toBe(config.displayCenter);
-    expect(displayRating({ mu: config.ratingMu + 2 }, config)).toBe(config.displayCenter + 2 * config.displayScale);
+    expect(displayRating({ mu: config.ratingMu + 2 }, config)).toBe(
+      config.displayCenter + 2 * config.displayScale,
+    );
   });
 
   it("rounds", () => {
-    expect(displayRating({ mu: config.ratingMu + 1.01 / config.displayScale }, config)).toBe(config.displayCenter + 1);
+    expect(displayRating({ mu: config.ratingMu + 1.01 / config.displayScale }, config)).toBe(
+      config.displayCenter + 1,
+    );
   });
 
   it("follows mu alone, so a shrinking sigma doesn't lift anyone", () => {
@@ -342,7 +408,10 @@ describe("displayRating", () => {
     const at = (mu: number) => displayRating({ mu }, config);
     const room = config.displayCenter - config.displayFloor;
     // Just below the center it falls as fast as it rises above it...
-    expect(config.displayCenter - at(config.ratingMu - 0.1)).toBeCloseTo(0.1 * config.displayScale, -1);
+    expect(config.displayCenter - at(config.ratingMu - 0.1)).toBeCloseTo(
+      0.1 * config.displayScale,
+      -1,
+    );
     // ...but it flattens out: further down, a whole point of mu costs a small fraction of that.
     expect(at(config.ratingMu - 4) - at(config.ratingMu - 5)).toBeLessThan(config.displayScale / 5);
     expect(at(config.ratingMu - 3)).toBeGreaterThan(config.displayFloor);
@@ -373,13 +442,17 @@ describe("display scale after displayScaleAfterFrom", () => {
     expect(base.scaleBaseMu).toBeNull();
     const shownBefore = displayRating(base, config);
 
-    const [entry] = rateMatch(ratings, match(2, [[1, 2, 3]], after), config).filter((e) => e.playerId === 1);
+    const [entry] = rateMatch(ratings, match(2, [[1, 2, 3]], after), config).filter(
+      (e) => e.playerId === 1,
+    );
     const now = ratings.get(1)!;
     expect(now.scaleBaseMu).toBe(base.mu);
     expect(entry!.scaleBaseMu).toBe(base.mu);
     // Their start in the match shows exactly as before; only the change since is at 75.
     expect(displayRating({ mu: base.mu, scaleBaseMu: base.mu }, config)).toBe(shownBefore);
-    expect(entry!.display).toBe(Math.round(shownBefore + config.displayScaleAfter * (now.mu - base.mu)));
+    expect(entry!.display).toBe(
+      Math.round(shownBefore + config.displayScaleAfter * (now.mu - base.mu)),
+    );
     // Later matches keep the same base.
     rateMatch(ratings, match(3, [[2, 1, 3]], "2026-11-02T20:00:00Z"), config);
     expect(ratings.get(1)!.scaleBaseMu).toBe(base.mu);
@@ -404,21 +477,39 @@ describe("display scale after displayScaleAfterFrom", () => {
     const start = { ...newRating(config), mu: 35, scaleBaseMu: 33 };
     const rating = { ...start, mu: 45 };
     capChange(rating, start, config.ratingMatchMaxChange, config.ratingMatchMaxChange, config);
-    expect(displayRating(rating, config) - displayRating(start, config)).toBe(config.ratingMatchMaxChange);
+    expect(displayRating(rating, config) - displayRating(start, config)).toBe(
+      config.ratingMatchMaxChange,
+    );
     // A player under the center too: the curve is the same, on the new straight number.
     const low = { ...newRating(config), mu: 22, scaleBaseMu: 22.14 };
     const up = { ...low, mu: 30 };
     capChange(up, low, config.ratingMatchMaxChange, config.ratingMatchMaxChange, config);
-    expect(displayRating(up, config) - displayRating(low, config)).toBe(config.ratingMatchMaxChange);
+    expect(displayRating(up, config) - displayRating(low, config)).toBe(
+      config.ratingMatchMaxChange,
+    );
   });
 
   it("changes nothing when displayScaleAfter is displayScale", () => {
     const same = { ...config, displayScaleAfter: config.displayScale };
     const ratings: Ratings = new Map();
     rateMatch(ratings, match(1, [[1, 2, 3]], before), same);
-    rateMatch(ratings, match(2, [[3, 1, 2], [1, 2, 3]], after), same);
-    for (const rating of ratings.values()) expect(displayRating(rating, same)).toBe(displayRating({ mu: rating.mu }, same));
-    expect(straight(displayRating({ mu: 30, scaleBaseMu: 28 }, same))).toBe(5 * config.displayScale);
+    rateMatch(
+      ratings,
+      match(
+        2,
+        [
+          [3, 1, 2],
+          [1, 2, 3],
+        ],
+        after,
+      ),
+      same,
+    );
+    for (const rating of ratings.values())
+      expect(displayRating(rating, same)).toBe(displayRating({ mu: rating.mu }, same));
+    expect(straight(displayRating({ mu: 30, scaleBaseMu: 28 }, same))).toBe(
+      5 * config.displayScale,
+    );
   });
 });
 
@@ -457,7 +548,9 @@ describe("the per-match cap", () => {
 
   it("holds everyone to ratingMatchMaxChange either way in a normal match", () => {
     const capped = { ...config, ratingMatchMaxChange: 50 };
-    const ratings: Ratings = new Map([1, 2, 3, 4].map((id) => [id, { ...newRating(capped), mu: 40 }]));
+    const ratings: Ratings = new Map(
+      [1, 2, 3, 4].map((id) => [id, { ...newRating(capped), mu: 40 }]),
+    );
     const start = displayRating(ratings.get(1)!, capped);
     rateMatch(ratings, match(1, rounds), capped);
     const moved = (id: number) => displayRating(ratings.get(id)!, capped) - start;
@@ -505,7 +598,8 @@ describe("the per-round loss cap", () => {
 
   it("leaves a loss within the cap alone", () => {
     const even = (): Ratings => new Map([1, 2, 3, 4].map((id) => [id, newRating(config)]));
-    const capped = even(), uncapped = even();
+    const capped = even(),
+      uncapped = even();
     rateRound(capped, [1, 2, 3, 4], config, after);
     rateRound(uncapped, [1, 2, 3, 4], off, after);
     expect(capped).toEqual(uncapped);
@@ -513,7 +607,8 @@ describe("the per-round loss cap", () => {
 
   it("is off before ratingRoundLossCapFrom and with no playedAt", () => {
     for (const playedAt of [before, undefined]) {
-      const capped = lobby(), uncapped = lobby();
+      const capped = lobby(),
+        uncapped = lobby();
       rateRound(capped, order, config, playedAt);
       rateRound(uncapped, order, off, playedAt);
       expect(capped).toEqual(uncapped);
@@ -522,15 +617,22 @@ describe("the per-round loss cap", () => {
 
   it("is on for every NA match", () => {
     const na = regionRatingConfig(config, "na");
-    const capped = lobby(), uncapped = lobby();
+    const capped = lobby(),
+      uncapped = lobby();
     rateRound(capped, order, na, "2026-10-01T00:00:00Z");
     rateRound(uncapped, order, { ...na, ratingRoundLossCap: 0 }, "2026-10-01T00:00:00Z");
     expect(capped.get(1)!.mu).toBeGreaterThan(uncapped.get(1)!.mu);
   });
 
   it("doesn't touch duels", () => {
-    const duel: RatingMatch = { id: 1, playedAt: after, rounds: [], duel: { winner: 2, loser: 1, winnerScore: 15, loserScore: 0, rated: true } };
-    const capped = lobby(), uncapped = lobby();
+    const duel: RatingMatch = {
+      id: 1,
+      playedAt: after,
+      rounds: [],
+      duel: { winner: 2, loser: 1, winnerScore: 15, loserScore: 0, rated: true },
+    };
+    const capped = lobby(),
+      uncapped = lobby();
     rateMatch(capped, duel, config);
     rateMatch(uncapped, duel, off);
     expect(capped).toEqual(uncapped);
@@ -543,17 +645,38 @@ describe("tournaments", () => {
     tournament: true,
     kills: new Map(Object.entries(kills).map(([id, n]) => [Number(id), n])),
   });
-  const at = (display: number, sigma = 2.5) => ({ ...newRating(config), mu: config.ratingMu + (display - config.displayCenter) / config.displayScale, sigma });
-  const change = (ratings: Ratings, id: number, from: number) => displayRating(ratings.get(id)!, config) - from;
+  const at = (display: number, sigma = 2.5) => ({
+    ...newRating(config),
+    mu: config.ratingMu + (display - config.displayCenter) / config.displayScale,
+    sigma,
+  });
+  const change = (ratings: Ratings, id: number, from: number) =>
+    displayRating(ratings.get(id)!, config) - from;
 
   it("worth more per win in a bigger lobby", () => {
-    expect([4, 5, 6, 7, 8, 10, 12].map((n) => tournamentWinValue(n, config))).toEqual([5, 7, 9, 11, 14, 19, 25]);
+    expect([4, 5, 6, 7, 8, 10, 12].map((n) => tournamentWinValue(n, config))).toEqual([
+      5, 7, 9, 11, 14, 19, 25,
+    ]);
   });
 
   it("rank the standings by wins × win value + kills, a leaver keeping what they had", () => {
     // 3 plays the first two rounds only and wins both; 4 players at the start, so a win is worth 5.
-    const rounds = [[3, 1, 2, 4], [3, 2, 1, 4], [1, 2, 4], [2, 1, 4], [1, 4, 2]];
-    const standings = tournamentStandings(rounds, new Map([[1, 2], [2, 9], [3, 1]]), config);
+    const rounds = [
+      [3, 1, 2, 4],
+      [3, 2, 1, 4],
+      [1, 2, 4],
+      [2, 1, 4],
+      [1, 4, 2],
+    ];
+    const standings = tournamentStandings(
+      rounds,
+      new Map([
+        [1, 2],
+        [2, 9],
+        [3, 1],
+      ]),
+      config,
+    );
     expect(standings).toEqual([
       { playerId: 2, wins: 1, kills: 9, score: 14 },
       { playerId: 1, wins: 2, kills: 2, score: 12 },
@@ -582,7 +705,13 @@ describe("tournaments", () => {
     const rounds = [[1, 2, 3, 4]];
     const once: Ratings = new Map([1, 2, 3, 4].map((id) => [id, at(1500)]));
     const twice: Ratings = new Map([1, 2, 3, 4].map((id) => [id, at(1500)]));
-    const plain = { ...config, tournamentWinnerBonus: 0, tournamentMaxGain: Infinity, tournamentMaxLoss: Infinity, tournamentMaxLossBands: [] };
+    const plain = {
+      ...config,
+      tournamentWinnerBonus: 0,
+      tournamentMaxGain: Infinity,
+      tournamentMaxLoss: Infinity,
+      tournamentMaxLossBands: [],
+    };
     rateMatch(once, tourney(rounds), { ...plain, tournamentBonusWeight: 1 });
     rateMatch(twice, tourney(rounds), { ...plain, tournamentBonusWeight: 2 });
     const roundsOnly: Ratings = new Map([1, 2, 3, 4].map((id) => [id, at(1500)]));
@@ -594,11 +723,22 @@ describe("tournaments", () => {
   });
 
   it("caps losses by the rating before: 50 under 1300, 75 under 1600, 100 from 1600", () => {
-    expect([900, 1299, 1300, 1599, 1600, 1900, 2500].map((d) => tournamentMaxLoss(d, config))).toEqual([50, 50, 75, 75, 100, 100, 100]);
+    expect(
+      [900, 1299, 1300, 1599, 1600, 1900, 2500].map((d) => tournamentMaxLoss(d, config)),
+    ).toEqual([50, 50, 75, 75, 100, 100, 100]);
     // Everyone far stronger than 1 and finishing last in every round loses past their cap.
     const rounds = Array.from({ length: 30 }, () => [1, 2, 3, 4]);
-    for (const [start, cap] of [[1250, 50], [1500, 75], [2000, 100]] as const) {
-      const ratings: Ratings = new Map([[1, at(start - 600, 6)], [2, at(start)], [3, at(start)], [4, at(start)]]);
+    for (const [start, cap] of [
+      [1250, 50],
+      [1500, 75],
+      [2000, 100],
+    ] as const) {
+      const ratings: Ratings = new Map([
+        [1, at(start - 600, 6)],
+        [2, at(start)],
+        [3, at(start)],
+        [4, at(start)],
+      ]);
       rateMatch(ratings, tourney(rounds), config);
       expect(change(ratings, 4, start)).toBe(-cap);
     }
@@ -606,7 +746,12 @@ describe("tournaments", () => {
 
   it("caps gains at 250, then adds the winner's 50", () => {
     const rounds = Array.from({ length: 30 }, () => [1, 2, 3, 4]);
-    const ratings: Ratings = new Map([[1, at(1100, 6)], [2, at(2200)], [3, at(2200)], [4, at(2200)]]);
+    const ratings: Ratings = new Map([
+      [1, at(1100, 6)],
+      [2, at(2200)],
+      [3, at(2200)],
+      [4, at(2200)],
+    ]);
     rateMatch(ratings, tourney(rounds), config);
     expect(change(ratings, 1, 1100)).toBe(config.tournamentMaxGain + config.tournamentWinnerBonus);
   });
@@ -614,11 +759,15 @@ describe("tournaments", () => {
   it("gives the winner's bonus to everyone tied first, below the center too", () => {
     const ratings: Ratings = new Map([1, 2, 3].map((id) => [id, at(950)]));
     const without: Ratings = new Map([1, 2, 3].map((id) => [id, at(950)]));
-    const rounds = [[1, 2, 3], [2, 1, 3]];
+    const rounds = [
+      [1, 2, 3],
+      [2, 1, 3],
+    ];
     rateMatch(ratings, tourney(rounds), config);
     rateMatch(without, tourney(rounds), { ...config, tournamentWinnerBonus: 0 });
     for (const id of [1, 2]) {
-      const gained = displayRating(ratings.get(id)!, config) - displayRating(without.get(id)!, config);
+      const gained =
+        displayRating(ratings.get(id)!, config) - displayRating(without.get(id)!, config);
       expect(Math.abs(gained - config.tournamentWinnerBonus)).toBeLessThanOrEqual(1);
     }
     expect(ratings.get(3)!.mu).toBe(without.get(3)!.mu);
@@ -646,21 +795,45 @@ describe("tournaments", () => {
       [32, 27.54281270534727, 2.4486893799249367, 13],
     ];
     const placings = [
-      "465 321 1738 429 660 596 32", "660 321 1738 596 32 429 465", "465 596 429 321 1738 660 32",
-      "465 321 1738 660 596 429 32", "596 660 321 465 429 1738 32", "1738 596 321 660 465 32 429",
-      "596 429 660 465 321 32 1738", "596 660 32 1738 321 429 465", "465 660 1738 32 321 429 596",
-      "1738 465 660 596 321 429 32", "465 429 596 32 321 1738 660", "596 660 1738 465 429 32 321",
-      "465 660 429 321 1738 596 32", "465 1738 596 429 32 660 321", "660 1738 32 429 465 321 596",
-      "465 660 596 32 429 321 1738", "321 465 660 1738 429 596 32", "465 596 321 32 660 1738 429",
-      "660 465 429 1738 32 596 321", "32 596 1738 321 465 429 660", "660 596 465 32 321 429 1738",
-      "596 660 321 32 429 1738 465", "429 1738 596 465 660 321 32", "596 429 32 660 321 465 1738",
-      "321 596 32 1738 429 465 660", "465 321 596 429 32 660 1738", "1738 429 32 596 660 321 465",
-      "321 1738 429 660 32 596 465", "321 465 429 660 32 596 1738", "596 321 429 1738 32 465 660",
+      "465 321 1738 429 660 596 32",
+      "660 321 1738 596 32 429 465",
+      "465 596 429 321 1738 660 32",
+      "465 321 1738 660 596 429 32",
+      "596 660 321 465 429 1738 32",
+      "1738 596 321 660 465 32 429",
+      "596 429 660 465 321 32 1738",
+      "596 660 32 1738 321 429 465",
+      "465 660 1738 32 321 429 596",
+      "1738 465 660 596 321 429 32",
+      "465 429 596 32 321 1738 660",
+      "596 660 1738 465 429 32 321",
+      "465 660 429 321 1738 596 32",
+      "465 1738 596 429 32 660 321",
+      "660 1738 32 429 465 321 596",
+      "465 660 596 32 429 321 1738",
+      "321 465 660 1738 429 596 32",
+      "465 596 321 32 660 1738 429",
+      "660 465 429 1738 32 596 321",
+      "32 596 1738 321 465 429 660",
+      "660 596 465 32 321 429 1738",
+      "596 660 321 32 429 1738 465",
+      "429 1738 596 465 660 321 32",
+      "596 429 32 660 321 465 1738",
+      "321 596 32 1738 429 465 660",
+      "465 321 596 429 32 660 1738",
+      "1738 429 32 596 660 321 465",
+      "321 1738 429 660 32 596 465",
+      "321 465 429 660 32 596 1738",
+      "596 321 429 1738 32 465 660",
     ].map((round) => round.split(" ").map(Number));
-    const ratings: Ratings = new Map(before.map(([id, mu, sigma]) => [id, { ...newRating(config), mu, sigma }]));
+    const ratings: Ratings = new Map(
+      before.map(([id, mu, sigma]) => [id, { ...newRating(config), mu, sigma }]),
+    );
     const starts = new Map(before.map(([id]) => [id, displayRating(ratings.get(id)!, config)]));
     const kills = Object.fromEntries(before.map(([id, , , k]) => [id, k]));
     rateMatch(ratings, tourney(placings, kills), config);
-    expect(before.map(([id]) => change(ratings, id, starts.get(id)!))).toEqual([7, 75, 36, 132, -38, -56, -50]);
+    expect(before.map(([id]) => change(ratings, id, starts.get(id)!))).toEqual([
+      7, 75, 36, 132, -38, -56, -50,
+    ]);
   });
 });

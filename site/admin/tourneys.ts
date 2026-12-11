@@ -1,11 +1,39 @@
 // Tourneys: the list, a tourney's page with its lobbies (host, match, screenshot, verify) and sign-ups.
 import { site } from "../lib/site";
 import { h, count, localInput, longTime, time } from "./dom";
-import { api, app, currentRoute, hosts, post, regionLabel, regionOptions, setQuery, staleNote } from "./state";
+import {
+  api,
+  app,
+  currentRoute,
+  hosts,
+  post,
+  regionLabel,
+  regionOptions,
+  setQuery,
+  staleNote,
+} from "./state";
 import type { AdminTourney, Lobby, Signup } from "./types";
 import {
-  ask, btn, chip, confirmAction, crumb, empty, head, lede, lightbox, matchPreview, notFound, notify, playerPicker, run, section, seg, statusChip,
-  table, type FieldSpec, type View,
+  ask,
+  btn,
+  chip,
+  confirmAction,
+  crumb,
+  empty,
+  head,
+  lede,
+  lightbox,
+  matchPreview,
+  notFound,
+  notify,
+  playerPicker,
+  run,
+  section,
+  seg,
+  statusChip,
+  table,
+  type FieldSpec,
+  type View,
 } from "./ui";
 
 // A done tourney's lobbies stop showing jobs this many days after it started: old screenshots expire.
@@ -16,15 +44,19 @@ export function tourneyTodos(t: AdminTourney): { text: string }[] {
   if (t.status === "cancelled") return [];
   const todos: { text: string }[] = [];
   const started = t.status === "live" || t.status === "done";
-  if (t.status === "done" && Date.now() - Date.parse(t.startsAt) > doneTourneyJobDays * 86400000) return [];
+  if (t.status === "done" && Date.now() - Date.parse(t.startsAt) > doneTourneyJobDays * 86400000)
+    return [];
   if (!t.lobbies.length) todos.push({ text: "No lobbies yet" });
   const over = t.signups.count - t.capacity;
-  if (t.status !== "done" && over > 0 && t.lobbies.length) todos.push({ text: `${count(over, "sign-up", "sign-ups")} over capacity: add a lobby` });
+  if (t.status !== "done" && over > 0 && t.lobbies.length)
+    todos.push({ text: `${count(over, "sign-up", "sign-ups")} over capacity: add a lobby` });
   for (const l of t.lobbies) {
     if (t.status !== "done" && !l.hostId) todos.push({ text: `${l.label} has no host` });
     if (started && !l.matchId) todos.push({ text: `${l.label} needs its match` });
-    if (l.matchId && !l.screenshotKey && !l.verifiedAt && !l.screenshotExpiredAt) todos.push({ text: `${l.label} needs a screenshot` });
-    if (l.matchId && l.screenshotKey && !l.verifiedAt) todos.push({ text: `${l.label} is ready to verify` });
+    if (l.matchId && !l.screenshotKey && !l.verifiedAt && !l.screenshotExpiredAt)
+      todos.push({ text: `${l.label} needs a screenshot` });
+    if (l.matchId && l.screenshotKey && !l.verifiedAt)
+      todos.push({ text: `${l.label} is ready to verify` });
   }
   return todos;
 }
@@ -32,7 +64,14 @@ export function tourneyTodos(t: AdminTourney): { text: string }[] {
 function tourneyFields(t: AdminTourney | null = null): FieldSpec[] {
   return [
     { name: "name", label: "Name", required: true, maxlength: 200, value: t?.name },
-    { name: "region", label: "Region", type: "select", required: true, options: regionOptions(), value: t?.region ?? site.region },
+    {
+      name: "region",
+      label: "Region",
+      type: "select",
+      required: true,
+      options: regionOptions(),
+      value: t?.region ?? site.region,
+    },
     {
       name: "start",
       label: "Starts",
@@ -41,7 +80,14 @@ function tourneyFields(t: AdminTourney | null = null): FieldSpec[] {
       value: t ? localInput(t.startsAt) : "",
       hint: `In your time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`,
     },
-    { name: "notes", label: "Notes (optional)", type: "textarea", maxlength: 1000, value: t?.notes ?? "", placeholder: "Shown on the tourney's page" },
+    {
+      name: "notes",
+      label: "Notes (optional)",
+      type: "textarea",
+      maxlength: 1000,
+      value: t?.notes ?? "",
+      placeholder: "Shown on the tourney's page",
+    },
   ];
 }
 
@@ -56,7 +102,13 @@ async function newTourney(): Promise<void> {
     title: "Schedule a tourney",
     fields: tourneyFields(),
     ok: "Schedule",
-    submit: (v) => post<{ tourney: AdminTourney }>("tourneys", { name: v.name, region: v.region, startsAt: startsAt(v.start ?? ""), notes: v.notes }),
+    submit: (v) =>
+      post<{ tourney: AdminTourney }>("tourneys", {
+        name: v.name,
+        region: v.region,
+        startsAt: startsAt(v.start ?? ""),
+        notes: v.notes,
+      }),
   });
   if (res) {
     notify(`${res.tourney.name} is scheduled. Add its lobbies next.`);
@@ -72,10 +124,18 @@ export const tourneysView: View = async (view) => {
       "A lobby's match is a tourney match: it counts more on the leaderboard. After it's played, upload the host's screenshot of the final standings and verify it against the standings.",
     ),
   );
-  const upcoming = tourneys.filter((t) => t.status === "scheduled" || t.status === "live").sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const upcoming = tourneys
+    .filter((t) => t.status === "scheduled" || t.status === "live")
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const past = tourneys.filter((t) => t.status === "done" || t.status === "cancelled");
-  view.append(section("Upcoming and live"), upcoming.length ? h("div", { class: "cards" }, upcoming.map(tourneyCard)) : empty("No tourney is scheduled."));
-  if (past.length) view.append(section("Past"), h("div", { class: "cards" }, past.map(tourneyCard)));
+  view.append(
+    section("Upcoming and live"),
+    upcoming.length
+      ? h("div", { class: "cards" }, upcoming.map(tourneyCard))
+      : empty("No tourney is scheduled."),
+  );
+  if (past.length)
+    view.append(section("Past"), h("div", { class: "cards" }, past.map(tourneyCard)));
 };
 
 function tourneyCard(t: AdminTourney): HTMLElement {
@@ -86,7 +146,11 @@ function tourneyCard(t: AdminTourney): HTMLElement {
     { class: "card tourney-card", href: `#/tourneys/${t.id}` },
     h("div", { class: "card-top" }, h("b", null, t.name), statusChip(t.status)),
     h("p", { class: "muted" }, regionLabel(t.region), " · ", longTime(t.startsAt)),
-    meter(t.signups.count, t.capacity, `${t.signups.count} / ${t.capacity} signed up${t.signups.open ? "" : " (closed)"}`),
+    meter(
+      t.signups.count,
+      t.capacity,
+      `${t.signups.count} / ${t.capacity} signed up${t.signups.open ? "" : " (closed)"}`,
+    ),
     h(
       "p",
       { class: "card-foot" },
@@ -101,7 +165,11 @@ function meter(value: number, max: number, label: string): HTMLElement {
   return h(
     "div",
     { class: `meter${over ? " over" : ""}` },
-    h("div", { class: "track" }, h("span", { style: `width: ${max ? Math.min(100, (value / max) * 100) : 0}%` })),
+    h(
+      "div",
+      { class: "track" },
+      h("span", { style: `width: ${max ? Math.min(100, (value / max) * 100) : 0}%` }),
+    ),
     h("small", null, label),
   );
 }
@@ -117,7 +185,13 @@ export const tourneyView: View = async (view, [id]) => {
     const res = await ask({
       title: `Edit ${t.name}`,
       fields: tourneyFields(t),
-      submit: (v) => post<{ tourney?: AdminTourney }>(`tourneys/${t.id}`, { name: v.name, region: v.region, startsAt: startsAt(v.start ?? ""), notes: v.notes }),
+      submit: (v) =>
+        post<{ tourney?: AdminTourney }>(`tourneys/${t.id}`, {
+          name: v.name,
+          region: v.region,
+          startsAt: startsAt(v.start ?? ""),
+          notes: v.notes,
+        }),
     });
     if (res) {
       notify(`${res.tourney?.name ?? t.name} saved.`);
@@ -127,7 +201,11 @@ export const tourneyView: View = async (view, [id]) => {
   view.append(
     head(
       h("div", null, crumb("#/tourneys", "Tourneys"), h("h1", null, t.name)),
-      h("a", { class: "button", href: `/tourney?id=${t.id}`, target: "_blank", rel: "noopener" }, "Public page ↗"),
+      h(
+        "a",
+        { class: "button", href: `/tourney?id=${t.id}`, target: "_blank", rel: "noopener" },
+        "Public page ↗",
+      ),
       edit,
     ),
   );
@@ -136,33 +214,64 @@ export const tourneyView: View = async (view, [id]) => {
       "div",
       { class: "toolbar" },
       seg(
-        ["scheduled", "live", "done", "cancelled"].map((s): [string, string] => [s, s[0]!.toUpperCase() + s.slice(1)]),
+        ["scheduled", "live", "done", "cancelled"].map((s): [string, string] => [
+          s,
+          s[0]!.toUpperCase() + s.slice(1),
+        ]),
         t.status,
         // Only a done tourney has a winner: leaving done clears it.
         (status) =>
           status === t.status
             ? undefined
             : run(t.name, () =>
-                post(`tourneys/${t.id}`, { status, ...(t.winner && status !== "done" ? { winnerId: null } : {}) }).then(
-                  () => `${t.name} is ${status}${t.winner && status !== "done" ? `, and ${t.winner.name} is no longer its winner` : ""}.`,
+                post(`tourneys/${t.id}`, {
+                  status,
+                  ...(t.winner && status !== "done" ? { winnerId: null } : {}),
+                }).then(
+                  () =>
+                    `${t.name} is ${status}${t.winner && status !== "done" ? `, and ${t.winner.name} is no longer its winner` : ""}.`,
                 ),
               ),
         "Status",
       ),
-      h("span", { class: "muted" }, regionLabel(t.region), " · ", longTime(t.startsAt), " (", time(t.startsAt), ")"),
+      h(
+        "span",
+        { class: "muted" },
+        regionLabel(t.region),
+        " · ",
+        longTime(t.startsAt),
+        " (",
+        time(t.startsAt),
+        ")",
+      ),
     ),
   );
   if (t.notes) view.append(lede(t.notes));
   if (t.status === "done") view.append(winnerRow(t));
 
   const over = t.signups.count - t.capacity;
-  view.append(section("Lobbies", btn("Add a lobby", () => addLobby(t), over > 0 ? { variant: "primary" } : {})));
+  view.append(
+    section(
+      "Lobbies",
+      btn("Add a lobby", () => addLobby(t), over > 0 ? { variant: "primary" } : {}),
+    ),
+  );
   if (over > 0) {
-    view.append(h("p", { class: "callout warn" }, `${count(over, "player", "players")} more signed up than the lobbies hold. Add a lobby, or another tourney.`));
+    view.append(
+      h(
+        "p",
+        { class: "callout warn" },
+        `${count(over, "player", "players")} more signed up than the lobbies hold. Add a lobby, or another tourney.`,
+      ),
+    );
   }
   view.append(
     t.lobbies.length
-      ? h("div", { class: "lobby-grid" }, t.lobbies.map((l) => lobbyCard(t, l)))
+      ? h(
+          "div",
+          { class: "lobby-grid" },
+          t.lobbies.map((l) => lobbyCard(t, l)),
+        )
       : empty("No lobbies yet. Add one for every 10 or so sign-ups."),
   );
   view.append(signupSection(t, signups));
@@ -179,7 +288,9 @@ function winnerRow(t: AdminTourney): HTMLElement {
         ok: "Save",
         submit: ({ winnerId }) => {
           if (!winnerId) throw new Error("Pick the player who won.");
-          return post<{ tourney?: AdminTourney }>(`tourneys/${t.id}`, { winnerId: Number(winnerId) });
+          return post<{ tourney?: AdminTourney }>(`tourneys/${t.id}`, {
+            winnerId: Number(winnerId),
+          });
         },
       });
       if (res) {
@@ -190,12 +301,26 @@ function winnerRow(t: AdminTourney): HTMLElement {
     { small: true, variant: t.winner ? undefined : "primary" },
   );
   const clear = t.winner
-    ? btn("Clear", () => run(t.name, () => post(`tourneys/${t.id}`, { winnerId: null }).then(() => `${t.name} has no winner.`)), { small: true, variant: "ghost" })
+    ? btn(
+        "Clear",
+        () =>
+          run(t.name, () =>
+            post(`tourneys/${t.id}`, { winnerId: null }).then(() => `${t.name} has no winner.`),
+          ),
+        { small: true, variant: "ghost" },
+      )
     : null;
   return h(
     "div",
     { class: "toolbar" },
-    h("span", null, "Winner: ", t.winner ? h("a", { href: `#/players/${t.winner.id}` }, h("b", null, t.winner.name)) : h("span", { class: "faint" }, "Not set")),
+    h(
+      "span",
+      null,
+      "Winner: ",
+      t.winner
+        ? h("a", { href: `#/players/${t.winner.id}` }, h("b", null, t.winner.name))
+        : h("span", { class: "faint" }, "Not set"),
+    ),
     pick,
     clear,
   );
@@ -206,16 +331,41 @@ async function addLobby(t: AdminTourney): Promise<void> {
   const res = await ask({
     title: `Add a lobby to ${t.name}`,
     fields: [
-      { name: "label", label: "Label", required: true, maxlength: 100, value: `Lobby ${t.lobbies.length + 1}` },
+      {
+        name: "label",
+        label: "Label",
+        required: true,
+        maxlength: 100,
+        value: `Lobby ${t.lobbies.length + 1}`,
+      },
       {
         name: "hostId",
         label: "Host",
         type: "select",
-        options: [["", "No host yet"], ...hostList.map((x): [number, string] => [x.id, `${x.name} (${regionLabel(x.region)})`])],
+        options: [
+          ["", "No host yet"],
+          ...hostList.map((x): [number, string] => [x.id, `${x.name} (${regionLabel(x.region)})`]),
+        ],
         hint: "They get the tourney code in the host tool and upload the screenshot.",
       },
-      { name: "roundLimit", label: "Rounds", type: "number", min: 1, max: 50, placeholder: "Default (30)", inputmode: "numeric" },
-      { name: "capacity", label: "Players it holds", type: "number", min: 1, max: 12, placeholder: "Default (10)", inputmode: "numeric" },
+      {
+        name: "roundLimit",
+        label: "Rounds",
+        type: "number",
+        min: 1,
+        max: 50,
+        placeholder: "Default (30)",
+        inputmode: "numeric",
+      },
+      {
+        name: "capacity",
+        label: "Players it holds",
+        type: "number",
+        min: 1,
+        max: 12,
+        placeholder: "Default (10)",
+        inputmode: "numeric",
+      },
     ],
     ok: "Add lobby",
     submit: (v) =>
@@ -240,8 +390,26 @@ function lobbyCard(t: AdminTourney, l: Lobby): HTMLElement {
         title: `Edit ${l.label}`,
         fields: [
           { name: "label", label: "Label", required: true, maxlength: 100, value: l.label },
-          { name: "roundLimit", label: "Rounds", type: "number", min: 1, max: 50, value: l.roundLimitDefault ? "" : l.roundLimit, placeholder: "Default (30)", inputmode: "numeric" },
-          { name: "capacity", label: "Players it holds", type: "number", min: 1, max: 12, value: l.capacityDefault ? "" : l.capacity, placeholder: "Default (10)", inputmode: "numeric" },
+          {
+            name: "roundLimit",
+            label: "Rounds",
+            type: "number",
+            min: 1,
+            max: 50,
+            value: l.roundLimitDefault ? "" : l.roundLimit,
+            placeholder: "Default (30)",
+            inputmode: "numeric",
+          },
+          {
+            name: "capacity",
+            label: "Players it holds",
+            type: "number",
+            min: 1,
+            max: 12,
+            value: l.capacityDefault ? "" : l.capacity,
+            placeholder: "Default (10)",
+            inputmode: "numeric",
+          },
         ],
         submit: (v) =>
           post<{ lobby?: Lobby }>(`lobbies/${l.id}`, {
@@ -262,10 +430,17 @@ function lobbyCard(t: AdminTourney, l: Lobby): HTMLElement {
     async () => {
       const ok = await confirmAction(
         `Delete ${l.label}?`,
-        l.matchId ? `Its match #${l.matchId} stops being a tourney match, and its screenshot is deleted.` : "Its screenshot, if any, is deleted too.",
+        l.matchId
+          ? `Its match #${l.matchId} stops being a tourney match, and its screenshot is deleted.`
+          : "Its screenshot, if any, is deleted too.",
         "Delete",
       );
-      if (ok) await run(`Delete ${l.label}`, async () => `${l.label} deleted.${staleNote(await api<{ ratingsStale?: boolean }>(`lobbies/${l.id}`, { method: "DELETE" }))}`);
+      if (ok)
+        await run(
+          `Delete ${l.label}`,
+          async () =>
+            `${l.label} deleted.${staleNote(await api<{ ratingsStale?: boolean }>(`lobbies/${l.id}`, { method: "DELETE" }))}`,
+        );
     },
     { small: true, variant: "ghost", tone: "danger" },
   );
@@ -273,8 +448,17 @@ function lobbyCard(t: AdminTourney, l: Lobby): HTMLElement {
   const card = h(
     "article",
     { class: "card lobby-card" },
-    h("div", { class: "card-top" }, h("b", null, l.label), h("div", { class: "head-actions" }, edit, remove)),
-    h("p", { class: "muted small" }, `${l.roundLimit} rounds${l.roundLimitDefault ? " (default)" : ""} · holds ${l.capacity}${l.capacityDefault ? " (default)" : ""}`),
+    h(
+      "div",
+      { class: "card-top" },
+      h("b", null, l.label),
+      h("div", { class: "head-actions" }, edit, remove),
+    ),
+    h(
+      "p",
+      { class: "muted small" },
+      `${l.roundLimit} rounds${l.roundLimitDefault ? " (default)" : ""} · holds ${l.capacity}${l.capacityDefault ? " (default)" : ""}`,
+    ),
     h("ol", { class: "steps" }, hostStep(l), matchStep(t, l), screenshotStep(l), verifyStep(t, l)),
   );
 
@@ -294,12 +478,23 @@ function lobbyCard(t: AdminTourney, l: Lobby): HTMLElement {
   return card;
 }
 
-const step = (done: boolean, title: string, body: Parameters<typeof h>[2], actions?: Parameters<typeof h>[2]): HTMLElement =>
+const step = (
+  done: boolean,
+  title: string,
+  body: Parameters<typeof h>[2],
+  actions?: Parameters<typeof h>[2],
+): HTMLElement =>
   h(
     "li",
     { class: done ? "done" : null },
     h("span", { class: "dot", "aria-hidden": "true" }),
-    h("div", null, h("b", null, title), h("div", { class: "step-body" }, body), actions && h("div", { class: "row" }, actions)),
+    h(
+      "div",
+      null,
+      h("b", null, title),
+      h("div", { class: "step-body" }, body),
+      actions && h("div", { class: "row" }, actions),
+    ),
   );
 
 function hostStep(l: Lobby): HTMLElement {
@@ -316,20 +511,36 @@ function hostStep(l: Lobby): HTMLElement {
             label: "Host",
             type: "select",
             value: l.hostId ?? "",
-            options: [["", "No host"], ...hostList.map((x): [number, string] => [x.id, `${x.name} (${x.trust}, ${regionLabel(x.region)})`])],
+            options: [
+              ["", "No host"],
+              ...hostList.map((x): [number, string] => [
+                x.id,
+                `${x.name} (${x.trust}, ${regionLabel(x.region)})`,
+              ]),
+            ],
           },
         ],
-        submit: ({ hostId }) => post<{ lobby?: Lobby }>(`lobbies/${l.id}`, { hostId: hostId ? Number(hostId) : null }),
+        submit: ({ hostId }) =>
+          post<{ lobby?: Lobby }>(`lobbies/${l.id}`, { hostId: hostId ? Number(hostId) : null }),
       });
       if (res) {
         const name = hostList.find((x) => x.id === res.lobby?.hostId)?.name;
-        notify(res.lobby?.hostId ? `${l.label} is hosted by ${name ?? `host #${res.lobby.hostId}`}.` : `${l.label} has no host.`);
+        notify(
+          res.lobby?.hostId
+            ? `${l.label} is hosted by ${name ?? `host #${res.lobby.hostId}`}.`
+            : `${l.label} has no host.`,
+        );
         await app.refresh();
       }
     },
     { small: true },
   );
-  return step(Boolean(l.hostId), "Host", l.hostId ? l.hostName : h("span", { class: "faint" }, "None yet"), pick);
+  return step(
+    Boolean(l.hostId),
+    "Host",
+    l.hostId ? l.hostName : h("span", { class: "faint" }, "None yet"),
+    pick,
+  );
 }
 
 function matchStep(t: AdminTourney, l: Lobby): HTMLElement {
@@ -355,7 +566,9 @@ function matchStep(t: AdminTourney, l: Lobby): HTMLElement {
         submit: ({ matchId }) => {
           const digits = (matchId ?? "").replace(/^#\s*/, "");
           if (!/^[1-9]\d*$/.test(digits)) throw new Error("Enter a match id, like 123.");
-          return post<{ lobby: Lobby; ratingsStale?: boolean }>(`lobbies/${l.id}`, { matchId: Number(digits) });
+          return post<{ lobby: Lobby; ratingsStale?: boolean }>(`lobbies/${l.id}`, {
+            matchId: Number(digits),
+          });
         },
       });
       if (res) {
@@ -375,7 +588,11 @@ function matchStep(t: AdminTourney, l: Lobby): HTMLElement {
             "Move to ranked",
           );
           if (ok) {
-            await run(l.label, async () => `Match #${l.matchId} is a ranked match again.${staleNote(await post<{ ratingsStale?: boolean }>(`lobbies/${l.id}`, { matchId: null }))}`);
+            await run(
+              l.label,
+              async () =>
+                `Match #${l.matchId} is a ranked match again.${staleNote(await post<{ ratingsStale?: boolean }>(`lobbies/${l.id}`, { matchId: null }))}`,
+            );
           }
         },
         { small: true, variant: "ghost" },
@@ -384,7 +601,13 @@ function matchStep(t: AdminTourney, l: Lobby): HTMLElement {
   return step(
     Boolean(l.matchId),
     "Match",
-    l.matchId ? h("a", { href: `#/matches/${l.matchId}` }, `Match #${l.matchId}`) : h("span", { class: "faint" }, t.status === "scheduled" ? "After it's played" : "Not linked"),
+    l.matchId
+      ? h("a", { href: `#/matches/${l.matchId}` }, `Match #${l.matchId}`)
+      : h(
+          "span",
+          { class: "faint" },
+          t.status === "scheduled" ? "After it's played" : "Not linked",
+        ),
     [link, unlink],
   );
 }
@@ -414,8 +637,18 @@ function screenshotStep(l: Lobby): HTMLElement {
     ? btn(
         "Delete",
         async () => {
-          if (await confirmAction(`Delete ${l.label}'s screenshot?`, "The lobby needs a new one to be verified.", "Delete")) {
-            await run("Delete screenshot", () => api(`lobbies/${l.id}/screenshot`, { method: "DELETE" }).then(() => "Screenshot deleted."));
+          if (
+            await confirmAction(
+              `Delete ${l.label}'s screenshot?`,
+              "The lobby needs a new one to be verified.",
+              "Delete",
+            )
+          ) {
+            await run("Delete screenshot", () =>
+              api(`lobbies/${l.id}/screenshot`, { method: "DELETE" }).then(
+                () => "Screenshot deleted.",
+              ),
+            );
           }
         },
         { small: true, variant: "ghost" },
@@ -423,11 +656,18 @@ function screenshotStep(l: Lobby): HTMLElement {
     : null;
   const src = l.screenshotKey ? `/api/screenshots/${l.screenshotKey}` : null;
   const body = src
-    ? h("button", { type: "button", class: "thumb", onclick: () => lightbox(src), title: "Enlarge" }, h("img", { src, alt: `${l.label}'s final standings`, loading: "lazy" }))
+    ? h(
+        "button",
+        { type: "button", class: "thumb", onclick: () => lightbox(src), title: "Enlarge" },
+        h("img", { src, alt: `${l.label}'s final standings`, loading: "lazy" }),
+      )
     : l.screenshotExpiredAt
       ? h("span", { class: "faint" }, "No longer kept (", time(l.screenshotExpiredAt), ")")
       : h("span", { class: "faint" }, "None yet. Drop an image on this card, or upload one.");
-  return step(Boolean(l.screenshotKey || l.screenshotExpiredAt), "Screenshot", body, [upload, remove]);
+  return step(Boolean(l.screenshotKey || l.screenshotExpiredAt), "Screenshot", body, [
+    upload,
+    remove,
+  ]);
 }
 
 function verifyStep(t: AdminTourney, l: Lobby): HTMLElement {
@@ -436,15 +676,39 @@ function verifyStep(t: AdminTourney, l: Lobby): HTMLElement {
       true,
       "Verified",
       h("span", null, `by ${l.verifiedBy}, `, time(l.verifiedAt)),
-      btn("Unverify", () => run(l.label, () => post(`lobbies/${l.id}/verify`, { verified: false, version: l.version }).then(() => `${l.label} is unverified.`)), { small: true, variant: "ghost" }),
+      btn(
+        "Unverify",
+        () =>
+          run(l.label, () =>
+            post(`lobbies/${l.id}/verify`, { verified: false, version: l.version }).then(
+              () => `${l.label} is unverified.`,
+            ),
+          ),
+        { small: true, variant: "ghost" },
+      ),
     );
   }
-  if (!(l.matchId && l.screenshotKey)) return step(false, "Verify", h("span", { class: "faint" }, "Needs a match and a screenshot"));
+  if (!(l.matchId && l.screenshotKey))
+    return step(false, "Verify", h("span", { class: "faint" }, "Needs a match and a screenshot"));
   return step(
     false,
     "Verify",
-    h("span", null, "Check the screenshot against the ", h("a", { href: `/tourney?id=${t.id}`, target: "_blank", rel: "noopener" }, "standings ↗")),
-    btn("Verify", () => run(l.label, () => post(`lobbies/${l.id}/verify`, { verified: true, version: l.version }).then(() => `${l.label} is verified.`)), { small: true, variant: "primary" }),
+    h(
+      "span",
+      null,
+      "Check the screenshot against the ",
+      h("a", { href: `/tourney?id=${t.id}`, target: "_blank", rel: "noopener" }, "standings ↗"),
+    ),
+    btn(
+      "Verify",
+      () =>
+        run(l.label, () =>
+          post(`lobbies/${l.id}/verify`, { verified: true, version: l.version }).then(
+            () => `${l.label} is verified.`,
+          ),
+        ),
+      { small: true, variant: "primary" },
+    ),
   );
 }
 
@@ -458,8 +722,19 @@ function signupSection(t: AdminTourney, signups: Signup[]): HTMLElement {
     setQuery({ removed: toggle.checked ? "1" : "" });
     void app.refresh();
   });
-  box.append(section("Sign-ups", removed ? h("gb-field", { label: `Show removed (${removed})` }, toggle) : null));
-  box.append(meter(t.signups.count, t.capacity, `${t.signups.count} of ${t.capacity} places${t.signups.open ? "" : " · sign-ups are closed"}`));
+  box.append(
+    section(
+      "Sign-ups",
+      removed ? h("gb-field", { label: `Show removed (${removed})` }, toggle) : null,
+    ),
+  );
+  box.append(
+    meter(
+      t.signups.count,
+      t.capacity,
+      `${t.signups.count} of ${t.capacity} places${t.signups.open ? "" : " · sign-ups are closed"}`,
+    ),
+  );
   if (!signups.length) {
     box.append(empty("No sign-ups yet."));
     return box;
@@ -474,19 +749,48 @@ function signupSection(t: AdminTourney, signups: Signup[]): HTMLElement {
         "tr",
         { class: s.removedAt ? "removed" : over ? "over" : null },
         h("td", { class: "num" }, s.removedAt ? "" : place),
-        h("td", null, h("b", null, s.name), s.discordUserId && chip("Discord"), over && chip("Over capacity", "warn")),
+        h(
+          "td",
+          null,
+          h("b", null, s.name),
+          s.discordUserId && chip("Discord"),
+          over && chip("Over capacity", "warn"),
+        ),
         h("td", null, time(s.signedUpAt)),
-        h("td", { class: "muted" }, s.removedAt ? ["Removed by ", s.removedBy, ", ", time(s.removedAt)] : ""),
+        h(
+          "td",
+          { class: "muted" },
+          s.removedAt ? ["Removed by ", s.removedBy, ", ", time(s.removedAt)] : "",
+        ),
         h(
           "td",
           { class: "actions" },
           s.removedAt
-            ? btn("Restore", () => run(s.name, () => post(`signups/${s.id}`, { removed: false }).then(() => `${s.name} is signed up again.`)), { small: true })
+            ? btn(
+                "Restore",
+                () =>
+                  run(s.name, () =>
+                    post(`signups/${s.id}`, { removed: false }).then(
+                      () => `${s.name} is signed up again.`,
+                    ),
+                  ),
+                { small: true },
+              )
             : btn(
                 "Remove",
                 async () => {
-                  if (await confirmAction(`Remove ${s.name}?`, `They drop off ${t.name}'s sign-ups, and the name can't sign up again unless you restore it.`, "Remove")) {
-                    await run(s.name, () => post(`signups/${s.id}`, { removed: true }).then(() => `${s.name} removed from the sign-ups.`));
+                  if (
+                    await confirmAction(
+                      `Remove ${s.name}?`,
+                      `They drop off ${t.name}'s sign-ups, and the name can't sign up again unless you restore it.`,
+                      "Remove",
+                    )
+                  ) {
+                    await run(s.name, () =>
+                      post(`signups/${s.id}`, { removed: true }).then(
+                        () => `${s.name} removed from the sign-ups.`,
+                      ),
+                    );
                   }
                 },
                 { small: true, variant: "ghost" },

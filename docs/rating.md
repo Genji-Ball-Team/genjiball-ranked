@@ -72,11 +72,11 @@ A longer copy that replaces a rated match makes the ratings stale from it too, i
 
 The default fits the Workers Standard plan (30 s CPU an invocation; D1 includes 25 billion rows read and 50 million written a month). A day of recomputing at 100 a run reads about 3.6 million rows and writes up to about 230,000, far inside it. That would pass the free tier's 100,000 writes a day, so `wrangler.toml` sets `RATING_MATCHES_PER_RUN = "5"` (production and test server): 720 re-rated matches a day, the table below. A full replay (after a change to the rating, like `migrations/0015_records.sql`) of N matches takes N / 720 days. On the free tier:
 
-| Cost | Nothing stale | Recomputing all day |
-|---|---|---|
-| Rows read | about 3 a run, 450 a day | about 1,250 a run, 180,000 a day (4% of 5 million) |
-| Rows written | none | up to about 40 per match re-rated with indexes (8 history rows with 3 index rows each since #19, 8 ratings rows with 2), 28,800 a day (29% of 100,000) |
-| Invocations | 144 a day, out of 100,000 | the same |
+| Cost         | Nothing stale             | Recomputing all day                                                                                                                                    |
+| ------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rows read    | about 3 a run, 450 a day  | about 1,250 a run, 180,000 a day (4% of 5 million)                                                                                                     |
+| Rows written | none                      | up to about 40 per match re-rated with indexes (8 history rows with 3 index rows each since #19, 8 ratings rows with 2), 28,800 a day (29% of 100,000) |
+| Invocations  | 144 a day, out of 100,000 | the same                                                                                                                                               |
 
 A recompute all day on a busy day of uploads (about 45,600 rows written, docs/database.md) is about 74,400 rows written, 74%: room for the records and admin work. At 10 a run it would be 57,600 + 45,600, past the limit, and every 5 minutes would double it too. Raise either only on the Workers Paid plan.
 
@@ -117,13 +117,13 @@ It also prints how many players each tier holds with the config's display scale 
 On the 306 v1.3.2 files of Sep 22 to Oct 3, 2026 (220 matches, 2,728 rated rounds), with sigma undamped, the per-match cap and display scale 70:
 
 | `ratingRoundsPerMatch` | Prediction | Move median | Move p90 |
-|---|---|---|---|
-| 1 | 0.86 | 48 | 150 |
-| 2 | 0.85 | 17 | 109 |
-| 3 | 0.84 | 10 | 74 |
-| 4 | 0.82 | 8 | 55 |
-| 5 | 0.81 | 6 | 44 |
-| 10 | 0.73 | 3 | 22 |
+| ---------------------- | ---------- | ----------- | -------- |
+| 1                      | 0.86       | 48          | 150      |
+| 2                      | 0.85       | 17          | 109      |
+| 3                      | 0.84       | 10          | 74       |
+| 4                      | 0.82       | 8           | 55       |
+| 5                      | 0.81       | 6           | 44       |
+| 10                     | 0.73       | 3           | 22       |
 
 Damping is the setting that matters: higher is steadier but predicts worse, and makes the ratings slower to learn, so players keep climbing toward their real level for longer. The default is **4**: it predicts as well as the old setup (damping 6 with sigma damped too, 0.83) and moves a regular about 40% less a match (median 8 and p90 55, against 14 and 93; the v1.3.2 rating system moved regulars a median of 21 and a p90 of 73). Beta and tau barely change anything.
 

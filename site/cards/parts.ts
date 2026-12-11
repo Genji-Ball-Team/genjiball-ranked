@@ -82,10 +82,16 @@ export function offered(card: ShareCard): { key: string; label: string }[] {
     .map(([key, p]) => ({ key, label: p.label }));
 }
 
-export const defaults = (kind: Kind): string[] => Object.keys(parts[kind]).filter((key) => !offAtFirst[kind].includes(key));
+export const defaults = (kind: Kind): string[] =>
+  Object.keys(parts[kind]).filter((key) => !offAtFirst[kind].includes(key));
 
 export function showFor(card: ShareCard, picked: readonly string[]): Show<string> {
   const all = parts[card.kind] as unknown as Record<string, Part<ShareCard>>;
-  const on = new Set(picked.filter((key) => Object.hasOwn(all, key) && (all[key]?.has?.(card) ?? true)));
-  return { has: (part) => on.has(part), count: (...list) => list.filter((part) => on.has(part)).length };
+  const on = new Set(
+    picked.filter((key) => Object.hasOwn(all, key) && (all[key]?.has?.(card) ?? true)),
+  );
+  return {
+    has: (part) => on.has(part),
+    count: (...list) => list.filter((part) => on.has(part)).length,
+  };
 }

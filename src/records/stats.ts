@@ -189,18 +189,36 @@ export interface Records {
 }
 
 /** The records set in a match, by name: the ones a match leaving the region's records can take away. */
-export const matchRecordNames = ["roundDeflects", "matchKills", "matchWins", "highestRating"] as const;
+export const matchRecordNames = [
+  "roundDeflects",
+  "matchKills",
+  "matchWins",
+  "highestRating",
+] as const;
 export type MatchRecordName = (typeof matchRecordNames)[number];
 
 /** The records set in matches this month (UTC): the match records, not the career ones. */
 export type MonthRecords = Pick<Records, MatchRecordName>;
 
-export const noMonthRecords: MonthRecords = { roundDeflects: [], matchKills: [], matchWins: [], highestRating: [] };
+export const noMonthRecords: MonthRecords = {
+  roundDeflects: [],
+  matchKills: [],
+  matchWins: [],
+  highestRating: [],
+};
 
-export const noRecords: Records = { ...noMonthRecords, winStreak: [], mostRounds: [], mostWins: [] };
+export const noRecords: Records = {
+  ...noMonthRecords,
+  winStreak: [],
+  mostRounds: [],
+  mostWins: [],
+};
 
 /** The first `top` of `records` (best first) by different players: each player at their best. */
-export function distinctHolders<R extends { player: RecordPlayer }>(records: readonly R[], top: number): R[] {
+export function distinctHolders<R extends { player: RecordPlayer }>(
+  records: readonly R[],
+  top: number,
+): R[] {
   const seen = new Set<number>();
   const kept: R[] = [];
   for (const r of records) {
@@ -241,7 +259,11 @@ export function activityStart(now: Date, days: number): string {
 }
 
 /** The records page as stored and served, the activity a row for every day of the window. */
-export function recordsView(input: RecordsInput, config: Pick<RecordsConfig, "recordsActivityDays">, now: Date) {
+export function recordsView(
+  input: RecordsInput,
+  config: Pick<RecordsConfig, "recordsActivityDays">,
+  now: Date,
+) {
   const start = activityStart(now, config.recordsActivityDays);
   const byDate = new Map(input.days.map((d) => [d.date, d]));
   const perDay: ActivityDay[] = [];
@@ -267,19 +289,39 @@ export type RecordsBody = ReturnType<typeof recordsView>;
 
 /** Every match the stored page names in a record, this month's included. */
 export function recordMatchIds(body: RecordsBody): number[] {
-  return [...new Set(matchRecordNames.flatMap((name) => [...body.records[name], ...body.month.records[name]].map((r) => r.matchId)))];
+  return [
+    ...new Set(
+      matchRecordNames.flatMap((name) =>
+        [...body.records[name], ...body.month.records[name]].map((r) => r.matchId),
+      ),
+    ),
+  ];
 }
 
 /** Every player the stored page names as a record holder. */
 export function recordPlayerIds(body: RecordsBody): number[] {
-  const lists: { player: RecordPlayer }[][] = [...Object.values(body.records), ...Object.values(body.month.records)];
+  const lists: { player: RecordPlayer }[][] = [
+    ...Object.values(body.records),
+    ...Object.values(body.month.records),
+  ];
   return [...new Set(lists.flat().map((r) => r.player.id))];
 }
 
 /** The page with `fix` applied to each record list, all time and this month. */
-function eachList(body: RecordsBody, fix: (name: keyof Records, list: (MatchRecord | CareerRecord)[]) => (MatchRecord | CareerRecord)[]): RecordsBody {
+function eachList(
+  body: RecordsBody,
+  fix: (
+    name: keyof Records,
+    list: (MatchRecord | CareerRecord)[],
+  ) => (MatchRecord | CareerRecord)[],
+): RecordsBody {
   const fixAll = <T extends Partial<Records>>(records: T): T =>
-    Object.fromEntries(Object.entries(records).map(([name, list]) => [name, fix(name as keyof Records, list as MatchRecord[])])) as T;
+    Object.fromEntries(
+      Object.entries(records).map(([name, list]) => [
+        name,
+        fix(name as keyof Records, list as MatchRecord[]),
+      ]),
+    ) as T;
   return {
     ...body,
     records: fixAll(body.records),
@@ -291,7 +333,10 @@ function eachList(body: RecordsBody, fix: (name: keyof Records, list: (MatchReco
  * The stored page with each player as they are now (`current` by stored id): merged players by who
  * they were merged into. Two holders merged into one keep one place, the better.
  */
-export function withPlayers(body: RecordsBody, current: ReadonlyMap<number, RecordPlayer>): RecordsBody {
+export function withPlayers(
+  body: RecordsBody,
+  current: ReadonlyMap<number, RecordPlayer>,
+): RecordsBody {
   const now = <R extends { player: RecordPlayer }>(list: R[]): R[] =>
     distinctHolders(
       list.map((r) => ({ ...r, player: current.get(r.player.id) ?? r.player })),
@@ -302,6 +347,9 @@ export function withPlayers(body: RecordsBody, current: ReadonlyMap<number, Reco
 
 /** The stored page without the match records whose match isn't in `publicIds` any more. */
 export function withoutMatches(body: RecordsBody, publicIds: ReadonlySet<number>): RecordsBody {
-  const isMatchRecord = (name: keyof Records) => (matchRecordNames as readonly string[]).includes(name);
-  return eachList(body, (name, list) => (isMatchRecord(name) ? list.filter((r) => publicIds.has((r as MatchRecord).matchId)) : list));
+  const isMatchRecord = (name: keyof Records) =>
+    (matchRecordNames as readonly string[]).includes(name);
+  return eachList(body, (name, list) =>
+    isMatchRecord(name) ? list.filter((r) => publicIds.has((r as MatchRecord).matchId)) : list,
+  );
 }

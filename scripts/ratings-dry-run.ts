@@ -82,7 +82,10 @@ ${usage}`);
 // The installed wrangler's CLI (its package exports only package.json, not bin/).
 const wranglerPackage = createRequire(import.meta.url).resolve("wrangler/package.json");
 const wrangler = join(dirname(wranglerPackage), "bin", "wrangler.js");
-const target = [opts.remote ? "--remote" : "--local", ...(typeof opts.env === "string" ? ["--env", opts.env] : [])];
+const target = [
+  opts.remote ? "--remote" : "--local",
+  ...(typeof opts.env === "string" ? ["--env", opts.env] : []),
+];
 let queries = 0;
 /** D1 reports rows read for the remote database; the local one doesn't (stays null). */
 let rowsRead: number | null = null;
@@ -92,11 +95,15 @@ function query<T>(sql: string): T[] {
   queries++;
   let out: string;
   try {
-    out = execFileSync(process.execPath, [wrangler, "d1", "execute", "DB", ...target, "--json", "--command", sql], {
-      encoding: "utf8",
-      maxBuffer: 512 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    out = execFileSync(
+      process.execPath,
+      [wrangler, "d1", "execute", "DB", ...target, "--json", "--command", sql],
+      {
+        encoding: "utf8",
+        maxBuffer: 512 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
   } catch (error) {
     const e = error as { stderr?: string; stdout?: string };
     return die(e.stdout || e.stderr || String(error));
@@ -124,7 +131,8 @@ function readAll(now: Date) {
   }
   const tournaments = counted.filter((m) => m.tournament).map((m) => m.id);
   const kills: KillRow[] = [];
-  for (let i = 0; i < tournaments.length; i += chunk) kills.push(...query<KillRow>(dryRunSql.kills(tournaments.slice(i, i + chunk))));
+  for (let i = 0; i < tournaments.length; i += chunk)
+    kills.push(...query<KillRow>(dryRunSql.kills(tournaments.slice(i, i + chunk))));
   const stored = query<StoredRating & { playerId: number }>(dryRunSql.ratings(region));
   const after = query<NonNullable<State>>(dryRunSql.state(region))[0] ?? null;
   const steady = (state?.version ?? null) === (after?.version ?? null);
@@ -136,7 +144,10 @@ let read = readAll(now);
 if (!read.steady) {
   console.log("The ratings changed while reading: reading again.");
   read = readAll(now);
-  if (!read.steady) die("The ratings changed while reading, twice (a cron run or an admin action). Run it again in a minute.");
+  if (!read.steady)
+    die(
+      "The ratings changed while reading, twice (a cron run or an admin action). Run it again in a minute.",
+    );
 }
 const { state: stale, accepted, counted, rounds, kills, stored } = read;
 const diff = dryRunDiff(counted, rounds, kills, stored, regionRatingConfig(defaults, region));
@@ -144,7 +155,8 @@ const diff = dryRunDiff(counted, rounds, kills, stored, regionRatingConfig(defau
 const names = new Map<number, string>();
 for (let i = 0; i < diff.players.length; i += chunk) {
   const ids = diff.players.slice(i, i + chunk).map((p) => p.playerId);
-  for (const p of query<{ id: number; name: string }>(dryRunSql.names(ids))) names.set(p.id, p.name);
+  for (const p of query<{ id: number; name: string }>(dryRunSql.names(ids)))
+    names.set(p.id, p.name);
 }
 const players = diff.players.map((p) => ({ ...p, name: names.get(p.playerId) ?? null }));
 
@@ -154,14 +166,21 @@ const report = {
   env: typeof opts.env === "string" ? opts.env : null,
   at: now.toISOString(),
   staleFrom: stale?.playedAt == null ? null : { playedAt: stale.playedAt, id: stale.id },
-  matches: { accepted: accepted.length, counted: counted.length, unrated: counted.filter((m) => !m.rated).length },
+  matches: {
+    accepted: accepted.length,
+    counted: counted.length,
+    unrated: counted.filter((m) => !m.rated).length,
+  },
   cost: { queries, rowsRead },
   summary: diff.summary,
   players,
 };
 
-const fmtStanding = (s: PlayerDiff["before"]) => (s ? `${s.display} (${s.rank === null ? "unranked" : `#${s.rank}`})` : "none");
-console.log(`Dry-run recompute of ${region} (${report.database}${report.env ? `, env ${report.env}` : ""}): nothing was written.`);
+const fmtStanding = (s: PlayerDiff["before"]) =>
+  s ? `${s.display} (${s.rank === null ? "unranked" : `#${s.rank}`})` : "none";
+console.log(
+  `Dry-run recompute of ${region} (${report.database}${report.env ? `, env ${report.env}` : ""}): nothing was written.`,
+);
 console.log(
   `${counted.length} of ${accepted.length} accepted matches count (${report.matches.unrated} not rated yet).` +
     (!report.staleFrom
@@ -177,14 +196,22 @@ console.log(
     : `${s.changed} of ${s.players} players would change: ${s.up} up, ${s.down} down, ${s.added} gain a rating, ${s.removed} lose it. ` +
         `Biggest gain ${s.biggestGain}, biggest loss ${s.biggestLoss}.`,
 );
-if (!s.identical && !s.changed) console.log("(Only mu, sigma or last played moved, not what the leaderboard shows.)");
+if (!s.identical && !s.changed)
+  console.log("(Only mu, sigma or last played moved, not what the leaderboard shows.)");
 for (const p of players.slice(0, limit)) {
   const change = p.change === null ? "" : ` ${p.change > 0 ? "+" : ""}${p.change}`;
-  const rank = p.rankChange ? `, ${p.rankChange > 0 ? "up" : "down"} ${Math.abs(p.rankChange)}` : "";
-  console.log(`  ${(p.name ?? `#${p.playerId}`).padEnd(24)} ${fmtStanding(p.before)} -> ${fmtStanding(p.after)}${change}${rank}`);
+  const rank = p.rankChange
+    ? `, ${p.rankChange > 0 ? "up" : "down"} ${Math.abs(p.rankChange)}`
+    : "";
+  console.log(
+    `  ${(p.name ?? `#${p.playerId}`).padEnd(24)} ${fmtStanding(p.before)} -> ${fmtStanding(p.after)}${change}${rank}`,
+  );
 }
-if (players.length > limit) console.log(`  ... and ${players.length - limit} more (--limit, or --json for all).`);
-console.log(`${queries} queries, ${rowsRead === null ? "rows read not reported (local D1)" : `${rowsRead} rows read`}.`);
+if (players.length > limit)
+  console.log(`  ... and ${players.length - limit} more (--limit, or --json for all).`);
+console.log(
+  `${queries} queries, ${rowsRead === null ? "rows read not reported (local D1)" : `${rowsRead} rows read`}.`,
+);
 if (typeof opts.json === "string") {
   writeFileSync(opts.json, JSON.stringify(report, null, 2));
   console.log(`Written to ${opts.json}`);

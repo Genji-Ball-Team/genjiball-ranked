@@ -6,15 +6,34 @@ import { hoursAgo, matchId, matchLog, playerId, uploadLog } from "./helpers";
 const db = () => env.DB;
 const token = "trusted-token";
 const discord = "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)";
-const browser = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+const browser =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 
 /** Two EU matches of Alpha, Bravo, Charlie and Delta: Alpha wins round 1 of each, Bravo round 2. */
 beforeEach(async () => {
-  const tables = ["events", "round_players", "rounds", "match_players", "rating_history", "ratings", "matches", "uploads", "aliases", "players", "hosts"];
+  const tables = [
+    "events",
+    "round_players",
+    "rounds",
+    "match_players",
+    "rating_history",
+    "ratings",
+    "matches",
+    "uploads",
+    "aliases",
+    "players",
+    "hosts",
+  ];
   await db().batch([
     ...tables.map((t) => db().prepare(`DELETE FROM ${t}`)),
-    db().prepare("UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL"),
-    db().prepare("INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')").bind(await sha256(token)),
+    db().prepare(
+      "UPDATE rating_state SET version = 0, stale_played_at = NULL, stale_match_id = NULL, stale_since = NULL, recomputed_at = NULL",
+    ),
+    db()
+      .prepare(
+        "INSERT INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'trusted', ?, 'trusted', 'eu')",
+      )
+      .bind(await sha256(token)),
   ]);
   await uploadLog(matchLog({ key: "000000000001" }), token, hoursAgo(3));
   await uploadLog(matchLog({ key: "000000000002" }), token, hoursAgo(2));
@@ -24,7 +43,8 @@ async function page(path: string, agent = discord) {
   const res = await SELF.fetch(`https://example.com${path}`, { headers: { "User-Agent": agent } });
   expect(res.status).toBe(200);
   const html = await res.text();
-  const meta = (attr: string, name: string) => new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`).exec(html)?.[1];
+  const meta = (attr: string, name: string) =>
+    new RegExp(`<meta ${attr}="${name}" content="([^"]*)"`).exec(html)?.[1];
   return {
     res,
     html,
@@ -101,6 +121,8 @@ describe("link previews", () => {
     expect(p.url).toBe("https://genjiball.us/player");
     // The head script names the canonical in the browser (site/lib/canonical.ts).
     expect(p.canonical).toBeUndefined();
-    expect(p.html).toMatch(/<script type="module" src="\/build\/chunks\/player-[A-Z0-9]{8}\.js"><\/script>/);
+    expect(p.html).toMatch(
+      /<script type="module" src="\/build\/chunks\/player-[A-Z0-9]{8}\.js"><\/script>/,
+    );
   });
 });

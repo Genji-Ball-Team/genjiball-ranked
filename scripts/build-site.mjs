@@ -52,7 +52,11 @@ const builds = [
   },
   {
     ...shared,
-    entryPoints: { site: "site/style/site.css", admin: "site/style/admin.css", lost: "site/style/lost.css" },
+    entryPoints: {
+      site: "site/style/site.css",
+      admin: "site/style/admin.css",
+      lost: "site/style/lost.css",
+    },
     outdir,
     loader: { ".woff2": "file" },
     // No hash, so the pages can preload Saira by name.
@@ -61,7 +65,11 @@ const builds = [
 ];
 
 /** `head` for public/build/chunks/head-AB12CD34.js: the name a page's HTML gives a built file. */
-const plainName = (file) => file.split("/").pop().replace(/(-[A-Z0-9]{8})?\.(js|css)$/, "");
+const plainName = (file) =>
+  file
+    .split("/")
+    .pop()
+    .replace(/(-[A-Z0-9]{8})?\.(js|css)$/, "");
 
 /** The page each module is for: the leaderboard is `/`, the 404 page has no path of its own. */
 const pagePath = (name) => (name === "leaderboard" ? "/" : name === "lost" ? null : `/${name}`);
@@ -77,22 +85,36 @@ async function writeHeaders(metafile) {
     // A page's module only: a module loaded by import() (share-sheet.ts) is an entry point too.
     const path = output.entryPoint?.startsWith("site/pages/") && pagePath(plainName(file));
     if (!path) continue;
-    const modules = [file, ...output.imports.filter((i) => i.kind === "import-statement").map((i) => i.path)];
-    const links = modules.map((m) => `</${m.replace(/^public\//, "")}>; rel=modulepreload`).join(", ");
+    const modules = [
+      file,
+      ...output.imports.filter((i) => i.kind === "import-statement").map((i) => i.path),
+    ];
+    const links = modules
+      .map((m) => `</${m.replace(/^public\//, "")}>; rel=modulepreload`)
+      .join(", ");
     text += `
 ${path}
   Link: ${links}
 `;
   }
   const long = text.split("\n").find((line) => line.length > maxHeaderLine);
-  if (long) throw new Error(`public/_headers has a line of ${long.length} characters, over Cloudflare's ${maxHeaderLine}: ${long.slice(0, 60)}…`);
+  if (long)
+    throw new Error(
+      `public/_headers has a line of ${long.length} characters, over Cloudflare's ${maxHeaderLine}: ${long.slice(0, 60)}…`,
+    );
   writeFileSync("public/_headers", text);
 }
 
 /** What each `<!-- build: name -->` becomes: the /data page's endpoints and examples (site/lib/data-docs.ts). */
 function builtParts() {
-  const code = buildSync({ entryPoints: ["site/lib/data-docs.ts"], bundle: true, format: "iife", globalName: "docs", write: false, logLevel: "warning" })
-    .outputFiles[0].text;
+  const code = buildSync({
+    entryPoints: ["site/lib/data-docs.ts"],
+    bundle: true,
+    format: "iife",
+    globalName: "docs",
+    write: false,
+    logLevel: "warning",
+  }).outputFiles[0].text;
   const docs = runInNewContext(`${code}; docs`);
   // In the first region at the live address: the page draws them again with its own, the same size.
   return {
@@ -105,20 +127,26 @@ function builtParts() {
 function writeHtml(metafiles) {
   const parts = builtParts();
   const built = new Map();
-  for (const [file, output] of metafiles.flatMap((metafile) => Object.entries(metafile?.outputs ?? {}))) {
+  for (const [file, output] of metafiles.flatMap((metafile) =>
+    Object.entries(metafile?.outputs ?? {}),
+  )) {
     const ext = /\.(js|css)$/.exec(file)?.[1];
-    if (output.entryPoint && ext) built.set(`/build/${plainName(file)}.${ext}`, `/${file.replace(/^public\//, "")}`);
+    if (output.entryPoint && ext)
+      built.set(`/build/${plainName(file)}.${ext}`, `/${file.replace(/^public\//, "")}`);
   }
   for (const page of readdirSync("site/html")) {
-    const text = readFileSync(`site/html/${page}`, "utf8").replace(/\/build\/[\w-]+\.(js|css)\b/g, (ref) => {
-      if (watch) return ref;
-      const file = built.get(ref);
-      if (!file) throw new Error(`site/html/${page} names ${ref}, which the build doesn't make`);
-      return file;
-    }).replace(/<!-- build: (\w+) -->/g, (marker, name) => {
-      if (!(name in parts)) throw new Error(`site/html/${page} has ${marker}, which the build doesn't fill`);
-      return parts[name];
-    });
+    const text = readFileSync(`site/html/${page}`, "utf8")
+      .replace(/\/build\/[\w-]+\.(js|css)\b/g, (ref) => {
+        if (watch) return ref;
+        const file = built.get(ref);
+        if (!file) throw new Error(`site/html/${page} names ${ref}, which the build doesn't make`);
+        return file;
+      })
+      .replace(/<!-- build: (\w+) -->/g, (marker, name) => {
+        if (!(name in parts))
+          throw new Error(`site/html/${page} has ${marker}, which the build doesn't fill`);
+        return parts[name];
+      });
     writeFileSync(`public/${page}`, text);
   }
 }
