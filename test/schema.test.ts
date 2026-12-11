@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 
@@ -21,9 +22,9 @@ async function seedMatch(matchKey = "000000000001", lineCount = 10): Promise<num
       `INSERT INTO matches (upload_id, host_id, match_key, line_count, format, game_version, status, played_at, complete)
        VALUES (?, 1, ?, ?, 1, '1.3.3R', 'accepted', '2026-10-02T20:00:00Z', 1) RETURNING id`,
     )
-    .bind(upload!.id, matchKey, lineCount)
+    .bind(required(upload).id, matchKey, lineCount)
     .first<{ id: number }>();
-  return match!.id;
+  return required(match).id;
 }
 
 describe("schema", () => {
@@ -95,7 +96,7 @@ describe("schema", () => {
     const row = await db()
       .prepare("SELECT count(*) AS n FROM matches WHERE legacy = 1")
       .first<{ n: number }>();
-    expect(row!.n).toBe(2);
+    expect(required(row).n).toBe(2);
   });
 
   it("deletes a match's rounds, players and events with it, to replace it by a longer copy", async () => {
@@ -116,7 +117,7 @@ describe("schema", () => {
         .prepare(
           "INSERT INTO round_players (round_id, log_id, player_id, position) VALUES (?, 1, 1, 1)",
         )
-        .bind(round!.id),
+        .bind(required(round).id),
       db()
         .prepare("INSERT INTO events (match_id, seq, type, time) VALUES (?, 0, 'KILL', 1)")
         .bind(matchId),

@@ -17,6 +17,7 @@ import { matchStats } from "../src/upload/plan";
 import { rebuildPairsStatements, rebuildTotalsStatements } from "../src/upload/pairs";
 import { jsonChunks, RowTooLarge, utf8Length } from "../src/upload/store";
 import { adminFetch, countingDb, get, hoursAgo, matchId, uploadLog } from "./helpers";
+import { required } from "../src/defined";
 
 /** Match stats (#15) and head-to-head records (#18). */
 
@@ -223,7 +224,7 @@ describe("match stats (#15)", () => {
       },
     ]);
     expect(
-      match.rounds[0]!.placements.map(({ playerId, kills, deflects, touches }) => ({
+      required(match.rounds[0]).placements.map(({ playerId, kills, deflects, touches }) => ({
         playerId,
         kills,
         deflects,
@@ -235,7 +236,7 @@ describe("match stats (#15)", () => {
       { playerId: Charlie, kills: 0, deflects: 0, touches: 1 },
     ]);
     // Alpha's fall in round 2 is a KILL with no attacker: no one's kill.
-    expect(match.rounds[1]!.placements.map((p) => p.kills)).toEqual([1, 0, 0]);
+    expect(required(match.rounds[1]).placements.map((p) => p.kills)).toEqual([1, 0, 0]);
   });
 
   it("shows only what a legacy log has: deflects and touches are null", async () => {
@@ -253,9 +254,9 @@ describe("match stats (#15)", () => {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(res.status, await res.clone().text()).toBe(200);
-    const id = (await db()
-      .prepare("SELECT id FROM matches WHERE legacy = 1")
-      .first<{ id: number }>())!.id;
+    const id = required(
+      await db().prepare("SELECT id FROM matches WHERE legacy = 1").first<{ id: number }>(),
+    ).id;
     const { match } = await get<{ match: MatchView }>(`matches/${id}`);
     expect(match.legacy).toBe(true);
     expect(
@@ -272,7 +273,7 @@ describe("match stats (#15)", () => {
       { name: "Bravo", kills: 2, deflects: null, touches: null, longestStreak: 1 },
     ]);
     expect(
-      match.rounds[0]!.placements.every((p) => p.deflects === null && p.touches === null),
+      required(match.rounds[0]).placements.every((p) => p.deflects === null && p.touches === null),
     ).toBe(true);
   });
 
@@ -755,21 +756,21 @@ describe("head-to-head (#18)", () => {
     const run = (statements: string[]) => db().batch(statements.map((s) => db().prepare(s)));
 
     // Pairs re-derived in place, one range of matches at a time: the totals are right after each.
-    await run(rebuildPairsStatements(matches[0]!, matches[1]!));
+    await run(rebuildPairsStatements(required(matches[0]), required(matches[1])));
     expect(await pairStats()).toEqual(before);
-    await run(rebuildPairsStatements(matches[2]!, matches[2]!));
+    await run(rebuildPairsStatements(required(matches[2]), required(matches[2])));
     expect(await pairStats()).toEqual(before);
 
     // Totals that went wrong: recomputed one range of players at a time; each range is right once it ran.
     await db().prepare("UPDATE pair_stats SET kills = kills + 7").run();
     const players = Object.values(await ids()).sort((a, b) => a - b);
-    const middle = players[1]!;
-    await run(rebuildTotalsStatements(players[0]!, middle));
+    const middle = required(players[1]);
+    await run(rebuildTotalsStatements(required(players[0]), middle));
     const fixed = (rows: Record<string, unknown>[]) =>
       rows.filter((r) => (r.playerId as number) <= middle);
     expect(fixed(await pairStats())).toEqual(fixed(before));
     expect(await pairStats()).not.toEqual(before);
-    await run(rebuildTotalsStatements(middle + 1, players.at(-1)!));
+    await run(rebuildTotalsStatements(middle + 1, required(players.at(-1))));
     expect(await pairStats()).toEqual(before);
     await expectTotalsMatchPairs();
     expect(() => rebuildPairsStatements(5, 2)).toThrow();
@@ -800,7 +801,7 @@ describe("a KILL after its round's ROUND_END in the same tick", () => {
       ["Alpha", 1],
       ["Bravo", 0],
     ]);
-    expect(match.rounds[0]!.placements.map((p) => [p.name, p.kills])).toEqual([
+    expect(required(match.rounds[0]).placements.map((p) => [p.name, p.kills])).toEqual([
       ["Alpha", 1],
       ["Bravo", 0],
     ]);
@@ -811,17 +812,19 @@ describe("a KILL after its round's ROUND_END in the same tick", () => {
   });
 
   const backfill = () =>
-    migration
-      .replaceAll("\r\n", "\n")
-      .split(";\n")
-      .map((s) =>
-        s
-          .split("\n")
-          .filter((line) => !line.startsWith("--"))
-          .join("\n")
-          .trim(),
-      )
-      .find((s) => s.startsWith("UPDATE round_players SET kills"))!;
+    required(
+      migration
+        .replaceAll("\r\n", "\n")
+        .split(";\n")
+        .map((s) =>
+          s
+            .split("\n")
+            .filter((line) => !line.startsWith("--"))
+            .join("\n")
+            .trim(),
+        )
+        .find((s) => s.startsWith("UPDATE round_players SET kills")),
+    );
   const roundKills = async () =>
     (
       await db()
@@ -859,12 +862,14 @@ describe("a KILL after its round's ROUND_END in the same tick", () => {
       "50.00|Alpha|Bravo",
     ];
     const text = lines.map((line) => `[00:00:01] KILL|${line}`).join("\n");
-    const parsed = parseLegacyLog(text, {
-      botNames: defaults.legacyBotNames,
-      gameVersion: defaults.legacyGameVersion,
-      roundGapSeconds: defaults.legacyRoundGapSeconds,
-      resurrectSeconds: defaults.legacyResurrectSeconds,
-    })!;
+    const parsed = required(
+      parseLegacyLog(text, {
+        botNames: defaults.legacyBotNames,
+        gameVersion: defaults.legacyGameVersion,
+        roundGapSeconds: defaults.legacyRoundGapSeconds,
+        resurrectSeconds: defaults.legacyResurrectSeconds,
+      }),
+    );
     const expected = new Map<string, number>();
     for (const k of parsed.kills) {
       if (k.round !== null && k.attackerId !== null)
@@ -1130,9 +1135,11 @@ describe("head-to-head and player merges (#8)", () => {
   async function expectAsRederived() {
     await expectTotalsMatchPairs();
     const [pairs, totals] = [await matchPairs(), await pairStats()];
-    const ids = (await db()
-      .prepare("SELECT min(id) AS lo, max(id) AS hi FROM matches")
-      .first<{ lo: number; hi: number }>())!;
+    const ids = required(
+      await db()
+        .prepare("SELECT min(id) AS lo, max(id) AS hi FROM matches")
+        .first<{ lo: number; hi: number }>(),
+    );
     await db().batch(rebuildPairsStatements(ids.lo, ids.hi).map((s) => db().prepare(s)));
     expect(await matchPairs()).toEqual(pairs);
     expect(await pairStats()).toEqual(totals);
@@ -1223,7 +1230,8 @@ describe("head-to-head and player merges (#8)", () => {
     expect(await matchPairs()).toEqual(pairs);
     expect(await pairStats()).toEqual(totals);
     expect(
-      (await db().prepare("SELECT count(*) AS n FROM player_merges").first<{ n: number }>())!.n,
+      required(await db().prepare("SELECT count(*) AS n FROM player_merges").first<{ n: number }>())
+        .n,
     ).toBe(0);
 
     // With the default limit the merge goes through, and its undo is refused the same way.

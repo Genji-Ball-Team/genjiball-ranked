@@ -21,6 +21,7 @@ import {
 } from "../src/tourney/store";
 import { sha256 } from "../src/bytes";
 import { expectUpToDate, get, hoursAgo, matchId, matchLog, uploadLog } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const adminToken = "admin-token";
@@ -100,7 +101,7 @@ async function newLobby(tourneyId: number, label = "Lobby 1") {
 }
 
 async function verifyLobby(id: number) {
-  const lobby = (await findLobby(db(), id))!;
+  const lobby = required(await findLobby(db(), id));
   return adminOk(`lobbies/${id}/verify`, { body: { verified: true, version: lobby.version } });
 }
 
@@ -343,7 +344,8 @@ describe("admin: tourneys", () => {
     await verifyLobby(lobby);
     expect((await admin(`lobbies/${lobby}/verify`, { body: { verified: true } })).status).toBe(409);
     expect(
-      (await get<{ tourney: Tourney }>(`tourneys/${tourney}`)).tourney.lobbies[0]!.verified,
+      required((await get<{ tourney: Tourney }>(`tourneys/${tourney}`)).tourney.lobbies[0])
+        .verified,
     ).toBe(true);
 
     const second = await adminOk<{ lobby: { screenshotKey: string; verifiedAt: string | null } }>(
@@ -407,10 +409,13 @@ describe("screenshot expiry", () => {
     expect(
       await expireOverCaps(db(), env.PROOFS, { ...defaults, screenshotsKept: 2 }, now, log),
     ).toEqual([keys[0]]);
-    expect(await env.PROOFS.head(keys[0]!)).toBeNull();
-    expect(await env.PROOFS.head(keys[1]!)).not.toBeNull();
-    expect(await lobbyOf(keys[0]!)).toEqual({ key: null, expiredAt: "2026-10-01T00:00:00Z" });
-    expect(await lobbyOf(keys[2]!)).toEqual({ key: keys[2], expiredAt: null });
+    expect(await env.PROOFS.head(required(keys[0]))).toBeNull();
+    expect(await env.PROOFS.head(required(keys[1]))).not.toBeNull();
+    expect(await lobbyOf(required(keys[0]))).toEqual({
+      key: null,
+      expiredAt: "2026-10-01T00:00:00Z",
+    });
+    expect(await lobbyOf(required(keys[2]))).toEqual({ key: keys[2], expiredAt: null });
   });
 
   it("deletes the oldest past screenshotStorageMaxBytes, counted from the newest", async () => {
@@ -420,8 +425,8 @@ describe("screenshot expiry", () => {
     const recent = await stored(t, "C", "2026-09-03T00:00:00Z", 600);
     const config = { ...defaults, screenshotStorageMaxBytes: 1000 };
     expect(await expireOverCaps(db(), env.PROOFS, config, new Date(), log)).toEqual([old]);
-    expect((await lobbyOf(mid))!.key).toBe(mid);
-    expect((await lobbyOf(recent))!.key).toBe(recent);
+    expect(required(await lobbyOf(mid)).key).toBe(mid);
+    expect(required(await lobbyOf(recent)).key).toBe(recent);
   });
 
   it("deletes screenshots past screenshotKeepDays on the cron, and nothing when it's 0", async () => {
@@ -433,7 +438,7 @@ describe("screenshot expiry", () => {
     expect(
       await expireOld(db(), env.PROOFS, { ...defaults, screenshotKeepDays: 30 }, now, log),
     ).toEqual([old]);
-    expect((await lobbyOf(recent))!.key).toBe(recent);
+    expect(required(await lobbyOf(recent)).key).toBe(recent);
   });
 
   it("keeps the result and verified mark, and the site says the screenshot is gone", async () => {
@@ -455,7 +460,7 @@ describe("screenshot expiry", () => {
       verified: true,
       matchId: id,
     });
-    expect(t.lobbies[0]!.standings).toHaveLength(4);
+    expect(required(t.lobbies[0]).standings).toHaveLength(4);
     expect(
       (await SELF.fetch(`https://example.com/api/screenshots/${l.screenshotKey}`)).status,
     ).toBe(404);
@@ -471,7 +476,7 @@ describe("screenshot expiry", () => {
       raw: png,
     });
     expect(res.expired).toBe(1);
-    expect((await lobbyOf(huge))!.key).toBeNull();
+    expect(required(await lobbyOf(huge)).key).toBeNull();
   });
 
   it("retries failed R2 deletes on the cron even when age expiry is off", async () => {
@@ -481,7 +486,7 @@ describe("screenshot expiry", () => {
       delete: vi.fn().mockRejectedValue(new Error("R2 unavailable")),
     } as unknown as R2Bucket;
     await expireOverCaps(db(), failingProofs, { ...defaults, screenshotsKept: 0 }, new Date(), log);
-    expect((await lobbyOf(key))!.key).toBeNull();
+    expect(required(await lobbyOf(key)).key).toBeNull();
     expect(await env.PROOFS.head(key)).not.toBeNull();
     expect(
       await db()
@@ -499,7 +504,7 @@ describe("screenshot expiry", () => {
   it("keeps replaced screenshots queued until R2 cleanup succeeds", async () => {
     const t = await newTourney();
     const key = await stored(t, "A", "2026-09-01T00:00:00Z");
-    const lobby = (await findLobby(db(), Number(key.split("-")[1])))!;
+    const lobby = required(await findLobby(db(), Number(key.split("-")[1])));
     const next = screenshotKey(lobby.id, "image/png");
     expect(await stageScreenshot(db(), next, png.length, new Date(), defaults)).toBe(true);
     await env.PROOFS.put(next, png);
@@ -512,7 +517,7 @@ describe("screenshot expiry", () => {
     expect(
       await db().prepare("SELECT key FROM screenshot_deletions WHERE key = ?").bind(key).first(),
     ).not.toBeNull();
-    expect((await findLobby(db(), lobby.id))!.screenshotKey).toBe(next);
+    expect(required(await findLobby(db(), lobby.id)).screenshotKey).toBe(next);
 
     await flushScreenshotDeletions(db(), env.PROOFS, defaults, log);
     expect(await env.PROOFS.head(key)).toBeNull();
@@ -529,7 +534,7 @@ describe("tourney mutation integrity", () => {
       await upload("000000000003", 2),
     ];
     await adminOk(`lobbies/${lobby}`, { body: { matchId: first } });
-    const snapshot = (await findLobby(db(), lobby))!;
+    const snapshot = required(await findLobby(db(), lobby));
     await adminOk(`lobbies/${lobby}`, { body: { matchId: winner } });
     const actions = await db().prepare("SELECT count(*) AS n FROM admin_actions").first("n");
     const dependent = [
@@ -542,7 +547,7 @@ describe("tourney mutation integrity", () => {
     await expect(
       deleteLobby(db(), snapshot, actionLog(), [tournamentStatement(db(), [winner], false)]),
     ).rejects.toSatisfy(isLobbyChanged);
-    expect((await findLobby(db(), lobby))!.matchId).toBe(winner);
+    expect(required(await findLobby(db(), lobby)).matchId).toBe(winner);
     const { results } = await db().prepare("SELECT id, tournament FROM matches ORDER BY id").all();
     expect(results).toEqual([
       { id: first, tournament: 0 },
@@ -558,9 +563,9 @@ describe("tourney mutation integrity", () => {
     const match = await upload("000000000001", 2);
     await adminOk(`lobbies/${lobby}`, { body: { matchId: match } });
     await adminOk(`lobbies/${lobby}/screenshot`, { method: "PUT", raw: png });
-    const snapshot = (await findLobby(db(), lobby))!;
+    const snapshot = required(await findLobby(db(), lobby));
     await adminOk(`lobbies/${lobby}/screenshot`, { method: "PUT", raw: png });
-    const winner = (await findLobby(db(), lobby))!;
+    const winner = required(await findLobby(db(), lobby));
     await expect(setVerified(db(), snapshot, true, actionLog())).rejects.toSatisfy(isLobbyChanged);
     await expect(setScreenshot(db(), snapshot, null, null, actionLog())).rejects.toSatisfy(
       isLobbyChanged,
@@ -573,10 +578,10 @@ describe("tourney mutation integrity", () => {
       ).status,
     ).toBe(409);
     expect((await admin(`lobbies/${lobby}/verify`, { body: { verified: true } })).status).toBe(409);
-    expect((await findLobby(db(), lobby))!.verifiedAt).toBeNull();
-    expect((await findLobby(db(), lobby))!.screenshotKey).toBe(winner.screenshotKey);
+    expect(required(await findLobby(db(), lobby)).verifiedAt).toBeNull();
+    expect(required(await findLobby(db(), lobby)).screenshotKey).toBe(winner.screenshotKey);
     await verifyLobby(lobby);
-    expect((await findLobby(db(), lobby))!.verifiedAt).not.toBeNull();
+    expect(required(await findLobby(db(), lobby)).verifiedAt).not.toBeNull();
   });
 
   it("clears verification when a longer log changes a linked match at the same id", async () => {
@@ -595,9 +600,9 @@ describe("tourney mutation integrity", () => {
     await adminOk(`lobbies/${lobby}`, { body: { matchId: match } });
     await adminOk(`lobbies/${lobby}/screenshot`, { method: "PUT", raw: png });
     await verifyLobby(lobby);
-    const before = (await findLobby(db(), lobby))!;
+    const before = required(await findLobby(db(), lobby));
     expect((await send(matchLog())).status).toBe(200);
-    const after = (await findLobby(db(), lobby))!;
+    const after = required(await findLobby(db(), lobby));
     expect(after).toMatchObject({
       matchId: match,
       screenshotKey: before.screenshotKey,
@@ -635,7 +640,7 @@ describe("tourney mutation integrity", () => {
   });
 
   it("protects an in-flight screenshot reservation until it attaches", async () => {
-    const lobby = (await findLobby(db(), await newLobby(await newTourney())))!;
+    const lobby = required(await findLobby(db(), await newLobby(await newTourney())));
     const key = screenshotKey(lobby.id, "image/png");
     const now = new Date();
     expect(await stageScreenshot(db(), key, png.length, now, defaults)).toBe(true);
@@ -655,11 +660,11 @@ describe("tourney mutation integrity", () => {
       new Date(now.getTime() + defaults.screenshotUploadGraceSeconds * 1000 + 1000),
     );
     expect(await env.PROOFS.head(key)).not.toBeNull();
-    expect((await findLobby(db(), lobby.id))!.screenshotKey).toBe(key);
+    expect(required(await findLobby(db(), lobby.id)).screenshotKey).toBe(key);
   });
 
   it("refuses late attachment after cleanup can select the staged key", async () => {
-    const lobby = (await findLobby(db(), await newLobby(await newTourney())))!;
+    const lobby = required(await findLobby(db(), await newLobby(await newTourney())));
     const key = screenshotKey(lobby.id, "image/png");
     const beforeGrace = new Date(Date.now() - defaults.screenshotUploadGraceSeconds * 1000 - 1000);
     expect(await stageScreenshot(db(), key, png.length, beforeGrace, defaults)).toBe(true);
@@ -670,7 +675,7 @@ describe("tourney mutation integrity", () => {
     await expect(setScreenshot(db(), lobby, key, png.length, actionLog())).rejects.toSatisfy(
       isLobbyChanged,
     );
-    expect((await findLobby(db(), lobby.id))!.screenshotKey).toBeNull();
+    expect(required(await findLobby(db(), lobby.id)).screenshotKey).toBeNull();
     expect(
       await db().prepare("SELECT key FROM screenshot_deletions WHERE key = ?").bind(key).first(),
     ).not.toBeNull();
@@ -732,7 +737,7 @@ describe("site: tourneys", () => {
     expect(d.upcoming.map((t) => t.id)).toEqual([sooner, later]);
     expect(d.past.map((t) => t.id)).toEqual([past]);
     expect(d.hasMore).toBe(false);
-    const [first, second] = d.past[0]!.lobbies;
+    const [first, second] = required(d.past[0]).lobbies;
     expect(first).toMatchObject({
       label: "Lobby 1",
       matchId: id,
@@ -740,15 +745,15 @@ describe("site: tourneys", () => {
       verified: false,
     });
     // matchLog: Alpha wins round 1, Bravo round 2; no KILL lines.
-    expect(first!.standings.map((s) => [s.place, s.name, s.wins, s.kills])).toEqual([
+    expect(required(first).standings.map((s) => [s.place, s.name, s.wins, s.kills])).toEqual([
       [1, "Alpha", 1, 0],
       [1, "Bravo", 1, 0],
       [3, "Charlie", 0, 0],
       [3, "Delta", 0, 0],
     ]);
-    expect(first!.standings.every((s) => s.ratingAfter !== null && s.ratingBefore === null)).toBe(
-      true,
-    );
+    expect(
+      required(first).standings.every((s) => s.ratingAfter !== null && s.ratingBefore === null),
+    ).toBe(true);
     expect(second).toMatchObject({ label: "Lobby 2", matchId: null, standings: [] });
   });
 
@@ -761,11 +766,9 @@ describe("site: tourneys", () => {
       });
     const config = { ...defaults, tourneysPageSize: 2 };
     const page = async (n: number) =>
-      await (await handleSite(
-        new Request(`https://example.com/api/tourneys?page=${n}`),
-        db(),
-        config,
-      ))!.json<{
+      await required(
+        await handleSite(new Request(`https://example.com/api/tourneys?page=${n}`), db(), config),
+      ).json<{
         past: Tourney[];
         hasMore: boolean;
       }>();
@@ -837,10 +840,12 @@ describe("site: tourneys", () => {
 
 describe("tourney winners (#124)", () => {
   const newPlayer = async (name: string, mergedInto: number | null = null) =>
-    (await db()
-      .prepare("INSERT INTO players (name, merged_into) VALUES (?, ?) RETURNING id")
-      .bind(name, mergedInto)
-      .first<{ id: number }>())!.id;
+    required(
+      await db()
+        .prepare("INSERT INTO players (name, merged_into) VALUES (?, ?) RETURNING id")
+        .bind(name, mergedInto)
+        .first<{ id: number }>(),
+    ).id;
   const wins = async (id: number, region = "eu") =>
     (await get<{ tourneyWins: number }>(`players/${id}?region=${region}`)).tourneyWins;
 
@@ -869,7 +874,7 @@ describe("tourney winners (#124)", () => {
       { id: alpha, name: "Alpha" },
     );
     expect(
-      (await get<{ past: { winner: unknown }[] }>("tourneys?region=eu")).past[0]!.winner,
+      required((await get<{ past: { winner: unknown }[] }>("tourneys?region=eu")).past[0]).winner,
     ).toEqual({ id: alpha, name: "Alpha" });
     expect(await wins(alpha)).toBe(1);
 
@@ -877,7 +882,8 @@ describe("tourney winners (#124)", () => {
     expect((await admin(`tourneys/${cup}`, { body: { status: "live" } })).status).toBe(400);
     await adminOk(`tourneys/${cup}`, { body: { status: "live", winnerId: null } });
     expect(
-      (await get<{ upcoming: { winner: unknown }[] }>("tourneys?region=eu")).upcoming[0]!.winner,
+      required((await get<{ upcoming: { winner: unknown }[] }>("tourneys?region=eu")).upcoming[0])
+        .winner,
     ).toBeNull();
     expect(await wins(alpha)).toBe(0);
 

@@ -28,6 +28,7 @@ import {
 import { markAllStale, rateNewQueries, recomputeQueries } from "../src/rating/update";
 import { sha256 } from "../src/bytes";
 import { hoursAgo, matchId, playerId, uploadLog } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -142,7 +143,7 @@ async function revisions(region: string) {
     )
     .bind(region)
     .first<{ revision: number; urgent: number; version: number }>();
-  return row!;
+  return required(row);
 }
 
 type RecordsResponse = ReturnType<typeof recordsView> & {
@@ -243,7 +244,7 @@ describe("match stats", () => {
       roundDeflects: 4,
       roundDeflectsBy: 3,
     });
-    expect(row!.players).toBe(2);
+    expect(required(row).players).toBe(2);
   });
 
   it("counts different players, bots left out", () => {
@@ -259,7 +260,7 @@ describe("match stats", () => {
         { matchId: 7, logId: 4, playerId: 100, bot: 0 },
       ],
     });
-    expect(row!.players).toBe(2);
+    expect(required(row).players).toBe(2);
   });
 
   it("breaks a tie to the earliest round, then the lowest log id", () => {
@@ -309,13 +310,15 @@ describe("GET /api/records", () => {
       await Promise.all(names.map(async (n) => [n, await playerId(n)] as const)),
     );
     const id = await matchId("000000000001");
-    const playedAt = (await db()
-      .prepare("SELECT played_at FROM matches WHERE id = ?")
-      .bind(id)
-      .first<string>("played_at"))!;
+    const playedAt = required(
+      await db()
+        .prepare("SELECT played_at FROM matches WHERE id = ?")
+        .bind(id)
+        .first<string>("played_at"),
+    );
     const body = await records();
     const firstId = Math.min(...Object.values(ids));
-    const first = names.find((n) => ids[n] === firstId)!;
+    const first = required(names.find((n) => ids[n] === firstId));
     expect(body.region).toBe("eu");
     expect(body.updatedAt).not.toBeNull();
     // Each record's best holder; the rest follow it, one place each.
@@ -341,7 +344,7 @@ describe("GET /api/records", () => {
     const top = await db()
       .prepare("SELECT max(display) AS top FROM rating_history WHERE board = 'eu'")
       .first<number>("top");
-    expect(body.records.highestRating[0]!.value).toBe(top);
+    expect(required(body.records.highestRating[0]).value).toBe(top);
     expect(body.records.mostRounds.map((r) => r.player.id)).toEqual(
       Object.values(ids).sort((a, b) => a - b),
     );
@@ -742,7 +745,7 @@ describe("records: matches that stop counting", () => {
         syncStatements(
           db(),
           cursor,
-          matches.at(-1)!.seq,
+          required(matches.at(-1)).seq,
           matches.map((m) => m.id),
           stats,
           ["eu"],
@@ -772,7 +775,7 @@ describe("records: matches that stop counting", () => {
       syncStatements(
         db(),
         cursor,
-        matches.at(-1)!.seq,
+        required(matches.at(-1)).seq,
         matches.map((m) => m.id),
         stats,
         ["eu"],
@@ -806,7 +809,7 @@ describe("records: matches that stop counting", () => {
       ratingVersion: before.version,
       urgent: 0,
       builtRevision: before.revision,
-      refreshedAt: state!.refreshedAt,
+      refreshedAt: required(state).refreshedAt,
     };
     expect(isDue({ ...stored, revision: before.revision + 1 }, defaults, later)).toBe(true);
     expect(isDue({ ...stored, revision: before.revision }, defaults, later)).toBe(false);
@@ -953,7 +956,7 @@ describe("records refresh", () => {
     expect(await db().prepare("SELECT COUNT(*) FROM match_stats").first("COUNT(*)")).toBe(size + 2);
     expect(
       await db().prepare("SELECT feed_cursor FROM records_state").first<number>("feed_cursor"),
-    ).toBeGreaterThan(cursor!);
+    ).toBeGreaterThan(required(cursor));
   });
 
   it("refreshes a region never refreshed, a match leaving at once, other changes once recordsRefreshMinutes have passed", () => {

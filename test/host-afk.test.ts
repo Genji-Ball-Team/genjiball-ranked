@@ -10,9 +10,10 @@ import {
 } from "../src/upload/hostAfk";
 import { planUpload, type StoredCopy } from "../src/upload/plan";
 import example from "./fixtures/ranked-log-example.txt?raw";
+import { required } from "../src/defined";
 
 const parse = (text: string) =>
-  parseLog(text, { acceptedFormats: defaults.acceptedLogFormats }).matches[0]!;
+  required(parseLog(text, { acceptedFormats: defaults.acceptedLogFormats }).matches[0]);
 const header = (value: string | null) => parseHostAfkHeader(value, defaults);
 
 describe("X-Host-Afk header", () => {
@@ -82,7 +83,7 @@ describe("withHostAfk: the spec example, Sparrow (1) hosting", () => {
     // Stats and the parse itself don't change.
     expect(afk.rounds.map((r) => r.winnerId)).toEqual([1, 6, 1]);
     expect(afk.kills).toBe(match.kills);
-    expect(match.rounds[0]!.finishingOrder).toEqual([1, 5, 3, 4]);
+    expect(required(match.rounds[0]).finishingOrder).toEqual([1, 5, 3, 4]);
   });
 
   it("changes nothing for rounds the match doesn't have, or a log with no host", () => {
@@ -161,9 +162,9 @@ describe("withHostAfk: the spec example, Sparrow (1) hosting", () => {
     const [plan] = planUpload([parse(lines.join("\n"))], [], "trusted", defaults, {
       hostAfk: new Map([["000000000001", [1]]]),
     });
-    expect(plan!.match.rounds[0]!.finishingOrder).toEqual([2]);
-    expect(plan!.status).toBe("rejected");
-    expect(plan!.rejection?.code).toBe("too_few_players");
+    expect(required(required(plan).match.rounds[0]).finishingOrder).toEqual([2]);
+    expect(required(plan).status).toBe("rejected");
+    expect(required(plan).rejection?.code).toBe("too_few_players");
   });
 });
 
@@ -182,7 +183,7 @@ describe("planUpload with host AFK rounds", () => {
   });
   const afk = (rounds: number[]) => ({ hostAfk: new Map([[match.matchKey, rounds]]) });
   const plan = (stored: StoredCopy[], options = {}) =>
-    planUpload([match], stored, "trusted", defaults, options)[0]!;
+    required(planUpload([match], stored, "trusted", defaults, options)[0]);
 
   it("keeps the union of the stored rounds and the header's", () => {
     expect(plan([], afk([2]))).toMatchObject({ action: "insert", hostAfk: [2] });

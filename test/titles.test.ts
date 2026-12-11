@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { defaults } from "../src/config";
 import { handleSite } from "../src/site/handler";
 import { parseTitles, pickTitles } from "../src/site/titles";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const now = new Date();
@@ -53,8 +54,8 @@ async function read(path: string, fetcher?: Fetcher) {
     undefined,
     fetcher,
   );
-  expect(res!.status, await res!.clone().text()).toBe(200);
-  return res!.json<{ titles: Titled[]; players: unknown[] }>();
+  expect(required(res).status, await required(res).clone().text()).toBe(200);
+  return required(res).json<{ titles: Titled[]; players: unknown[] }>();
 }
 
 describe("titles", () => {
@@ -162,7 +163,7 @@ describe("tiers", () => {
         defaults,
         now,
       );
-      expect(res!.status).toBe(400);
+      expect(required(res).status).toBe(400);
     }
   });
 });

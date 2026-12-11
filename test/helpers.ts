@@ -6,6 +6,7 @@ import { displayRating, recompute, type RatingMatch } from "../src/rating/engine
 import { readKills, readRounds, readState } from "../src/rating/store";
 import { hourMs } from "../src/time";
 import type { UploadResponse } from "../src/upload/handler";
+import { required } from "../src/defined";
 
 /** Helpers for the tests: uploads, admin requests, and checking ratings in D1. */
 
@@ -103,17 +104,18 @@ export async function get<T = Record<string, unknown>>(path: string, status = 20
 }
 
 export async function playerId(name: string): Promise<number> {
-  return (await db()
-    .prepare("SELECT id FROM players WHERE name = ?")
-    .bind(name)
-    .first<{ id: number }>())!.id;
+  return required(
+    await db().prepare("SELECT id FROM players WHERE name = ?").bind(name).first<{ id: number }>(),
+  ).id;
 }
 
 export async function matchId(key: string): Promise<number> {
-  return (await db()
-    .prepare("SELECT id FROM matches WHERE match_key = ?")
-    .bind(key)
-    .first<{ id: number }>())!.id;
+  return required(
+    await db()
+      .prepare("SELECT id FROM matches WHERE match_key = ?")
+      .bind(key)
+      .first<{ id: number }>(),
+  ).id;
 }
 
 export async function ratingsTable() {
@@ -153,7 +155,7 @@ export async function fromScratch() {
   );
   const matches: RatingMatch[] = results.map((m) => ({
     ...m,
-    rounds: rounds.get(m.id)!,
+    rounds: required(rounds.get(m.id)),
     tournament: m.tournament === 1,
     ...(m.tournament === 1 ? { kills: kills.get(m.id) ?? new Map() } : {}),
   }));

@@ -11,6 +11,7 @@ import { updateRatings } from "../src/rating/update";
 import { sha256 } from "../src/bytes";
 import example from "./fixtures/ranked-log-example.txt?raw";
 import { expectUpToDate, hoursAgo, matchId, matchLog, uploadLog } from "./helpers";
+import { required } from "../src/defined";
 
 // The admin debug tools (#33): the dry-run parse, the recompute, and the dry-run recompute that
 // `npm run ratings:dry-run` runs outside the Worker (its queries and logic, against the test D1).
@@ -120,7 +121,12 @@ async function snapshot() {
   ];
   const rows = await db().batch(tables.map((t) => db().prepare(`SELECT * FROM ${t}`)));
   return Object.fromEntries(
-    tables.map((t, i) => [t, rows[i]!.results.map((row) => JSON.stringify(row)).sort()]),
+    tables.map((t, i) => [
+      t,
+      required(rows[i])
+        .results.map((row) => JSON.stringify(row))
+        .sort(),
+    ]),
   );
 }
 
@@ -197,7 +203,7 @@ describe("POST /api/admin/parse", () => {
       complete: true,
       ratedRounds: 3,
     });
-    expect(m!.players.map((p) => p.name)).toEqual([
+    expect(required(m).players.map((p) => p.name)).toEqual([
       "Sparrow",
       "Tidal",
       "Mochi",
@@ -205,15 +211,19 @@ describe("POST /api/admin/parse", () => {
       "Ghost",
       "Nova",
     ]);
-    expect(m!.rounds.map((r) => r.placements.map((p) => p.id))).toEqual([
+    expect(required(m).rounds.map((r) => r.placements.map((p) => p.id))).toEqual([
       [1, 5, 3, 4],
       [6, 5, 1, 4, 3],
       [1, 4, 5, 3, 6],
     ]);
-    expect(m!.rounds[0]!.left).toEqual([2]);
-    expect(m!.rounds[0]!.placements[0]).toEqual({ position: 1, id: 1, name: "Sparrow" });
-    expect(m!.kills).toBeGreaterThan(0);
-    expect(m!.deflects).toBeGreaterThan(0);
+    expect(required(required(m).rounds[0]).left).toEqual([2]);
+    expect(required(required(m).rounds[0]).placements[0]).toEqual({
+      position: 1,
+      id: 1,
+      name: "Sparrow",
+    });
+    expect(required(m).kills).toBeGreaterThan(0);
+    expect(required(m).deflects).toBeGreaterThan(0);
   });
 
   it("echoes region into the matches and refuses one that isn't a region", async () => {
@@ -461,23 +471,29 @@ describe("POST /api/admin/ratings/recompute", () => {
     // Drift in the first match's history (which a recompute from the second must not touch) and in the current ratings.
     await db()
       .prepare("UPDATE rating_history SET mu = mu + 1 WHERE match_id = ?")
-      .bind(first!.id)
+      .bind(required(first).id)
       .run();
     await db().prepare("UPDATE ratings SET mu = mu + 1 WHERE board = 'eu'").run();
     const firstHistory = await db()
       .prepare("SELECT * FROM rating_history WHERE match_id = ? ORDER BY player_id")
-      .bind(first!.id)
+      .bind(required(first).id)
       .all();
 
-    expect(await postOk(`ratings/recompute?region=eu&from=${second!.id}`)).toEqual({
+    expect(await postOk(`ratings/recompute?region=eu&from=${required(second).id}`)).toEqual({
       region: "eu",
-      from: second!.id,
+      from: required(second).id,
       ratingsStale: true,
     });
-    expect(await state("eu")).toMatchObject({ playedAt: second!.playedAt, id: second!.id });
+    expect(await state("eu")).toMatchObject({
+      playedAt: required(second).playedAt,
+      id: required(second).id,
+    });
     const actions = await db().prepare("SELECT action, detail FROM admin_actions").all();
     expect(actions.results).toEqual([
-      { action: "ratings_recompute", detail: JSON.stringify({ region: "eu", from: second!.id }) },
+      {
+        action: "ratings_recompute",
+        detail: JSON.stringify({ region: "eu", from: required(second).id }),
+      },
     ]);
 
     await updateRatings(db(), loadConfig(env), new Date(), log); // the cron
@@ -486,7 +502,7 @@ describe("POST /api/admin/ratings/recompute", () => {
       (
         await db()
           .prepare("SELECT * FROM rating_history WHERE match_id = ? ORDER BY player_id")
-          .bind(first!.id)
+          .bind(required(first).id)
           .all()
       ).results,
     ).toEqual(firstHistory.results);
@@ -496,14 +512,14 @@ describe("POST /api/admin/ratings/recompute", () => {
       .all<{ mu: number }>();
     const history = await db()
       .prepare("SELECT mu FROM rating_history WHERE match_id = ? ORDER BY player_id")
-      .bind(second!.id)
+      .bind(required(second).id)
       .all<{ mu: number }>();
     expect(ratings.results).toEqual(history.results);
   });
 
   it("refuses a from that isn't a match of the region", async () => {
     await uploadLog(matchLog(), tokens.eu, hoursAgo(1));
-    const { id } = (await db().prepare("SELECT id FROM matches").first<{ id: number }>())!;
+    const { id } = required(await db().prepare("SELECT id FROM matches").first<{ id: number }>());
     const before = await snapshot();
     for (const from of ["abc", "0", "-1", String(id + 100)])
       expect((await post(`ratings/recompute?region=eu&from=${from}`)).status).toBe(400);
@@ -587,8 +603,9 @@ async function dryRun(region: string, { chunk = 200, now = new Date() } = {}) {
 }
 
 const playerId = async (name: string) =>
-  (await db().prepare("SELECT id FROM players WHERE name = ?").bind(name).first<{ id: number }>())!
-    .id;
+  required(
+    await db().prepare("SELECT id FROM players WHERE name = ?").bind(name).first<{ id: number }>(),
+  ).id;
 
 describe("dry-run recompute (npm run ratings:dry-run)", () => {
   it("finds nothing to change when the ratings are up to date, and reads only", async () => {
@@ -620,10 +637,12 @@ describe("dry-run recompute (npm run ratings:dry-run)", () => {
   it("lists who would move, and by how much", async () => {
     await uploadLog(matchLog(), tokens.eu, hoursAgo(1));
     const alpha = await playerId("Alpha");
-    const stored = (await db()
-      .prepare("SELECT display FROM ratings WHERE board = 'eu' AND player_id = ?")
-      .bind(alpha)
-      .first<{ display: number }>())!.display;
+    const stored = required(
+      await db()
+        .prepare("SELECT display FROM ratings WHERE board = 'eu' AND player_id = ?")
+        .bind(alpha)
+        .first<{ display: number }>(),
+    ).display;
     await db()
       .prepare(
         "UPDATE ratings SET display = display + 40, mu = mu + 1 WHERE board = 'eu' AND player_id = ?",
@@ -747,7 +766,7 @@ describe("dry-run recompute (npm run ratings:dry-run)", () => {
   });
 
   it("reads a rating state version that rating writes, recompute marks and tournament changes move on", async () => {
-    const version = async () => (await dryRun("eu")).stale!.version;
+    const version = async () => required((await dryRun("eu")).stale).version;
     const v0 = await version();
     await uploadLog(matchLog(), tokens.eu, hoursAgo(1)); // rated on upload
     const v1 = await version();

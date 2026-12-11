@@ -12,6 +12,7 @@ import {
   listRivals,
   rankOf,
 } from "../src/site/store";
+import { required } from "../src/defined";
 
 /**
  * The free plan reads 5 million rows a day (docs/database.md), so a query that should seek a few rows
@@ -331,19 +332,23 @@ describe("reads stay small", () => {
         `SELECT COUNT(*) + 1 AS rank FROM ratings WHERE board = 'eu' AND rounds >= 3 AND (display > ?1 OR (display = ?1 AND player_id < ?2))
            AND player_id NOT IN (SELECT id FROM players WHERE alt = 1)`,
       )
-      .bind(rating!.display, rating!.playerId)
+      .bind(required(rating).display, required(rating).playerId)
       .first<{ rank: number }>();
     const { db: counted, counter } = countingAll();
-    expect(await rankOf(counted, "eu", rating as never, 3)).toBe(expected!.rank);
+    expect(await rankOf(counted, "eu", rating as never, 3)).toBe(required(expected).rank);
     // Each player above once (the NOT IN read them twice), and the alts.
-    const passed = (await db()
-      .prepare("SELECT COUNT(*) AS n FROM ratings WHERE board = 'eu' AND display >= ?1")
-      .bind(rating!.display)
-      .first<{ n: number }>())!.n;
+    const passed = required(
+      await db()
+        .prepare("SELECT COUNT(*) AS n FROM ratings WHERE board = 'eu' AND display >= ?1")
+        .bind(required(rating).display)
+        .first<{ n: number }>(),
+    ).n;
     expect(counter.rows).toBeLessThan(passed * 1.2 + 20);
     counter.rows = 0;
     const ranked = await listRanked(counted, "eu", [1000, 2, 4, 1001], 3);
-    expect(ranked.map((r) => [r.playerId, r.rank]).sort((a, b) => a[0]! - b[0]!)).toEqual(
+    expect(
+      ranked.map((r) => [r.playerId, r.rank]).sort((a, b) => required(a[0]) - required(b[0])),
+    ).toEqual(
       await Promise.all(
         [4, 1000, 1001].map(async (id) => [
           id,
@@ -361,7 +366,7 @@ describe("reads stay small", () => {
         ]),
       ),
     );
-    expect(ranked.find((r) => r.playerId === 1000)?.rank).toBe(expected!.rank);
+    expect(ranked.find((r) => r.playerId === 1000)?.rank).toBe(required(expected).rank);
   });
 
   it("finds a player's duels among a page of their matches from that id range only", async () => {

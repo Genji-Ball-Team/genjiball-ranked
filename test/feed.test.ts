@@ -4,6 +4,7 @@ import { defaults } from "../src/config";
 import { handleSite } from "../src/site/handler";
 import { sha256 } from "../src/bytes";
 import { hoursAgo, matchId, matchLog, uploadLog } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const token = "trusted-token";
@@ -82,14 +83,16 @@ describe("match feed", () => {
       rounds: 2,
       ratedRounds: 2,
     });
-    expect(match!.players!.map((p) => [p.name, p.rounds, p.wins])).toEqual([
+    expect(required(required(match).players).map((p) => [p.name, p.rounds, p.wins])).toEqual([
       ["Alpha", 2, 1],
       ["Bravo", 2, 1],
       ["Charlie", 2, 0],
       ["Delta", 2, 0],
     ]);
     expect(
-      match!.players!.every((p) => p.ratingBefore === null && typeof p.ratingAfter === "number"),
+      required(required(match).players).every(
+        (p) => p.ratingBefore === null && typeof p.ratingAfter === "number",
+      ),
     ).toBe(true);
 
     expect(await feed(`after=${first.cursor}`)).toEqual({
@@ -164,11 +167,9 @@ describe("match feed", () => {
     ];
     const config = { ...defaults, matchFeedLimit: 2 };
     const read = async (query: string) =>
-      await (await handleSite(
-        new Request(`https://example.com/api/matches?${query}`),
-        db(),
-        config,
-      ))!.json<Feed>();
+      await required(
+        await handleSite(new Request(`https://example.com/api/matches?${query}`), db(), config),
+      ).json<Feed>();
 
     const first = await read("after=0");
     expect(first.matches.map((m) => m.id)).toEqual(ids.slice(0, 2));
@@ -178,11 +179,13 @@ describe("match feed", () => {
     expect(second.hasMore).toBe(false);
     expect((await read("after=0&limit=1")).matches.map((m) => m.id)).toEqual(ids.slice(0, 1));
     expect(
-      (await handleSite(
-        new Request("https://example.com/api/matches?after=0&limit=3"),
-        db(),
-        config,
-      ))!.status,
+      required(
+        await handleSite(
+          new Request("https://example.com/api/matches?after=0&limit=3"),
+          db(),
+          config,
+        ),
+      ).status,
     ).toBe(400);
   });
 

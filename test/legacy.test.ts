@@ -5,6 +5,7 @@ import { parseLegacyLog } from "../src/parser/legacy";
 import type { ParsedMatch } from "../src/parser/types";
 import { sha256 } from "../src/bytes";
 import type { UploadResponse } from "../src/upload/handler";
+import { required } from "../src/defined";
 
 const options = {
   botNames: ["Genji Bot"],
@@ -13,9 +14,9 @@ const options = {
   resurrectSeconds: 2.25,
 };
 const log = (...lines: string[]) => lines.map((line) => `[00:00:01] KILL|${line}`).join("\r\n");
-const parse = (text: string) => parseLegacyLog(text, options)!;
+const parse = (text: string) => required(parseLegacyLog(text, options));
 const names = (m: ParsedMatch, ids: readonly number[] | null) =>
-  ids?.map((id) => m.players.find((p) => p.id === id)!.name) ?? null;
+  ids?.map((id) => required(m.players.find((p) => p.id === id)).name) ?? null;
 
 describe("parseLegacyLog", () => {
   it("rebuilds rounds: one player left alive wins, the order is the reverse of who went out", () => {
@@ -35,22 +36,22 @@ describe("parseLegacyLog", () => {
     expect(m.rounds).toHaveLength(2);
 
     const [r1, r2] = m.rounds;
-    expect(r1!.result).toBe("WIN");
-    expect(names(m, [r1!.winnerId!])).toEqual(["Alpha"]);
-    expect(names(m, r1!.finishingOrder)).toEqual(["Alpha", "Charlie", "Bravo"]);
+    expect(required(r1).result).toBe("WIN");
+    expect(names(m, [required(required(r1).winnerId)])).toEqual(["Alpha"]);
+    expect(names(m, required(r1).finishingOrder)).toEqual(["Alpha", "Charlie", "Bravo"]);
     expect(
-      r1!.elims.map((e) => [
-        names(m, [e.id])![0],
-        e.killerId === null ? null : names(m, [e.killerId])![0],
+      required(r1).elims.map((e) => [
+        required(names(m, [e.id]))[0],
+        e.killerId === null ? null : required(names(m, [e.killerId]))[0],
         e.place,
       ]),
     ).toEqual([
       ["Bravo", "Alpha", 3],
       ["Charlie", "Alpha", 2],
     ]);
-    expect(names(m, r2!.finishingOrder)).toEqual(["Bravo", "Charlie", "Alpha"]);
+    expect(names(m, required(r2).finishingOrder)).toEqual(["Bravo", "Charlie", "Alpha"]);
     expect(m.kills.map((k) => k.round)).toEqual([1, 1, 2, 2]);
-    expect(m.kills[3]!.attackerId).toBeNull();
+    expect(required(m.kills[3]).attackerId).toBeNull();
   });
 
   it("leaves a player killed for joining mid-round out of that round; they play the next", () => {
@@ -71,7 +72,7 @@ describe("parseLegacyLog", () => {
       ["Bravo", "Charlie", "Alpha"],
       ["Delta", "Charlie", "Bravo", "Alpha"],
     ]);
-    expect(m.kills[3]!.round).toBeNull();
+    expect(required(m.kills[3]).round).toBeNull();
   });
 
   it("lets a player killed for joining just after a win play the next round", () => {
@@ -85,7 +86,7 @@ describe("parseLegacyLog", () => {
         "31.00|Delta|Bravo",
       ),
     );
-    expect(names(m, m.rounds[2]!.finishingOrder)).toEqual(["Delta", "Bravo", "Alpha"]);
+    expect(names(m, required(m.rounds[2]).finishingOrder)).toEqual(["Delta", "Bravo", "Alpha"]);
   });
 
   it("doesn't rate a round a bot played in", () => {
@@ -109,10 +110,14 @@ describe("parseLegacyLog", () => {
     const m = parse(
       log("10.00|Alpha|Bravo", "15.00|Alpha|Bravo", "30.00|Charlie|Alpha", "31.00|Charlie|Bravo"),
     );
-    expect(m.rounds[0]!.result).toBe("ABORT");
-    expect(m.rounds[0]!.finishingOrder).toBeNull();
-    expect(m.rounds[0]!.broken[0]).toContain("died twice");
-    expect(names(m, m.rounds.at(-1)!.finishingOrder)).toEqual(["Charlie", "Bravo", "Alpha"]);
+    expect(required(m.rounds[0]).result).toBe("ABORT");
+    expect(required(m.rounds[0]).finishingOrder).toBeNull();
+    expect(required(m.rounds[0]).broken[0]).toContain("died twice");
+    expect(names(m, required(m.rounds.at(-1)).finishingOrder)).toEqual([
+      "Charlie",
+      "Bravo",
+      "Alpha",
+    ]);
   });
 
   it("has no round while one player is alone in the lobby", () => {
@@ -136,7 +141,7 @@ describe("parseLegacyLog", () => {
     );
     expect(m.lineCount).toBe(2);
     expect(m.players.map((p) => p.name)).toEqual(["zSh4d0Ws bozo", "MrPichulin"]);
-    expect(m.kills[0]!.time).toBe(10.5);
+    expect(required(m.kills[0]).time).toBe(10.5);
   });
 
   it("returns null for a file without KILL lines", () => {
@@ -209,9 +214,9 @@ describe("POST /api/admin/legacy-import", () => {
     const body = await res.json<UploadResponse>();
     expect(body.result).toBe("stored");
     expect(body.matches).toHaveLength(1);
-    expect(body.matches[0]!.matchKey).toMatch(/^legacy-[0-9a-f]{16}$/);
+    expect(required(body.matches[0]).matchKey).toMatch(/^legacy-[0-9a-f]{16}$/);
     // The admin vouches for the file: accepted even though the host is untrusted.
-    expect(body.matches[0]!.status).toBe("accepted");
+    expect(required(body.matches[0]).status).toBe("accepted");
 
     const match = await db()
       .prepare(
@@ -226,7 +231,7 @@ describe("POST /api/admin/legacy-import", () => {
       playedAt: "2026-09-22T19:27:16Z",
       complete: 1,
     });
-    expect(match!.ratedAt).not.toBeNull();
+    expect(required(match).ratedAt).not.toBeNull();
     const rounds = await db().prepare("SELECT number, rated FROM rounds ORDER BY number").all();
     expect(rounds.results).toEqual([
       { number: 1, rated: 1 },
@@ -275,7 +280,9 @@ describe("POST /api/admin/legacy-import", () => {
     expect((await (await importLegacy(legacyFile)).json<UploadResponse>()).result).toBe(
       "duplicate",
     );
-    expect((await db().prepare("SELECT count(*) AS n FROM matches").first())!.n).toBe(1);
+    expect(
+      required(await db().prepare("SELECT count(*) AS n FROM matches").first<{ n: number }>()).n,
+    ).toBe(1);
   });
 
   it("refuses a new log, a file without KILL lines, a missing host and a non-admin", async () => {

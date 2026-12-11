@@ -20,6 +20,7 @@ import {
   uploadLog,
   passThrough,
 } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -93,7 +94,7 @@ describe("ratings: new matches", () => {
     const match = await db()
       .prepare("SELECT rated_at FROM matches")
       .first<{ rated_at: string | null }>();
-    expect(match!.rated_at).not.toBeNull();
+    expect(required(match).rated_at).not.toBeNull();
     await expectUpToDate();
   });
 
@@ -135,7 +136,7 @@ describe("ratings: new matches", () => {
     const rated = await db()
       .prepare("SELECT count(*) AS n FROM matches WHERE rated_at IS NOT NULL")
       .first<{ n: number }>();
-    expect(rated!.n).toBe(2);
+    expect(required(rated).n).toBe(2);
   });
 
   it("keeps rating newer matches while the ratings are stale", async () => {

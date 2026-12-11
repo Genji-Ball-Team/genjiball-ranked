@@ -18,6 +18,7 @@ import {
   ratingsTable,
   uploadLog,
 } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -138,7 +139,7 @@ describe("admin: hosts", () => {
       .prepare("SELECT token_hash AS hash FROM hosts WHERE id = ?")
       .bind(host.id)
       .first<{ hash: string }>();
-    expect(stored!.hash).toBe(await sha256(token));
+    expect(required(stored).hash).toBe(await sha256(token));
     expect(JSON.stringify(await adminOk("hosts"))).not.toContain(token);
 
     const uploaded = await upload(matchLog(), "2026-09-01T20:00:00Z", token);
@@ -175,10 +176,12 @@ describe("admin: hosts", () => {
         )
         .bind(id, seq);
     await db().batch(Array.from({ length: 20 }, (_, i) => kill(1000 + i)));
-    const delta = (await db()
-      .prepare("SELECT player_id AS id FROM match_players WHERE match_id = ? AND log_id = 4")
-      .bind(id)
-      .first<{ id: number }>())!.id;
+    const delta = required(
+      await db()
+        .prepare("SELECT player_id AS id FROM match_players WHERE match_id = ? AND log_id = 4")
+        .bind(id)
+        .first<{ id: number }>(),
+    ).id;
     expect(
       await readKills(db(), [{ id, playedAt: "", complete: true, rated: true, tournament: true }]),
     ).toEqual(new Map([[id, new Map([[delta, 20]])]]));
@@ -278,7 +281,7 @@ describe("admin: review queue", () => {
       { method: "POST" },
     );
     expect(res).toMatchObject({ match: { status: "accepted" }, ratingsStale: false });
-    expect((await status(id))!.ratedAt).not.toBeNull();
+    expect(required(await status(id)).ratedAt).not.toBeNull();
     await expectUpToDate();
     expect(await actions()).toEqual([
       {
@@ -405,7 +408,7 @@ describe("admin: void", () => {
       { method: "POST" },
     );
     expect(res).toMatchObject({ match: { status: "accepted" }, ratingsStale: false });
-    expect((await status(id))!.ratedAt).not.toBeNull();
+    expect(required(await status(id)).ratedAt).not.toBeNull();
     await expectUpToDate();
     expect((await actions()).map((a) => a.action)).toEqual(["match_void", "match_unvoid"]);
   });
@@ -522,7 +525,7 @@ describe("admin: action log", () => {
       ["Ada", "host_revoke"],
       ["Ada", "host_trust"],
     ]);
-    expect(list[1]!.detail).toEqual({ from: "untrusted", to: "trusted" });
+    expect(required(list[1]).detail).toEqual({ from: "untrusted", to: "trusted" });
   });
 });
 

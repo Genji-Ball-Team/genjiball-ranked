@@ -4,6 +4,7 @@ import { sha256 } from "../src/bytes";
 import { matchLog, uploadLog } from "./helpers";
 import example from "./fixtures/ranked-log-example.txt?raw";
 import tourneyExample from "./fixtures/ranked-log-tourney-example.txt?raw";
+import { required } from "../src/defined";
 
 /** Uploads of tourney matches (#23): linked to their lobby by `TOURNEY` `lobbyKey`, or held for review. */
 
@@ -70,31 +71,35 @@ const upload = (body: string, token = tokens.host, headers: Record<string, strin
 const copy = (lines: number) => tourneyExample.split(/\r?\n/).slice(0, lines).join("\n");
 
 async function lobby() {
-  return (await db()
-    .prepare(
-      "SELECT match_id AS matchId, version, verified_at AS verifiedAt FROM tourney_lobbies WHERE id = 1",
-    )
-    .first<{
-      matchId: number | null;
-      version: number;
-      verifiedAt: string | null;
-    }>())!;
+  return required(
+    await db()
+      .prepare(
+        "SELECT match_id AS matchId, version, verified_at AS verifiedAt FROM tourney_lobbies WHERE id = 1",
+      )
+      .first<{
+        matchId: number | null;
+        version: number;
+        verifiedAt: string | null;
+      }>(),
+  );
 }
 
 async function match(key = matchKey) {
-  return (await db()
-    .prepare(
-      "SELECT id, status, review_reasons AS reviewReasons, tournament, feed_seq AS feedSeq, rated_at AS ratedAt FROM matches WHERE match_key = ?",
-    )
-    .bind(key)
-    .first<{
-      id: number;
-      status: string;
-      reviewReasons: string | null;
-      tournament: number;
-      feedSeq: number | null;
-      ratedAt: string | null;
-    }>())!;
+  return required(
+    await db()
+      .prepare(
+        "SELECT id, status, review_reasons AS reviewReasons, tournament, feed_seq AS feedSeq, rated_at AS ratedAt FROM matches WHERE match_key = ?",
+      )
+      .bind(key)
+      .first<{
+        id: number;
+        status: string;
+        reviewReasons: string | null;
+        tournament: number;
+        feedSeq: number | null;
+        ratedAt: string | null;
+      }>(),
+  );
 }
 
 /** Uploads the example and expects it held for review with these reasons, and not linked. */
@@ -159,7 +164,7 @@ describe("upload: tourney matches", () => {
         }[];
       }[];
     }>();
-    const shown = tourneys.upcoming[0]!.lobbies[0]!;
+    const shown = required(required(tourneys.upcoming[0]).lobbies[0]);
     expect(shown.matchId).toBe(stored.id);
     expect(shown.standings.map((s) => [s.place, s.name, s.wins, s.kills])).toEqual([
       [1, "Tidal", 2, 3],

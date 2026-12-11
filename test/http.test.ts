@@ -2,6 +2,7 @@ import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { defaults, notARegion } from "../src/config";
 import { askedRegion, bearerToken, jsonObject, pageNumber, positiveId } from "../src/http";
+import { required } from "../src/defined";
 
 /** The request helpers every handler shares (src/http.ts), and the errors they answer. */
 
@@ -24,8 +25,8 @@ describe("request helpers", () => {
 
     // A public read: ?region=, the first region without one.
     expect(id(askedRegion(req("?region=NA"), regions))).toBe("na");
-    expect(id(askedRegion(req(), regions))).toBe(regions[0]!.id);
-    expect(id(askedRegion(req("", { "X-Region": "na" }), regions))).toBe(regions[0]!.id);
+    expect(id(askedRegion(req(), regions))).toBe(required(regions[0]).id);
+    expect(id(askedRegion(req("", { "X-Region": "na" }), regions))).toBe(required(regions[0]).id);
     for (const bad of ["?region=xx", "?region="]) {
       const answer = askedRegion(req(bad), regions);
       expect(id(answer)).toBe(400);
@@ -33,8 +34,8 @@ describe("request helpers", () => {
     }
     // None: every region (or the host's own); required: a 400.
     expect(askedRegion(req(), regions, { missing: "none" })).toBeNull();
-    const required = askedRegion(req(), regions, { missing: "required" });
-    expect(await message(required)).toBe("region is required");
+    const noRegion = askedRegion(req(), regions, { missing: "required" });
+    expect(await message(noRegion)).toBe("region is required");
     // X-Region alone (an upload), or ?region= first and X-Region after (a host's tourney lobbies).
     expect(
       id(askedRegion(req("?region=na"), regions, { from: "header", missing: "none" })),
@@ -121,7 +122,7 @@ describe("error answers", () => {
       ["/api/players/1/unknown?region=mars", "GET"],
       ["/api/players/1?region=mars", "DELETE"],
     ]) {
-      const res = await send(path!, method);
+      const res = await send(required(path), method);
       expect(res.status, `${method} ${path}`).toBe(400);
       expect(await res.json()).toEqual({
         error: "bad_request",

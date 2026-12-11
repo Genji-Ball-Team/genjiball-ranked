@@ -6,6 +6,7 @@ import { sha256 } from "../src/bytes";
 import { handleUpload, type UploadResponse } from "../src/upload/handler";
 import example from "./fixtures/ranked-log-example.txt?raw";
 import { passThrough } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const tokens = { trusted: "trusted-token", untrusted: "untrusted-token", revoked: "revoked-token" };
@@ -104,7 +105,8 @@ function matchLog({
 }
 
 async function count(table: string): Promise<number> {
-  return (await db().prepare(`SELECT count(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
+  return required(await db().prepare(`SELECT count(*) AS n FROM ${table}`).first<{ n: number }>())
+    .n;
 }
 
 async function storedMatch(key = "000000000001") {
@@ -249,14 +251,14 @@ describe("upload: a new match", () => {
     const upload = await db()
       .prepare("SELECT * FROM uploads")
       .first<{ id: number; raw_log: number[]; raw_size: number; file_name: string }>();
-    expect(upload!.id).toBe(body.uploadId);
-    expect(upload!.file_name).toBe("Log-26-10-03-20-00-00.txt");
-    expect(await gunzip(upload!.raw_log)).toBe(matchLog());
-    expect(upload!.raw_size).toBe(new TextEncoder().encode(matchLog()).length);
+    expect(required(upload).id).toBe(body.uploadId);
+    expect(required(upload).file_name).toBe("Log-26-10-03-20-00-00.txt");
+    expect(await gunzip(required(upload).raw_log)).toBe(matchLog());
+    expect(required(upload).raw_size).toBe(new TextEncoder().encode(matchLog()).length);
 
     expect(await storedMatch()).toMatchObject({
       host_id: 1,
-      upload_id: upload!.id,
+      upload_id: required(upload).id,
       status: "accepted",
       complete: 1,
       format: 1,
@@ -290,7 +292,7 @@ describe("upload: a new match", () => {
     const host = await db()
       .prepare("SELECT last_upload_at FROM hosts WHERE id = 1")
       .first<{ last_upload_at: string }>();
-    expect(host!.last_upload_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(required(host).last_upload_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   });
 
   it("stores the spec example: leavers out of the order, a duplicate name sent to review", async () => {
@@ -394,7 +396,7 @@ describe("upload: a new match", () => {
       "X-Log-Started-At": "2999-01-01T00:00:00Z",
     });
     const future = await storedMatch("000000000002");
-    expect(String(future!.played_at) < "2999").toBe(true);
+    expect(String(required(future).played_at) < "2999").toBe(true);
   });
 });
 
@@ -420,8 +422,8 @@ describe("upload: copies of a match", () => {
     const long = await uploadOk(matchLog());
     expect(long.matches[0]).toMatchObject({ action: "replace", status: "accepted" });
     const after = await storedMatch();
-    expect(after).toMatchObject({ id: before!.id, upload_id: long.uploadId, complete: 1 });
-    expect(Number(after!.line_count)).toBeGreaterThan(Number(before!.line_count));
+    expect(after).toMatchObject({ id: required(before).id, upload_id: long.uploadId, complete: 1 });
+    expect(Number(required(after).line_count)).toBeGreaterThan(Number(required(before).line_count));
     expect(await count("rounds")).toBe(2);
     expect(await count("match_players")).toBe(4);
     expect(await count("round_players")).toBe(8);
@@ -513,7 +515,7 @@ describe("upload: host AFK (X-Host-Afk)", () => {
       .first("winner_id");
     expect(winner).toBe(1);
     // The match page marks the host AFK in that round.
-    const id = (await storedMatch(key))!.id as number;
+    const id = required(await storedMatch(key)).id as number;
     const page = await (
       await SELF.fetch(`https://example.com/api/matches/${id}`)
     ).json<{
@@ -531,7 +533,7 @@ describe("upload: host AFK (X-Host-Afk)", () => {
     expect(await stored()).toEqual({ rounds: [full, round2], hostAfk: "[1,2]" });
     await uploadOk(matchLog({ key: "000000000002", host: true }), tokens.trusted, afk("1"));
     const other = await storedMatch("000000000002");
-    expect(other!.host_afk).toBeNull();
+    expect(required(other).host_afk).toBeNull();
   });
 
   it("refuses a malformed header with 400, storing nothing", async () => {

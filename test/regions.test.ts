@@ -14,6 +14,7 @@ import { markMatchesChanged, updateRatings } from "../src/rating/update";
 import { sha256 } from "../src/bytes";
 import { handleUpload, type UploadResponse } from "../src/upload/handler";
 import { adminFetch, countingDb, get, hoursAgo, matchId, matchLog, playerId } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -214,11 +215,11 @@ describe("regions: ratings", () => {
     expect(na.stored).toEqual(na.expected);
     // OpenSkill only cares about gaps, so the same match moves everyone the same: NA is just higher by the starts' gap.
     const gap =
-      (defaults.ratingNewPlayerStartByRegion.na! - defaults.ratingNewPlayerStart) /
+      (required(defaults.ratingNewPlayerStartByRegion.na) - defaults.ratingNewPlayerStart) /
       defaults.displayScale;
     expect(na.stored).toHaveLength(eu.stored.length);
     eu.stored.forEach((e, i) => {
-      const n = na.stored[i]!;
+      const n = required(na.stored[i]);
       expect(n.playerId).toBe(e.playerId);
       expect(n.mu as number).toBeCloseTo((e.mu as number) + gap, 9);
       expect(n.sigma as number).toBeCloseTo(e.sigma as number, 9);
@@ -295,8 +296,8 @@ describe("regions: site", () => {
       await matchId("000000000004"),
       await matchId("000000000003"),
     ]);
-    expect(eu.player.rating!.rounds).toBe(4);
-    expect(na.player.rating!.rounds).toBe(4);
+    expect(required(eu.player.rating).rounds).toBe(4);
+    expect(required(na.player.rating).rounds).toBe(4);
 
     const bravo = await get<Player>(`players/${await playerId("Bravo")}?region=na`);
     expect(bravo).toMatchObject({
@@ -318,7 +319,7 @@ describe("regions: site", () => {
       )
       .bind(id, await playerId("Alpha"))
       .first("display");
-    expect(match.players.find((p) => p.name === "Alpha")!.ratingAfter).toBe(naAlpha);
+    expect(required(match.players.find((p) => p.name === "Alpha")).ratingAfter).toBe(naAlpha);
   });
 
   it("searches players with the region's ratings, only those rated there when ?region= is sent", async () => {
@@ -332,7 +333,7 @@ describe("regions: site", () => {
     expect(na.players.map((p) => [p.name, p.rating])).toEqual([["Alpha", naAlpha]]);
     const delta = await get<Search>("players?search=delta");
     expect(delta).toMatchObject({ region: "eu", players: [{ name: "Delta" }] });
-    expect(delta.players[0]!.rating).not.toBeNull();
+    expect(required(delta.players[0]).rating).not.toBeNull();
     expect((await get<Search>("players?search=delta&region=na")).players).toEqual([]);
   });
 
@@ -351,7 +352,7 @@ describe("regions: site", () => {
       await matchId("000000000003"),
       await matchId("000000000004"),
     ]);
-    expect(na.matches[0]!.players.every((p) => p.ratingAfter !== null)).toBe(true);
+    expect(required(na.matches[0]).players.every((p) => p.ratingAfter !== null)).toBe(true);
     expect((await SELF.fetch("https://example.com/api/matches?after=0&region=asia")).status).toBe(
       400,
     );
@@ -369,10 +370,15 @@ describe("regions: site", () => {
         db(),
         config,
       );
-      return await res!.json<{ region: string; tiers: { names: string[] }[] }>();
+      return await required(res).json<{ region: string; tiers: { names: string[] }[] }>();
     };
-    expect((await tags("na")).tiers[0]!.names.sort()).toEqual(["Alpha", "Echo", "Foxtrot", "Golf"]);
-    expect((await tags("eu")).tiers[0]!.names.sort()).toEqual([
+    expect(required((await tags("na")).tiers[0]).names.sort()).toEqual([
+      "Alpha",
+      "Echo",
+      "Foxtrot",
+      "Golf",
+    ]);
+    expect(required((await tags("eu")).tiers[0]).names.sort()).toEqual([
       "Alpha",
       "Bravo",
       "Charlie",
@@ -454,7 +460,7 @@ describe("regions: admin", () => {
     const logged = await db()
       .prepare("SELECT detail FROM admin_actions WHERE action = 'match_region' ORDER BY id")
       .first<{ detail: string }>();
-    expect(JSON.parse(logged!.detail)).toEqual({ from: "eu", to: "na" });
+    expect(JSON.parse(required(logged).detail)).toEqual({ from: "eu", to: "na" });
   });
 
   it("moves a match within the request's D1 queries while both regions are busy, leaving the rest to the cron", async () => {

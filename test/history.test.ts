@@ -8,6 +8,7 @@ import { handleSite } from "../src/site/handler";
 import worker from "../src/index";
 import { sha256 } from "../src/bytes";
 import { hoursAgo, matchId, matchLog, playerId, uploadLog } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const tokens = { eu: "history-eu", na: "history-na" };
@@ -243,7 +244,12 @@ describe("GET /api/players/:id/history", () => {
   it("thins a long history to the graph's points, keeping the full count, the ends and the earliest peak", async () => {
     const keys = Array.from({ length: 25 }, (_, i) => String(i + 1).padStart(12, "0"));
     // One upload avoids the host's per-hour file limit.
-    await upload(keys[0]!, 3, tokens.eu, keys.map((key) => matchLog({ key })).join("\r\n"));
+    await upload(
+      required(keys[0]),
+      3,
+      tokens.eu,
+      keys.map((key) => matchLog({ key })).join("\r\n"),
+    );
     const alpha = await playerId("Alpha");
     // Finish rating the upload's tail through the same cron as production.
     for (let run = 0; run < 3; run++)
@@ -260,26 +266,26 @@ describe("GET /api/players/:id/history", () => {
         .all<HistoryPoint>()
     ).results;
     expect(full).toHaveLength(keys.length);
-    const peakId = full[7]!.matchId;
+    const peakId = required(full[7]).matchId;
     await db()
       .prepare(
         "UPDATE rating_history SET display = 2000 WHERE board = 'eu' AND match_id IN (?1, ?2)",
       )
-      .bind(peakId, full[8]!.matchId)
+      .bind(peakId, required(full[8]).matchId)
       .run();
     for (const p of full)
-      if (p.matchId === peakId || p.matchId === full[8]!.matchId) p.rating = 2000;
+      if (p.matchId === peakId || p.matchId === required(full[8]).matchId) p.rating = 2000;
     expect(await listHistory(db(), "eu", alpha)).toHaveLength(keys.length);
     const res = await handleSite(
       new Request(`https://example.com/api/players/${alpha}/history`),
       db(),
       { ...defaults, ratingHistoryMaxPoints: 5 },
     );
-    const body = await res!.json<History>();
+    const body = await required(res).json<History>();
     expect(body.matches).toBe(keys.length);
     expect(body.points).toHaveLength(5);
-    expect(body.peak!.matchId).toBe(peakId);
-    expect(body.peak!.siteTier?.label).toBe(tierOf(2000, defaults.tiers)?.label);
+    expect(required(body.peak).matchId).toBe(peakId);
+    expect(required(body.peak).siteTier?.label).toBe(tierOf(2000, defaults.tiers)?.label);
     expect(body.points.map((p) => p.matchId)).toContain(peakId);
     expect(body.form.rounds).toBe(defaults.recentFormRounds);
   });
@@ -311,7 +317,7 @@ describe("GET /api/players/:id/history", () => {
       [2, 4, 4],
       [1, 1, 4],
     ]);
-    expect(body.form.results[0]!.matchId).toBe(body.points[1]!.matchId);
+    expect(required(body.form.results[0]).matchId).toBe(required(body.points[1]).matchId);
   });
 
   it("keeps the regions apart: an NA match isn't in the EU history", async () => {
@@ -322,7 +328,7 @@ describe("GET /api/players/:id/history", () => {
     const na = await history(alpha, "?region=na");
     expect(eu.matches).toBe(1);
     expect(na).toMatchObject({ region: "na", matches: 1 });
-    expect(na.points[0]!.matchId).not.toBe(eu.points[0]!.matchId);
+    expect(required(na.points[0]).matchId).not.toBe(required(eu.points[0]).matchId);
     expect(na.form.rounds).toBe(2);
   });
 
@@ -343,9 +349,11 @@ describe("GET /api/players/:id/history", () => {
   it("follows the ratings: a voided match leaves it", async () => {
     await upload("000000000001", 3);
     await upload("000000000002", 2);
-    const id = (await db()
-      .prepare("SELECT id FROM matches WHERE match_key = '000000000002'")
-      .first<number>("id"))!;
+    const id = required(
+      await db()
+        .prepare("SELECT id FROM matches WHERE match_key = '000000000002'")
+        .first<number>("id"),
+    );
     const res = await SELF.fetch(`https://example.com/api/admin/matches/${id}/void`, {
       method: "POST",
       headers: { Authorization: `Bearer ${adminToken}` },
@@ -362,12 +370,16 @@ describe("GET /api/players/:id/history", () => {
     await upload("000000000002", 2);
     await upload("000000000003", 1);
     const alpha = await playerId("Alpha");
-    const second = (await db()
-      .prepare("SELECT id FROM matches WHERE match_key = '000000000002'")
-      .first<number>("id"))!;
-    const third = (await db()
-      .prepare("SELECT id FROM matches WHERE match_key = '000000000003'")
-      .first<number>("id"))!;
+    const second = required(
+      await db()
+        .prepare("SELECT id FROM matches WHERE match_key = '000000000002'")
+        .first<number>("id"),
+    );
+    const third = required(
+      await db()
+        .prepare("SELECT id FROM matches WHERE match_key = '000000000003'")
+        .first<number>("id"),
+    );
     await db().batch([
       db().prepare("UPDATE matches SET status = 'review' WHERE id = ?").bind(second),
       db().prepare("UPDATE matches SET region = 'na' WHERE id = ?").bind(third),

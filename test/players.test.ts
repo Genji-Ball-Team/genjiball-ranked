@@ -27,6 +27,7 @@ import {
   uploadLog,
   passThrough,
 } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -106,10 +107,12 @@ const adminOk = <T = Record<string, unknown>>(path: string, body?: unknown) =>
   adminJson<T>(adminToken, path, body, undefined, 200);
 
 async function playerId(name: string): Promise<number> {
-  return (await db()
-    .prepare("SELECT player_id AS id FROM aliases WHERE name_key = lower(?)")
-    .bind(name)
-    .first<{ id: number }>())!.id;
+  return required(
+    await db()
+      .prepare("SELECT player_id AS id FROM aliases WHERE name_key = lower(?)")
+      .bind(name)
+      .first<{ id: number }>(),
+  ).id;
 }
 
 async function rows(sql: string) {
@@ -274,7 +277,7 @@ describe("players: merge", () => {
     const logged = await rows("SELECT admin_id, action, detail FROM admin_actions");
     expect(logged).toHaveLength(1);
     expect(logged[0]).toMatchObject({ admin_id: 1, action: "player_merge" });
-    expect(JSON.parse(logged[0]!.detail as string)).toEqual({
+    expect(JSON.parse(required(logged[0]).detail as string)).toEqual({
       from: alfa,
       into: alpha,
       fromName: "Alfa",
@@ -322,7 +325,7 @@ describe("players: merge", () => {
     expect((await snapshot()).history).toEqual(before.history.filter((r) => r.player_id !== alfa));
     const changed = await rows("SELECT board, version FROM rating_state ORDER BY board");
     for (const [i, state] of changed.entries())
-      expect(Number(state.version)).toBeGreaterThan(Number(versions[i]!.version));
+      expect(Number(state.version)).toBeGreaterThan(Number(required(versions[i]).version));
     await finishRecompute();
     await expectRegionUpToDate("eu");
     await expectRegionUpToDate("na");
@@ -412,10 +415,12 @@ describe("players: merge", () => {
     const { alpha } = await nameChange();
     let oldest = alpha;
     for (let i = 0; i < 13; i++) {
-      oldest = (await db()
-        .prepare("INSERT INTO players (name, merged_into) VALUES (?, ?) RETURNING id")
-        .bind(`Old ${i}`, oldest)
-        .first<{ id: number }>())!.id;
+      oldest = required(
+        await db()
+          .prepare("INSERT INTO players (name, merged_into) VALUES (?, ?) RETURNING id")
+          .bind(`Old ${i}`, oldest)
+          .first<{ id: number }>(),
+      ).id;
     }
     let queries = 0;
     const counted = new Proxy(db(), {
@@ -433,8 +438,8 @@ describe("players: merge", () => {
       counted,
       defaults,
     );
-    expect(response!.status).toBe(200);
-    const page = await response!.json<{ player: { id: number }; matches: unknown[] }>();
+    expect(required(response).status).toBe(200);
+    const page = await required(response).json<{ player: { id: number }; matches: unknown[] }>();
     expect(page.player.id).toBe(alpha);
     expect(page).toEqual(await get(`players/${alpha}?region=eu`));
     expect(queries).toBe(9); // The player (merges followed), rating, matches and their places, duels among them, regions, rivals (#18), rank and tourney wins (#124).
@@ -442,7 +447,7 @@ describe("players: merge", () => {
 
   it("refuses a shared round uploaded after the check, and rolls back the merge and action", async () => {
     const { alpha, alfa } = await nameChange();
-    let before: Awaited<ReturnType<typeof snapshot>>;
+    let before: Awaited<ReturnType<typeof snapshot>> | undefined;
     const racing = beforeBatch(async () => {
       await uploadLog(
         matchLog({ key: "000000000006", players: ["Alpha", "Alfa", "Charlie", "Delta"] }),
@@ -453,7 +458,7 @@ describe("players: merge", () => {
     });
     const response = await adminWith(racing, `players/${alfa}/merge`, { into: alpha });
     expect(response.status).toBe(409);
-    expect(await snapshot()).toEqual(before!);
+    expect(await snapshot()).toEqual(required(before));
     expect(await rows("SELECT COUNT(*) AS n FROM player_merges")).toEqual([{ n: 0 }]);
     expect(await rows("SELECT COUNT(*) AS n FROM admin_actions")).toEqual([{ n: 0 }]);
   });
@@ -656,10 +661,12 @@ describe("players: undo a merge", () => {
       hoursAgo(2),
     );
     const alpha = await playerId("Alpha");
-    const alfa = (await db()
-      .prepare("SELECT player_id AS id FROM aliases WHERE name_key = ?")
-      .bind("älfa")
-      .first<{ id: number }>())!.id;
+    const alfa = required(
+      await db()
+        .prepare("SELECT player_id AS id FROM aliases WHERE name_key = ?")
+        .bind("älfa")
+        .first<{ id: number }>(),
+    ).id;
     const { merge } = await adminOk<{ merge: { id: number } }>(`players/${alfa}/merge`, {
       into: alpha,
     });
@@ -786,7 +793,7 @@ describe("players: alt accounts", () => {
   it("keeps the board's player count right through an alt mark and a merge", async () => {
     const { alpha, alfa } = await nameChange();
     // What the leaderboard counts: minRankedRounds rated rounds, not an alt.
-    const count = async (sql: string) => Number((await rows(sql))[0]!.n);
+    const count = async (sql: string) => Number(required((await rows(sql))[0]).n);
     const counted = () =>
       count(
         `SELECT COUNT(*) AS n FROM ratings WHERE board = 'eu' AND rounds >= ${defaults.minRankedRounds} AND player_id NOT IN (SELECT id FROM players WHERE alt = 1)`,

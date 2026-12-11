@@ -5,6 +5,7 @@ import { sha256 } from "../src/bytes";
 import { createLogger } from "../src/log";
 import { handleBotSignups } from "../src/tourney/botSignups";
 import { adminJson, passThrough } from "./helpers";
+import { required } from "../src/defined";
 
 /** The Discord bot's tourney sign-ups (`/api/bot/tourneys/:id/signups`): one list with the page's. */
 
@@ -109,7 +110,7 @@ describe("the bot's sign-ups", () => {
       { discordUserId: tidal, name: "Tidal" },
     ]);
     expect(statuses(res)).toEqual(["created", "created"]);
-    expect(res.results[0]!.signup).toMatchObject({ name: "Kenzo" });
+    expect(required(res.results[0]).signup).toMatchObject({ name: "Kenzo" });
     // 3 sign-ups for a capacity of 2: taken, and full.
     expect(res.signups).toEqual({ open: true, count: 3, full: true });
     expect(await pageNames(id)).toEqual(["Ada", "Kenzo", "Tidal"]);
@@ -136,7 +137,7 @@ describe("the bot's sign-ups", () => {
     await register(id, [{ discordUserId: kenzo, name: "Kenzo" }]);
     const again = await register(id, [{ discordUserId: kenzo, name: "Someone else" }]);
     expect(statuses(again)).toEqual(["exists"]);
-    expect(again.results[0]!.signup!.name).toBe("Kenzo");
+    expect(required(required(again.results[0]).signup).name).toBe("Kenzo");
 
     const many = Array.from({ length: defaults.tourneySignupsPerHour + 5 }, (_, i) => ({
       discordUserId: `2000000000000000${10 + i}`,
@@ -223,7 +224,7 @@ describe("the bot's sign-ups", () => {
     await pageSignUp(id, "Kenzo");
     const res = await register(id, [{ discordUserId: kenzo, name: "kenzo" }]);
     expect(statuses(res)).toEqual(["linked"]);
-    expect(res.results[0]!.signup!.name).toBe("Kenzo");
+    expect(required(required(res.results[0]).signup).name).toBe("Kenzo");
     expect(res.signups.count).toBe(1);
 
     expect(statuses(await register(id, [{ discordUserId: tidal, name: "KENZO" }]))).toEqual([

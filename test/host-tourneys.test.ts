@@ -14,6 +14,7 @@ import { handleHostTourneyLobby } from "../src/tourney/host";
 import { findLobby, isLobbyChanged, setScreenshot } from "../src/tourney/store";
 import { sha256 } from "../src/bytes";
 import { adminFetch, adminJson, matchId, matchLog } from "./helpers";
+import { required } from "../src/defined";
 
 // The host API for tourneys (#25, #28): assigned lobbies, the tourney code window, the host's screenshot.
 
@@ -232,7 +233,7 @@ describe("admin: lobby hosts and round limits", () => {
       )
       .first<{ action: string; hostId: number; detail: string }>();
     expect(action).toMatchObject({ hostId: 2 });
-    expect(JSON.parse(action!.detail)).toMatchObject({
+    expect(JSON.parse(required(action).detail)).toMatchObject({
       lobby: lobby.id,
       hostId: 2,
       roundLimit: 20,
@@ -252,7 +253,7 @@ describe("admin: lobby hosts and round limits", () => {
     expect(second).toMatchObject({ hostId: 1, hostName: "Kenzo", roundLimit: 10 });
     expect(second.lobbyKey).not.toBe(lobby.lobbyKey);
     const { tourneys } = await adminOk<{ tourneys: { lobbies: AdminLobby[] }[] }>("tourneys");
-    expect(tourneys[0]!.lobbies.map((l) => l.hostName)).toEqual([null, "Kenzo"]);
+    expect(required(tourneys[0]).lobbies.map((l) => l.hostName)).toEqual([null, "Kenzo"]);
   });
 
   it("refuses an unknown or revoked host and a bad round limit", async () => {
@@ -322,7 +323,7 @@ describe("GET /api/host/tourneys", () => {
 
     // The host can still upload the proof after the tourney is marked done.
     expect((await putShot(lobby.id)).status).toBe(200);
-    const { version } = (await findLobby(db(), lobby.id))!;
+    const { version } = required(await findLobby(db(), lobby.id));
     await adminOk(`lobbies/${lobby.id}/verify`, { verified: true, version });
     expect((await hostLobbies()).lobbies).toEqual([]);
   });
@@ -335,21 +336,21 @@ describe("GET /api/host/tourneys", () => {
       roundLimit: 25,
     });
     const [first, second] = (await hostLobbies()).lobbies;
-    expect(first!.id).toBe(open.id);
-    expect(first!.code).toEqual({
+    expect(required(first).id).toBe(open.id);
+    expect(required(first).code).toEqual({
       lobbyKey: open.lobbyKey,
       roundLimit: 25,
       name: "Open Cup",
       label: "Lobby 1/2",
     });
-    expect(Date.parse(first!.codeFrom)).toBeLessThan(Date.now());
-    expect(second!.id).toBe(early.id);
-    expect(second!.code).toBeNull();
-    expect(Date.parse(second!.codeFrom)).toBeGreaterThan(Date.now());
+    expect(Date.parse(required(first).codeFrom)).toBeLessThan(Date.now());
+    expect(required(second).id).toBe(early.id);
+    expect(required(second).code).toBeNull();
+    expect(Date.parse(required(second).codeFrom)).toBeGreaterThan(Date.now());
 
     // Played: the match is linked, and the lobby is done.
     await adminOk(`lobbies/${open.id}`, { matchId: await uploadMatch() });
-    const played = (await hostLobbies()).lobbies.find((l) => l.id === open.id)!;
+    const played = required((await hostLobbies()).lobbies.find((l) => l.id === open.id));
     expect(played.code).toBeNull();
     expect(played.matchId).not.toBeNull();
   });
@@ -371,7 +372,7 @@ describe("GET /api/host/tourneys", () => {
     const naOnly = await hostLobbies("?region=na");
     expect(naOnly.region).toBe("na");
     expect(naOnly.lobbies.map((l) => [l.id, l.region])).toEqual([[na.id, "na"]]);
-    expect(naOnly.lobbies[0]!.code?.lobbyKey).toBe(na.lobbyKey);
+    expect(required(naOnly.lobbies[0]).code?.lobbyKey).toBe(na.lobbyKey);
     const euOnly = await hostLobbies("", { "X-Region": "EU" });
     expect(euOnly.region).toBe("eu");
     expect(euOnly.lobbies.map((l) => l.id)).toEqual([eu.id]);
@@ -396,12 +397,12 @@ describe("host screenshot: /api/host/lobbies/:id/screenshot", () => {
     expect(first.status, await first.clone().text()).toBe(200);
     const { lobby: view } = await first.json<{ lobby: HostLobby }>();
     expect(view).toMatchObject({ id: lobby.id, region: "eu", verified: false });
-    const key = (await findLobby(db(), lobby.id))!.screenshotKey!;
+    const key = required(required(await findLobby(db(), lobby.id)).screenshotKey);
     expect(view.screenshot).toBe(`/api/screenshots/${key}`);
     expect(await env.PROOFS.head(key)).not.toBeNull();
 
     expect((await putShot(lobby.id)).status).toBe(200);
-    const replaced = (await findLobby(db(), lobby.id))!.screenshotKey!;
+    const replaced = required(required(await findLobby(db(), lobby.id)).screenshotKey);
     expect(replaced).not.toBe(key);
     expect(await env.PROOFS.head(key)).toBeNull();
 
@@ -421,7 +422,7 @@ describe("host screenshot: /api/host/lobbies/:id/screenshot", () => {
       [1, "lobby_screenshot", lobby.id],
       [1, "lobby_screenshot_delete", lobby.id],
     ]);
-    expect(JSON.parse(results[0]!.detail)).toMatchObject({
+    expect(JSON.parse(required(results[0]).detail)).toMatchObject({
       lobby: lobby.id,
       bytes: png.length,
       type: "image/png",
@@ -440,7 +441,7 @@ describe("host screenshot: /api/host/lobbies/:id/screenshot", () => {
       (await putShot(lobby.id, { body: new Uint8Array(defaults.screenshotMaxBytes + 1) })).status,
     ).toBe(413);
     expect((await putShot(lobby.id, { body: new Uint8Array() })).status).toBe(400);
-    expect((await findLobby(db(), lobby.id))!.screenshotKey).toBeNull();
+    expect(required(await findLobby(db(), lobby.id)).screenshotKey).toBeNull();
   });
 
   it("is only for the lobby's assigned host", async () => {
@@ -472,7 +473,7 @@ describe("host screenshot: /api/host/lobbies/:id/screenshot", () => {
       (await host(`lobbies/${lobby.id}/screenshot?region=eu`, { method: "DELETE" })).status,
     ).toBe(409);
     expect((await putShot(lobby.id, { headers: { "X-Region": "moon" } })).status).toBe(400);
-    expect((await findLobby(db(), lobby.id))!.screenshotKey).toBeNull();
+    expect(required(await findLobby(db(), lobby.id)).screenshotKey).toBeNull();
 
     const right = await putShot(lobby.id, { headers: { "X-Region": "na" } });
     expect(right.status).toBe(200);
@@ -483,16 +484,16 @@ describe("host screenshot: /api/host/lobbies/:id/screenshot", () => {
     const lobby = await newLobby(await newTourney(30), { hostId: 1 });
     expect((await putShot(lobby.id)).status).toBe(200);
     await adminOk(`lobbies/${lobby.id}`, { matchId: await uploadMatch() });
-    const { version } = (await findLobby(db(), lobby.id))!;
+    const { version } = required(await findLobby(db(), lobby.id));
     await adminOk(`lobbies/${lobby.id}/verify`, { verified: true, version });
-    const key = (await findLobby(db(), lobby.id))!.screenshotKey;
+    const key = required(await findLobby(db(), lobby.id)).screenshotKey;
 
     const put = await putShot(lobby.id);
     expect(put.status).toBe(409);
     expect(await put.json()).toMatchObject({ error: "verified" });
     expect((await host(`lobbies/${lobby.id}/screenshot`, { method: "DELETE" })).status).toBe(409);
-    expect((await findLobby(db(), lobby.id))!.screenshotKey).toBe(key);
-    expect((await hostLobbies()).lobbies[0]!.verified).toBe(true);
+    expect(required(await findLobby(db(), lobby.id)).screenshotKey).toBe(key);
+    expect(required((await hostLobbies()).lobbies[0]).verified).toBe(true);
 
     await adminOk(`lobbies/${lobby.id}/verify`, { verified: false });
     expect((await host(`lobbies/${lobby.id}/screenshot`, { method: "DELETE" })).status).toBe(200);
@@ -507,7 +508,7 @@ describe("host screenshot: /api/host/lobbies/:id/screenshot", () => {
 
   it("rolls back a host write that lost a race with a reassignment or verification", async () => {
     const lobby = await newLobby(await newTourney(30), { hostId: 1 });
-    const snapshot = (await findLobby(db(), lobby.id))!;
+    const snapshot = required(await findLobby(db(), lobby.id));
     await adminOk(`lobbies/${lobby.id}`, { hostId: 2 });
     const hostLog = {
       hostId: 1,
@@ -519,7 +520,7 @@ describe("host screenshot: /api/host/lobbies/:id/screenshot", () => {
       isLobbyChanged,
     );
     // Even at the current version, the guard checks the host and that it's unverified.
-    const current = (await findLobby(db(), lobby.id))!;
+    const current = required(await findLobby(db(), lobby.id));
     await expect(setScreenshot(db(), current, null, null, hostLog)).rejects.toSatisfy(
       isLobbyChanged,
     );
@@ -562,7 +563,7 @@ describe("host screenshot: changes during the R2 upload", () => {
   /** The race lost: 409, nothing attached or logged, and the uploaded object deleted from R2. */
   async function expectRolledBack(res: Response, lobby: number) {
     expect(res.status, await res.clone().text()).toBe(409);
-    expect((await findLobby(db(), lobby))!.screenshotKey).toBeNull();
+    expect(required(await findLobby(db(), lobby)).screenshotKey).toBeNull();
     expect(await db().prepare("SELECT count(*) AS n FROM host_actions").first("n")).toBe(0);
     expect(await r2Keys()).toEqual(r2Before);
   }
@@ -629,7 +630,7 @@ describe("host screenshot: changes during the R2 upload", () => {
     const body = await res.text();
     expect(JSON.parse(body)).toEqual({ lobby: null });
     expect(body).not.toContain(lobby.lobbyKey);
-    expect((await findLobby(db(), lobby.id))!.hostId).toBe(2);
+    expect(required(await findLobby(db(), lobby.id)).hostId).toBe(2);
   });
 });
 
@@ -673,7 +674,7 @@ describe("admin: lobby keys", () => {
     const action = await db()
       .prepare("SELECT host_id AS hostId, detail FROM admin_actions WHERE action = 'lobby_create'")
       .first<{ hostId: number; detail: string }>();
-    expect(action!.hostId).toBe(2);
-    expect(JSON.parse(action!.detail)).toMatchObject({ lobby: lobby.id, hostId: 2 });
+    expect(required(action).hostId).toBe(2);
+    expect(JSON.parse(required(action).detail)).toMatchObject({ lobby: lobby.id, hostId: 2 });
   });
 });

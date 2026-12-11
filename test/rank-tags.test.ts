@@ -4,6 +4,7 @@ import { defaults } from "../src/config";
 import { handleSite } from "../src/site/handler";
 import { rankTags, type RankTags } from "../src/site/rankTags";
 import type { RatingRow } from "../src/site/store";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const now = new Date("2026-10-03T12:00:00Z");
@@ -38,7 +39,7 @@ describe("rankTags", () => {
       ["Champion", "Champion - 2300", []],
       ["Sovereign", "Sovereign - 2500", ["Zeus"]],
     ]);
-    expect(tags.tiers[0]!.color).toEqual([207, 131, 88, 255]);
+    expect(required(tags.tiers[0]).color).toEqual([207, 131, 88, 255]);
   });
 
   it("leaves out inactive players, players with too few rounds, and names the Workshop can't hold", () => {
@@ -127,7 +128,7 @@ describe("GET /api/rank-tags", () => {
       ...defaults,
       rankTagsMaxNames: 2,
     });
-    expect((await capped!.json<RankTags>()).tiers.map((t) => t.names)).toEqual([
+    expect((await required(capped).json<RankTags>()).tiers.map((t) => t.names)).toEqual([
       ["Second"],
       ["Kenzo"],
       [],

@@ -8,6 +8,7 @@ import { handleSite } from "../src/site/handler";
 import { upsertLobby } from "../src/lobby/store";
 import { isoSeconds, secondsBefore } from "../src/time";
 import { sha256 } from "../src/bytes";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const log = createLogger("error");
@@ -59,12 +60,9 @@ function heartbeat(
 }
 
 async function list(query = "", now = t0) {
-  const res = (await handleSite(
-    new Request(`https://example.com/api/lobbies${query}`),
-    db(),
-    defaults,
-    now,
-  ))!;
+  const res = required(
+    await handleSite(new Request(`https://example.com/api/lobbies${query}`), db(), defaults, now),
+  );
   return {
     res,
     body: await res.json<{ region: string; lobbies: Record<string, unknown>[] }>(),
@@ -360,7 +358,7 @@ describe("GET /api/lobbies", () => {
   it("answers for the first region without ?region=", async () => {
     await heartbeat(tokens.eu, { players: 4 });
     const { body } = await list();
-    expect(body.region).toBe(defaults.regions[0]!.id);
+    expect(body.region).toBe(required(defaults.regions[0]).id);
     expect(body.lobbies).toHaveLength(1);
   });
 
@@ -380,11 +378,13 @@ describe("GET /api/lobbies", () => {
   });
 
   it("only takes GET", async () => {
-    const res = (await handleSite(
-      new Request("https://example.com/api/lobbies", { method: "POST" }),
-      db(),
-      defaults,
-    ))!;
+    const res = required(
+      await handleSite(
+        new Request("https://example.com/api/lobbies", { method: "POST" }),
+        db(),
+        defaults,
+      ),
+    );
     expect(res.status).toBe(405);
   });
 });

@@ -5,6 +5,7 @@ import { handleSite } from "../src/site/handler";
 import { nextTier, standing } from "../src/site/standing";
 import { sha256 } from "../src/bytes";
 import { get, matchId, matchLog, playerId } from "./helpers";
+import { required } from "../src/defined";
 
 const db = () => env.DB;
 const token = "trusted-token";
@@ -167,13 +168,15 @@ describe("leaderboard", () => {
       .run();
     const board = await get<Board>("leaderboard");
     expect(board.players).toHaveLength(4);
-    expect(board.players.find((p) => p.id === alpha)!.inactiveSince).toBe("2020-01-01T00:00:00Z");
+    expect(required(board.players.find((p) => p.id === alpha)).inactiveSince).toBe(
+      "2020-01-01T00:00:00Z",
+    );
   });
 
   it("with ?active=1 (played=inactiveAfterDays), leaves out inactive players, who still count in the places", async () => {
     await playMatches(matchesToRank);
     const before = (await get<Board>("leaderboard")).players;
-    const top = before[0]!;
+    const top = required(before[0]);
     await db()
       .prepare("UPDATE ratings SET last_played_at = '2020-01-01T00:00:00Z' WHERE player_id = ?")
       .bind(top.id)
@@ -248,7 +251,7 @@ describe("leaderboard", () => {
           db(),
           config,
         );
-        return await res!.json<Filtered>();
+        return await required(res).json<Filtered>();
       };
       const first = await page(1);
       expect(first).toMatchObject({
@@ -298,9 +301,9 @@ describe("leaderboard", () => {
       )
       .bind(alpha, await matchId("000000000001"))
       .run();
-    const row = (await get<{ players: Changed[] }>("leaderboard")).players.find(
-      (p) => p.id === alpha,
-    )!;
+    const row = required(
+      (await get<{ players: Changed[] }>("leaderboard")).players.find((p) => p.id === alpha),
+    );
     expect(row.change).toBe(Math.round(row.rating - 900));
   });
 
@@ -334,7 +337,7 @@ describe("leaderboard", () => {
         db(),
         config,
       );
-      return await res!.json<Board>();
+      return await required(res).json<Board>();
     };
     const first = await page(null);
     expect(first.players.map((p) => p.rank)).toEqual([1, 2, 3]);
@@ -349,19 +352,21 @@ describe("leaderboard", () => {
     await playMatches(matchesToRank);
     const before = (await get<Board>("leaderboard")).players;
     const [first, second] = before;
-    await db().prepare("UPDATE players SET alt = 1 WHERE id = ?").bind(first!.id).run();
+    await db().prepare("UPDATE players SET alt = 1 WHERE id = ?").bind(required(first).id).run();
     const board = (await get<Board>("leaderboard")).players;
     expect(board.map((p) => p.id)).toEqual(before.slice(1).map((p) => p.id));
     expect(board.map((p) => p.rank)).toEqual([1, 2, 3]);
     // Still rated: the alt's rating is untouched, and the others' places move up one.
     expect(
-      (await db()
-        .prepare("SELECT display FROM ratings WHERE player_id = ?")
-        .bind(first!.id)
-        .first<{ display: number }>())!.display,
-    ).toBe(first!.rating);
+      required(
+        await db()
+          .prepare("SELECT display FROM ratings WHERE player_id = ?")
+          .bind(required(first).id)
+          .first<{ display: number }>(),
+      ).display,
+    ).toBe(required(first).rating);
     const { player } = await get<{ player: { rating: { rank: number | null } } }>(
-      `players/${second!.id}`,
+      `players/${required(second).id}`,
     );
     expect(player.rating.rank).toBe(1);
   });
@@ -377,7 +382,7 @@ describe("leaderboard", () => {
         db(),
         config,
       );
-      return await res!.json<Filtered>();
+      return await required(res).json<Filtered>();
     };
     expect(await page("page=2")).toMatchObject({ total: 4, matched: null, hasMore: false });
     expect(await page("tier=none")).toMatchObject({ total: 4 });
@@ -422,14 +427,14 @@ describe("player", () => {
     expect(player).toMatchObject({ id: alpha, name: "Alpha", aliases: ["Alpha"] });
     expect(player.rating).toMatchObject({ rounds: 2 * matchesToRank, wins: matchesToRank });
     const board = await get<Board>("leaderboard");
-    expect(player.rating.rank).toBe(board.players.find((p) => p.id === alpha)!.rank);
+    expect(player.rating.rank).toBe(required(board.players.find((p) => p.id === alpha)).rank);
     expect(player.rating.nextTier).toEqual(nextTier(player.rating.rating, defaults.tiers));
 
     expect(matches).toHaveLength(matchesToRank);
-    expect(matches[0]!.id).toBeGreaterThan(matches[1]!.id);
-    expect(matches.at(-1)!.ratingBefore).toBeNull();
-    expect(matches[0]!.ratingBefore).toBe(matches[1]!.ratingAfter);
-    expect(matches[0]!.ratingAfter).toBe(player.rating.rating);
+    expect(required(matches[0]).id).toBeGreaterThan(required(matches[1]).id);
+    expect(required(matches.at(-1)).ratingBefore).toBeNull();
+    expect(required(matches[0]).ratingBefore).toBe(required(matches[1]).ratingAfter);
+    expect(required(matches[0]).ratingAfter).toBe(player.rating.rating);
   });
 
   it("has their place and rounds won in each match, as the match page has them", async () => {
@@ -440,8 +445,8 @@ describe("player", () => {
     }>(`players/${alpha}`);
     const { match } = await get<{
       match: { players: { id: number; place: number; roundWins: number }[] };
-    }>(`matches/${matches[0]!.id}`);
-    const there = match.players.find((p) => p.id === alpha)!;
+    }>(`matches/${required(matches[0]).id}`);
+    const there = required(match.players.find((p) => p.id === alpha));
     expect(matches[0]).toMatchObject({ place: there.place, roundWins: 1 });
     expect(there.roundWins).toBe(1);
   });
@@ -452,23 +457,23 @@ describe("player", () => {
     type Page = { matches: { id: number }[]; moreMatches?: boolean; hasMore?: boolean };
     const config = { ...defaults, playerRecentMatches: 2 };
     const read = async (path: string) =>
-      await (await handleSite(
-        new Request(`https://example.com/api/${path}`),
-        db(),
-        config,
-      ))!.json<Page>();
+      await required(
+        await handleSite(new Request(`https://example.com/api/${path}`), db(), config),
+      ).json<Page>();
     const first = await read(`players/${alpha}`);
     expect(first.matches).toHaveLength(2);
     expect(first.moreMatches).toBe(true);
-    const rest = await read(`players/${alpha}/matches?before=${first.matches[1]!.id}`);
+    const rest = await read(`players/${alpha}/matches?before=${required(first.matches[1]).id}`);
     expect(rest).toMatchObject({ hasMore: false });
     expect(rest.matches.map((m) => m.id)).toEqual([await matchId("000000000001")]);
     expect(
-      (await handleSite(
-        new Request(`https://example.com/api/players/${alpha}/matches?before=x`),
-        db(),
-        config,
-      ))!.status,
+      required(
+        await handleSite(
+          new Request(`https://example.com/api/players/${alpha}/matches?before=x`),
+          db(),
+          config,
+        ),
+      ).status,
     ).toBe(400);
   });
 
@@ -567,7 +572,7 @@ describe("player search", () => {
       siteTier: { label: "Rookie", color: [143, 211, 202], threshold: 1000 },
       matchedAlias: null,
     });
-    expect(found[1]!.tier?.label).toBe("Master");
+    expect(required(found[1]).tier?.label).toBe("Master");
     expect(found[4]).toMatchObject({ rating: null, tier: null });
   });
 
@@ -595,7 +600,7 @@ describe("player search", () => {
       db(),
       { ...defaults, playerSearchLimit: 3 },
     );
-    expect((await res!.json<Search>()).players.map((p) => p.id)).toEqual([4, 3, 2]);
+    expect((await required(res).json<Search>()).players.map((p) => p.id)).toEqual([4, 3, 2]);
   });
 
   it("needs playerSearchMinLength characters", async () => {
@@ -626,7 +631,7 @@ describe("how ranked works", () => {
       defaults.tiers.map((t) => [t.label, t.threshold, t.siteOnly === true]),
     );
     expect(body.minRankedRounds).toBe(defaults.minRankedRounds);
-    expect(body.tournament.maxLoss.at(-1)!.below).toBeNull();
+    expect(required(body.tournament.maxLoss.at(-1)).below).toBeNull();
   });
 });
 
@@ -667,15 +672,15 @@ describe("recent matches", () => {
     const { match } = await get<{
       match: { players: { id: number; place: number; roundWins: number }[] };
     }>(`matches/${ids[0]}`);
-    const shown = body.matches[0]!.players;
+    const shown = required(body.matches[0]).players;
     expect(shown.map((p) => p.place)).toEqual([...shown.map((p) => p.place)].sort((a, b) => a - b));
     expect(shown).toHaveLength(match.players.length);
     for (const p of shown)
       expect(p).toMatchObject({
-        place: match.players.find((o) => o.id === p.id)!.place,
-        roundWins: match.players.find((o) => o.id === p.id)!.roundWins,
+        place: required(match.players.find((o) => o.id === p.id)).place,
+        roundWins: required(match.players.find((o) => o.id === p.id)).roundWins,
       });
-    expect(shown.find((p) => p.name === "Alpha")!.ratingAfter).toEqual(expect.any(Number));
+    expect(required(shown.find((p) => p.name === "Alpha")).ratingAfter).toEqual(expect.any(Number));
     expect((await get<Recent>("recent?region=na")).matches).toEqual([]);
   });
 
@@ -683,20 +688,19 @@ describe("recent matches", () => {
     await playMatches(3);
     const config = { ...defaults, recentMatchesPageSize: 2 };
     const read = async (path: string) =>
-      await (await handleSite(
-        new Request(`https://example.com/api/${path}`),
-        db(),
-        config,
-      ))!.json<Recent>();
+      await required(
+        await handleSite(new Request(`https://example.com/api/${path}`), db(), config),
+      ).json<Recent>();
     const first = await read("recent");
     expect(first.matches).toHaveLength(2);
     expect(first.hasMore).toBe(true);
-    const rest = await read(`recent?before=${first.matches[1]!.id}`);
+    const rest = await read(`recent?before=${required(first.matches[1]).id}`);
     expect(rest).toMatchObject({ hasMore: false });
     expect(rest.matches.map((m) => m.id)).toEqual([await matchId("000000000001")]);
     expect(
-      (await handleSite(new Request("https://example.com/api/recent?before=x"), db(), config))!
-        .status,
+      required(
+        await handleSite(new Request("https://example.com/api/recent?before=x"), db(), config),
+      ).status,
     ).toBe(400);
   });
 
@@ -704,19 +708,18 @@ describe("recent matches", () => {
     await playMatches(3);
     const config = { ...defaults, recentMatchesPageSize: 2 };
     const read = async (path: string) =>
-      await (await handleSite(
-        new Request(`https://example.com/api/${path}`),
-        db(),
-        config,
-      ))!.json<Recent>();
+      await required(
+        await handleSite(new Request(`https://example.com/api/${path}`), db(), config),
+      ).json<Recent>();
     expect(await read("recent?limit=1")).toMatchObject({
       hasMore: true,
       matches: [{ id: await matchId("000000000003") }],
     });
     expect((await read("recent?limit=50")).matches).toHaveLength(2);
     expect(
-      (await handleSite(new Request("https://example.com/api/recent?limit=0"), db(), config))!
-        .status,
+      required(
+        await handleSite(new Request("https://example.com/api/recent?limit=0"), db(), config),
+      ).status,
     ).toBe(400);
   });
 
@@ -744,9 +747,9 @@ describe("recent matches", () => {
 
     const config = { ...defaults, recentMatchesPageSize: 1 };
     const read = async (path: string) =>
-      await (await handleSite(new Request(`https://example.com/api/${path}`), db(), config))!.json<
-        Recent & { player: { id: number; name: string } }
-      >();
+      await required(
+        await handleSite(new Request(`https://example.com/api/${path}`), db(), config),
+      ).json<Recent & { player: { id: number; name: string } }>();
     const first = await read(`recent?player=${alpha}`);
     expect(first).toMatchObject({
       region: "eu",
@@ -754,13 +757,12 @@ describe("recent matches", () => {
       hasMore: true,
     });
     expect(first.matches.map((m) => m.id)).toEqual([alphaMatches[0]]);
-    expect(first.matches[0]!.players.map((p) => p.name).sort()).toEqual([
-      "Alpha",
-      "Bravo",
-      "Charlie",
-      "Delta",
-    ]);
-    const rest = await read(`recent?player=${alpha}&before=${first.matches[0]!.id}`);
+    expect(
+      required(first.matches[0])
+        .players.map((p) => p.name)
+        .sort(),
+    ).toEqual(["Alpha", "Bravo", "Charlie", "Delta"]);
+    const rest = await read(`recent?player=${alpha}&before=${required(first.matches[0]).id}`);
     expect(rest).toMatchObject({ hasMore: false });
     expect(rest.matches.map((m) => m.id)).toEqual([alphaMatches[1]]);
 
@@ -815,21 +817,21 @@ describe("match", () => {
       [2, "WIN", true, ids.Bravo],
     ]);
     // matchLog: the first one out finishes last.
-    expect(match.rounds[0]!.placements.map((p) => p.name)).toEqual([
+    expect(required(match.rounds[0]).placements.map((p) => p.name)).toEqual([
       "Alpha",
       "Delta",
       "Charlie",
       "Bravo",
     ]);
-    expect(match.rounds[1]!.placements.map((p) => p.name)).toEqual([
+    expect(required(match.rounds[1]).placements.map((p) => p.name)).toEqual([
       "Bravo",
       "Delta",
       "Charlie",
       "Alpha",
     ]);
-    expect(match.rounds[1]!.placements.map((p) => p.position)).toEqual([1, 2, 3, 4]);
+    expect(required(match.rounds[1]).placements.map((p) => p.position)).toEqual([1, 2, 3, 4]);
 
-    const alpha = match.players.find((p) => p.name === "Alpha")!;
+    const alpha = required(match.players.find((p) => p.name === "Alpha"));
     expect(alpha).toMatchObject({ id: ids.Alpha, rounds: 2, wins: 1, ratingBefore: null });
     expect(alpha.ratingAfter).toEqual(expect.any(Number));
   });
@@ -858,12 +860,12 @@ describe("match", () => {
       const rounds = match.rounds
         .flatMap((r) => r.placements.filter((x) => x.playerId === p.id))
         .map((x) => x.ratingChange ?? 0);
-      expect(rounds.reduce((a, b) => a + b, 0) + p.ratingAfterRounds!).toBe(
-        p.ratingAfter! - p.ratingBefore!,
+      expect(rounds.reduce((a, b) => a + b, 0) + required(p.ratingAfterRounds)).toBe(
+        required(p.ratingAfter) - required(p.ratingBefore),
       );
     }
     // The round winner gains.
-    expect(match.rounds[0]!.placements[0]!.ratingChange).toBeGreaterThan(0);
+    expect(required(required(match.rounds[0]).placements[0]).ratingChange).toBeGreaterThan(0);
   });
 
   it("gives no round changes past roundChangesMaxRatedRounds, or when the replay doesn't land on the stored ratings", async () => {
@@ -871,17 +873,15 @@ describe("match", () => {
     const id = await matchId("000000000001");
     const read = async (config = defaults) =>
       (
-        await (await handleSite(
-          new Request(`https://example.com/api/matches/${id}`),
-          db(),
-          config,
-        ))!.json<Changes>()
+        await required(
+          await handleSite(new Request(`https://example.com/api/matches/${id}`), db(), config),
+        ).json<Changes>()
       ).match;
     expect((await read()).ratingChanges).toBe(true);
     const capped = await read({ ...defaults, roundChangesMaxRatedRounds: 1 });
     expect(capped.ratingChanges).toBe(false);
-    expect(capped.rounds[0]!.placements[0]!.ratingChange).toBeNull();
-    expect(capped.players[0]!.ratingAfterRounds).toBeNull();
+    expect(required(required(capped.rounds[0]).placements[0]).ratingChange).toBeNull();
+    expect(required(capped.players[0]).ratingAfterRounds).toBeNull();
     await db()
       .prepare("UPDATE rating_history SET display = display + 1 WHERE match_id = ?")
       .bind(id)
@@ -922,7 +922,7 @@ describe("server", () => {
       ...defaults,
       testServer: true,
     });
-    expect(await res!.json()).toMatchObject({ testServer: true });
+    expect(await required(res).json()).toMatchObject({ testServer: true });
   });
 
   it("lists the regions whose ratings are being recomputed", async () => {
@@ -933,6 +933,6 @@ describe("server", () => {
       )
       .run();
     const res = await handleSite(new Request("https://example.com/api/server"), db(), defaults);
-    expect(await res!.json()).toMatchObject({ ratingsUpdating: ["na"] });
+    expect(await required(res).json()).toMatchObject({ ratingsUpdating: ["na"] });
   });
 });

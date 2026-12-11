@@ -12,6 +12,7 @@ import {
   publicReadRoutes,
 } from "../src/public";
 import { countingDb } from "./helpers";
+import { required } from "../src/defined";
 
 /** CORS and caching for the public read routes (#10, src/public.ts). */
 
@@ -30,7 +31,7 @@ describe("public API: CORS and caching", () => {
 
   it("answers 304 to a matching If-None-Match, still with CORS", async () => {
     const first = await SELF.fetch("https://example.com/api/server");
-    const etag = first.headers.get("ETag")!;
+    const etag = required(first.headers.get("ETag"));
     await first.arrayBuffer();
     const again = await SELF.fetch("https://example.com/api/server", {
       headers: { ...origin, "If-None-Match": etag },
@@ -224,7 +225,7 @@ describe("public API: edge cache", () => {
     const first = await read(url);
     expect(first.res.status).toBe(200);
     expect(first.queries).toBeGreaterThan(0);
-    const etag = first.res.headers.get("ETag")!;
+    const etag = required(first.res.headers.get("ETag"));
     const body = await first.res.json();
 
     const second = await read(url, origin);

@@ -5,6 +5,7 @@ import { createLogger } from "../src/log";
 import { handleSignup } from "../src/tourney/signups";
 import { sha256 } from "../src/bytes";
 import { adminFetch, adminJson, expectUpToDate, matchId, matchLog, passThrough } from "./helpers";
+import { required } from "../src/defined";
 
 /** Tourney sign-ups (#31), lobby capacity and the admin's clean-up (#24). */
 
@@ -137,11 +138,11 @@ describe("signing up", () => {
     await signUp(id, "Tidal");
     const t = await publicTourney(id);
     expect(t.capacity).toBe(10);
-    expect(t.lobbies[0]!.capacity).toBe(10);
+    expect(required(t.lobbies[0]).capacity).toBe(10);
     expect(t.signups).toEqual({ open: true, count: 2, full: false, names: ["Kenzo", "Tidal"] });
     const [listed] = await upcoming();
     // The list counts them, without the names.
-    expect(listed!.signups).toEqual({ open: true, count: 2, full: false });
+    expect(required(listed).signups).toEqual({ open: true, count: 2, full: false });
   });
 
   it("counts a name once per tourney, whatever its case and spaces", async () => {
@@ -356,7 +357,7 @@ describe("lobby capacity", () => {
       capacity: defaults.tourneyLobbyCapacity + 6,
       signups: { count: 0, full: false },
     });
-    expect(tourneys[0]!.lobbies.map((l) => [l.capacity, l.capacityDefault])).toEqual([
+    expect(required(tourneys[0]).lobbies.map((l) => [l.capacity, l.capacityDefault])).toEqual([
       [defaults.tourneyLobbyCapacity, true],
       [6, false],
     ]);
@@ -383,7 +384,7 @@ describe("lobby capacity", () => {
         "SELECT detail FROM admin_actions WHERE action = 'lobby_edit' ORDER BY id DESC LIMIT 1",
       )
       .first<{ detail: string }>();
-    expect(JSON.parse(action!.detail)).toMatchObject({ capacity: null });
+    expect(JSON.parse(required(action).detail)).toMatchObject({ capacity: null });
   });
 });
 
@@ -402,7 +403,7 @@ describe("admin: sign-ups", () => {
     const { signups } = await adminOk<{ signups: AdminSignup[] }>(`tourneys/${id}/signups`);
     expect(signups.map((s) => s.name)).toEqual(["Kenzo", "Troll"]);
     expect(signups[0]).not.toHaveProperty("ipHash");
-    const troll = signups[1]!;
+    const troll = required(signups[1]);
 
     const { signup } = await adminOk<{ signup: AdminSignup }>(`signups/${troll.id}`, {
       removed: true,
@@ -474,7 +475,10 @@ describe("admin: move a lobby's match back to ranked", () => {
         "SELECT match_id AS matchId, detail FROM admin_actions WHERE action = 'lobby_edit' ORDER BY id DESC LIMIT 1",
       )
       .first<{ matchId: number; detail: string }>();
-    expect(action!.matchId).toBe(match);
-    expect(JSON.parse(action!.detail)).toMatchObject({ matchId: null, fromMatchId: match });
+    expect(required(action).matchId).toBe(match);
+    expect(JSON.parse(required(action).detail)).toMatchObject({
+      matchId: null,
+      fromMatchId: match,
+    });
   });
 });
