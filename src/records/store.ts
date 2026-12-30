@@ -295,13 +295,17 @@ function matchRecords(column: string, round: string | null, month: boolean): str
 /**
  * The highest ratings reached in matches since `since` ('' for all time): `rating_history` rows from
  * the top down to the `?7`-th (`recordsTop`) best current rating of the players who played since
- * then, at most `?8` (`recordsRatingScan`). Each of those players has a row at least that high.
+ * then, at most `?8` (`recordsRatingScan`). Each of those players has a row at least that high. Only
+ * players without a duel since then count for that: a duel moves the rating but isn't a row here, so
+ * a rating a duel raised could be above every row its player has, and cut off someone who belongs.
  */
 function ratingRecords(since: string): string {
   return jsonRows(`SELECT json_object('value', h.display, 'matchId', h.match_id, 'playedAt', h.played_at, 'playerId', h.player_id, 'name', p.name) AS x
     FROM rating_history h JOIN matches m ON m.id = h.match_id JOIN players p ON p.id = h.player_id
     WHERE h.board = ?1 AND m.status = 'accepted' AND m.region = ?1 AND m.duel = 0 AND h.played_at >= ${since}
       AND h.display >= coalesce((SELECT display FROM ratings WHERE board = ?1 AND last_played_at >= ${since}
+        AND player_id NOT IN (SELECT mp.player_id FROM matches d INDEXED BY matches_duels CROSS JOIN match_players mp ON mp.match_id = d.id
+          WHERE d.region = ?1 AND d.duel = 1 AND d.status = 'accepted')
         ORDER BY display DESC LIMIT 1 OFFSET ?7 - 1), -1e308)
     ORDER BY h.display DESC, h.played_at, h.match_id LIMIT ?8`);
 }
