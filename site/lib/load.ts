@@ -11,6 +11,10 @@ const cameBack = (): boolean =>
     .getEntriesByType("navigation")
     .some((entry) => (entry as PerformanceNavigationTiming).type === "back_forward");
 
+/** What `answer` gives, or null when it takes longer than `ms`. */
+export const within = <T>(answer: Promise<T>, ms: number): Promise<T | null> =>
+  Promise.race([answer, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+
 /** Puts what loaded in `box`, in place of its placeholder rows. */
 export function loaded(box: HTMLElement, content: Html): void {
   // Placeholder rows wait a moment before they show, so a quick answer never replaced any.

@@ -21,7 +21,7 @@ import { api, inRegion, playerLink } from "../lib/api";
 import { boardParams, boardQuery } from "../lib/board-filter";
 import { ago, date, num, rating, tierChip, tierName, title, winRate } from "../lib/format";
 import { byId, html, raw, render, type Html } from "../lib/html";
-import { loaded, pastEnd, showError } from "../lib/load";
+import { loaded, pastEnd, showError, within } from "../lib/load";
 import { me } from "../lib/me";
 import { lastShown, playNews } from "../lib/news";
 import { celebrate, lastSeen, markTier, newTier } from "../lib/seen";
@@ -36,6 +36,11 @@ import { defined, required } from "../lib/defined";
  * each row reads with its column's name, and a band is a row of one cell across them all.
  */
 type Row = Leaderboard["players"][number];
+
+const titledRow = ".entry:has(gb-chip[title-chip])";
+
+// The titles are the Discord bot's to tell. The board doesn't wait longer than this for them.
+const titlesWaitMs = 500;
 
 /** The columns, as `.cols` in index.html heads them. */
 const columns = 7;
@@ -100,6 +105,16 @@ function entry(p: Row, titled: TitleName | undefined, days: number): Html {
     <span class="num muted" ${cell}>${num(p.rounds)}</span>
     <span class="num muted" ${cell}>${winRate(p.wins, p.rounds)}</span>
     <span class="muted played" ${cell}>${ago(p.lastPlayedAt)}</span>${look && titleFx(titled, "row")}</li>`;
+}
+
+/** The titled players' rows again, for titles that came after the board. */
+function addTitles(box: HTMLElement, board: Leaderboard, titles: Map<number, TitleName>): void {
+  const rows = [...box.querySelectorAll(".entry")];
+  board.players.forEach((p, i) => {
+    const row = titles.has(p.id) && rows[i];
+    if (row) row.outerHTML = entry(p, titles.get(p.id), board.changeDays).value;
+  });
+  restOffscreen(box.querySelectorAll(titledRow));
 }
 
 /** The board as a table while it has rows; a plain list for a placeholder, an empty board or an error. */
@@ -288,14 +303,14 @@ async function leaderboardPage(): Promise<void> {
     box.setAttribute("aria-busy", "true");
     try {
       const board = await api<Leaderboard>(`leaderboard?${inRegion()}&page=${page}${filter}`);
-      const titled = await titles;
+      const titled = await within(titles, titlesWaitMs);
       // A later change asked again: its answer is the one to show. Checked after every wait.
       if (mine !== asked) return;
       tableRoles(board.players.length > 0);
       loaded(
         box,
         board.players.length
-          ? ladder(board.players, titled, board.changeDays)
+          ? ladder(board.players, titled ?? new Map<number, TitleName>(), board.changeDays)
           : page > 1
             ? pastEnd(page, `?${inRegion()}${filter}`)
             : html`<li><gb-empty>${
@@ -304,7 +319,8 @@ async function leaderboardPage(): Promise<void> {
                   : "No players match this filter."
               }</gb-empty></li>`,
       );
-      restOffscreen(box.querySelectorAll(".entry:has(gb-chip[title-chip])"));
+      restOffscreen(box.querySelectorAll(titledRow));
+      if (!titled) void titles.then((late) => mine === asked && addTitles(box, board, late));
       showFilter(board.filter, board.matched);
       byId("change-days").textContent = `${board.changeDays} days`;
       const pager = byId<GbPager>("pager");

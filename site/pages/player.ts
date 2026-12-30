@@ -442,16 +442,25 @@ async function playerPage(): Promise<void> {
         : html`<li><gb-empty>No matches in ${site.label(site.region)} yet.</gb-empty></li>`,
     );
     if (nextBefore != null) showMore(p.id, matches, duels, nextBefore);
-    const crown = (await titles).find((t) => t.id === p.id)?.title;
-    if (crown) titleHero(crown);
     const headline = byId("headline");
+    let crown: TitleName | undefined;
+    let shown: History | null = null;
+    const share = () => attach(headline, shareCard(p, crown, shown));
     if (!p.alt) meButton(headline, p.id, r);
     if (r && me() === p.id) void sinceLast(p.id, r, historyAnswer);
     void duelsButton(headline, p.id);
-    attach(headline, shareCard(p, crown, null));
+    share();
+    // Not waited for: the titles are the Discord bot's to tell.
+    void titles.then((all) => {
+      crown = all.find((t) => t.id === p.id)?.title;
+      if (!crown) return;
+      titleHero(crown);
+      share();
+    });
     const showHistory = (h: History) => {
       history(h, r, p.id);
-      attach(headline, shareCard(p, crown, h));
+      shown = h;
+      share();
     };
     const h = await historyAnswer;
     if (h) showHistory(h);
