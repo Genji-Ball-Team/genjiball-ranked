@@ -13,8 +13,8 @@ const code = buildSync({
   write: false,
 }).outputFiles[0].text;
 
-/** The module in a browser whose storage holds `stored`, or throws when it's null. */
-function load(stored = {}) {
+/** The module in a browser whose storage holds `stored`, or throws when it's null; `full` only reads. */
+function load(stored = {}, { full = false } = {}) {
   const storage = new Map(Object.entries(stored ?? {}));
   const localStorage = {
     getItem(key) {
@@ -22,7 +22,7 @@ function load(stored = {}) {
       return storage.get(key) ?? null;
     },
     setItem(key, value) {
-      if (!stored) throw new Error("storage is off");
+      if (!stored || full) throw new Error("storage is off");
       storage.set(key, value);
     },
   };
@@ -60,4 +60,13 @@ test("only a higher tier than last time is a new one", () => {
   assert.equal(newTier(seen, rated(1890, "Master")), undefined);
   assert.equal(newTier(seen, rated(0, null)), undefined);
   assert.equal(newTier(null, rated(2110, "Ascendant")), undefined);
+});
+
+test("a rank-up that can't be remembered doesn't play, or it would on every visit", async () => {
+  const stored = { "seen:eu": JSON.stringify({ id: 12, rating: 1850, tier: "master" }) };
+  const { celebrate, lastSeen, markSeen } = load(stored, { full: true });
+  const now = rated(1950, "Grandmaster");
+  assert.equal(markSeen("eu", 12, now), false);
+  // Playing it needs a document, which there is none of here: it would throw.
+  await celebrate("eu", lastSeen("eu", 12), now);
 });

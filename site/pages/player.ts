@@ -150,15 +150,17 @@ function figures(r: PlayerRating, e: PlayerPage["eliminations"], tourneyWins: nu
 async function sinceLast(id: number, r: PlayerRating): Promise<void> {
   const seen = lastSeen(site.region, id);
   markSeen(site.region, id, r);
-  if (!seen || seen.rating <= 0 || seen.rating === r.rating || r.rating <= 0) return;
-  const box = byId("stats").querySelector("dd");
-  if (!box) return;
-  render(
-    box,
-    html`<gb-slash><gb-count plain value="${seen.rating}"></gb-count><gb-delta value="${r.rating - seen.rating}" title="Since you last looked"></gb-delta></gb-slash>`,
-  );
+  if (!seen) return;
+  const changed = seen.rating > 0 && r.rating > 0 && seen.rating !== r.rating;
+  const box = changed ? byId("stats").querySelector("dd") : null;
+  if (box)
+    render(
+      box,
+      html`<gb-slash><gb-count plain value="${seen.rating}"></gb-count><gb-delta value="${r.rating - seen.rating}" title="Since you last looked"></gb-delta></gb-slash>`,
+    );
+  // Also with the same rating: the first tier takes a number of rounds, not only a rating.
   await celebrate(site.region, seen, r);
-  const number = box.querySelector<GbCount>("gb-count");
+  const number = box?.querySelector<GbCount>("gb-count");
   if (number) number.value = r.rating;
 }
 

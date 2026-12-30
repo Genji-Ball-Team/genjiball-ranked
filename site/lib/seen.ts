@@ -25,13 +25,14 @@ export function lastSeen(region: string, id: number): Seen | null {
   }
 }
 
-/** Remembers what `id` has in `region` now. */
-export function markSeen(region: string, id: number, r: PlayerRating): void {
+/** Remembers what `id` has in `region` now. False when the browser won't keep it. */
+export function markSeen(region: string, id: number, r: PlayerRating): boolean {
   const seen: Seen = { id, rating: r.rating, tier: tierName(r.siteTier) ?? null };
   try {
     localStorage.setItem(key(region), JSON.stringify(seen));
+    return true;
   } catch {
-    // Storage off: nothing to compare with next time.
+    return false;
   }
 }
 
@@ -50,13 +51,15 @@ const named = (tier: TierName) => ({ tier, label: tier.charAt(0).toUpperCase() +
 export async function celebrate(region: string, seen: Seen | null, r: PlayerRating): Promise<void> {
   const to = newTier(seen, r);
   if (!seen || !to) return;
-  // Before it plays: a page closed halfway through has still shown it.
-  markSeen(region, seen.id, r);
+  // Before it plays: a page closed halfway through has still shown it. When it can't be kept, it
+  // would play again on every visit, so then it doesn't at all.
+  if (!markSeen(region, seen.id, r)) return;
   // Loaded only now: hardly any visit needs it.
   const { rankUp } = await import("@genji-ball-team/ui/rank-up.js");
   await rankUp({
     ...(seen.tier && { from: named(seen.tier) }),
     to: named(to),
-    ...(seen.rating > 0 && { rating: { from: seen.rating, to: r.rating } }),
+    ...(seen.rating > 0 &&
+      seen.rating !== r.rating && { rating: { from: seen.rating, to: r.rating } }),
   });
 }
