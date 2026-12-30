@@ -28,7 +28,7 @@ import { celebrate, lastSeen, markTier, newTier } from "../lib/seen";
 import { site } from "../lib/site";
 import type { BoardFilter, Leaderboard, PlayerPage, TitleName, Titles } from "../lib/types";
 import { start } from "../shell";
-import { rowLooks, titleChip, titleFx } from "../titles";
+import { restOffscreen, rowLooks, titleChip, titleFx } from "../titles";
 import { defined, required } from "../lib/defined";
 
 /**
@@ -99,7 +99,7 @@ function entry(p: Row, titled: TitleName | undefined, days: number): Html {
     <span class="num" ${cell}>${change(p)}</span>
     <span class="num muted" ${cell}>${num(p.rounds)}</span>
     <span class="num muted" ${cell}>${winRate(p.wins, p.rounds)}</span>
-    <span class="muted played" ${cell}>${ago(p.lastPlayedAt)}</span>${look && html`<span class="fx" aria-hidden="true">${raw(titleFx(titled, "row"))}</span>`}</li>`;
+    <span class="muted played" ${cell}>${ago(p.lastPlayedAt)}</span>${look && titleFx(titled, "row")}</li>`;
 }
 
 /** The board as a table while it has rows; a plain list for a placeholder, an empty board or an error. */
@@ -304,6 +304,7 @@ async function leaderboardPage(): Promise<void> {
                   : "No players match this filter."
               }</gb-empty></li>`,
       );
+      restOffscreen(box.querySelectorAll(".entry:has(gb-chip[title-chip])"));
       showFilter(board.filter, board.matched);
       byId("change-days").textContent = `${board.changeDays} days`;
       const pager = byId<GbPager>("pager");

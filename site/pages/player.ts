@@ -49,7 +49,7 @@ import type {
 } from "../lib/types";
 import { attach, type PlayerCard } from "../share";
 import { start } from "../shell";
-import { titleChip, titleFx, titleLooks, titleSeals } from "../titles";
+import { restOffscreen, titleChip, titleFx, titleLooks, titleSeals } from "../titles";
 import { sinceLast } from "../your-rating";
 
 const siteName = "Genji Ball Ranked";
@@ -173,14 +173,12 @@ function titleHero(crown: TitleName): void {
   const [name, what] = titleSeals[crown];
   const hero = byId("hero");
   hero.classList.add(titleLooks[crown]);
-  hero.insertAdjacentHTML(
-    "beforeend",
-    `<span class="fx" aria-hidden="true">${titleFx(crown, "profile")}</span>`,
-  );
+  hero.insertAdjacentHTML("beforeend", titleFx(crown, "profile").value);
   byId("tier").insertAdjacentHTML("afterbegin", `${titleChip(crown).value} `);
   const seal = byId("seal");
   render(seal, html`${name}<b>${site.label(site.region)} ${what}</b>`);
   seal.hidden = false;
+  restOffscreen([hero]);
 }
 
 // Head-to-head: who they eliminate most and who eliminates them most, each with a link to compare.
