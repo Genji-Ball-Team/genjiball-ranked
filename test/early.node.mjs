@@ -35,10 +35,19 @@ test("the leaderboard asks for its page, its filter, titles and lobbies", () => 
   );
 });
 
+test("the duels page asks for its list, or one player's duels", () => {
+  assert.deepEqual(earlyPaths("/duels", "", "eu"), ["duels?region=eu", "lobbies?region=eu"]);
+  assert.deepEqual(earlyPaths("/duels", "?player=12&region=na", "na"), [
+    "players/12/duels?region=na",
+    "lobbies?region=na",
+  ]);
+});
+
 test("a player page asks for the player and their history; without an id, only lobbies", () => {
   assert.deepEqual(earlyPaths("/player", "?id=12&region=na", "na"), [
     "players/12?region=na",
     "players/12/history?region=na",
+    "players/12/duels?region=na",
     "titles?region=na",
     "lobbies?region=na",
   ]);
@@ -75,6 +84,15 @@ test("a compare page asks for each valid player once, three at most", () => {
     ["players/4/stats?region=na", "players/5/stats?region=na", "players/6/stats?region=na"],
   );
   assert.equal(paths.at(-1), "lobbies?region=na");
+  assert.equal(paths.length, 10);
+});
+
+test("a compare page of two asks how they did against each other, in the link's order", () => {
+  assert.deepEqual(earlyPaths("/compare", "?ids=9,4", "eu").slice(6), [
+    "head-to-head?a=9&b=4&region=eu",
+    "players/9/duels?vs=4&region=eu",
+    "lobbies?region=eu",
+  ]);
 });
 
 test("the address marks a player's matches, for site.css", () => {
