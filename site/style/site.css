@@ -539,10 +539,6 @@ html[data-filtered] .matched[hidden] {
 .pager {
   margin-block-start: 24px;
 }
-/* gb-search draws its shortcut hint even without a shortcut: hide the empty one (fix in genjiball-ui). */
-gb-search kbd:empty {
-  display: none;
-}
 /* The page number stays in the middle on the first page, where "Previous" is hidden. */
 .pager > span {
   grid-column: 2;
