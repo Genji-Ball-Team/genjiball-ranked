@@ -5,11 +5,20 @@ import { enter } from "@genji-ball-team/ui/motion.js";
 import { NotFound } from "./api";
 import { html, render, type Html } from "./html";
 
+/** Whether this page was opened with Back or Forward: it has been seen already. */
+const cameBack = (): boolean =>
+  performance
+    .getEntriesByType("navigation")
+    .some((entry) => (entry as PerformanceNavigationTiming).type === "back_forward");
+
 /** Puts what loaded in `box`, in place of its placeholder rows. */
 export function loaded(box: HTMLElement, content: Html): void {
+  // Placeholder rows wait a moment before they show, so a quick answer never replaced any.
+  const placeholder = box.querySelector("gb-skeleton");
+  const replacing = placeholder !== null && getComputedStyle(placeholder).visibility === "visible";
   render(box, content);
-  // Rise in over the placeholder rows the first time only, not on every later answer.
-  if (box.hasAttribute("data-loading")) enter(box);
+  // The first time only: not on every later answer, nor on a page gone back to.
+  if (box.hasAttribute("data-loading") && !cameBack()) enter(box, { replacing });
   box.removeAttribute("aria-busy");
   box.removeAttribute("data-loading");
 }

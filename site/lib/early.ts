@@ -19,14 +19,12 @@ export function comparedIds(search: string): number[] {
 const validId = (id: string | null): boolean => /^[1-9]\d{0,15}$/.test(id ?? "");
 
 /**
- * Marks on `<html>` for what the address asks, so site.css keeps their room from the first paint: a
- * player's matches (`data-player`, its "All matches" line) and a filtered leaderboard
- * (`data-filtered`, its "N players" line).
+ * Marks on `<html>` that the address asks for one player's matches (`data-player`), so site.css keeps
+ * the room of its "All matches" line from the first paint.
  */
 export function markAddress(root: HTMLElement, search: string): void {
   const query = new URLSearchParams(search);
   if (validId(query.get("player"))) root.dataset["player"] = "";
-  if (boardQuery(query)) root.dataset["filtered"] = "";
 }
 
 /** The paths, as the page's `api()` calls write them, that this page asks for first. */

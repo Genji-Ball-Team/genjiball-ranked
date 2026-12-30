@@ -37,6 +37,9 @@
   text-align: start;
   vertical-align: top;
 }
+.versus tbody :is(th, td) {
+  vertical-align: middle;
+}
 .versus thead th {
   padding-block: 0 12px;
 }

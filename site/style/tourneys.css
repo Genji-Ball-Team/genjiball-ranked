@@ -21,18 +21,16 @@
     min-block-size: 87px;
   }
   .events a {
+    position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: 6.5rem minmax(0, 1fr) auto;
     gap: 8px 20px;
     align-items: center;
-    padding: 14px 8px;
+    padding: 14px 0;
     border-bottom: 1px solid var(--line);
     color: var(--fg);
     text-decoration: none;
-  }
-  .events a:hover,
-  .events a:active {
-    background: var(--panel);
   }
   .events > li > gb-empty {
     border-bottom: 1px solid var(--line);

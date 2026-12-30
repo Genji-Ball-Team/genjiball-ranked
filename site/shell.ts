@@ -171,8 +171,9 @@ function liveDot(page: string): void {
     .catch(() => {});
 }
 
-// Back, on a phone, on the inner pages reached from this site.
+// Back, on a phone, on the inner pages reached from this site: not on the tab bar's own.
 function backButton(): void {
+  if (document.querySelector(".tabbar a[aria-current]")) return;
   const head = document.querySelector(".headline");
   if (!head || !document.referrer.startsWith(location.origin) || history.length < 2) return;
   const back = document.createElement("button");

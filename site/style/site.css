@@ -98,7 +98,7 @@ html[data-banners~="updating"] .bar::before {
 .top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   min-height: 56px;
 }
 .mark {
@@ -128,6 +128,7 @@ html[data-banners~="updating"] .bar::before {
 .top gb-nav {
   /* The active page's green bar slides to the next page's (view transitions). */
   --gb-marker-name: nav-marker;
+  gap: 2px;
   margin-inline-start: auto;
   min-width: 0;
 }
@@ -298,9 +299,11 @@ main {
   background: var(--tier, var(--border));
 }
 /* Hovered, a row steps up to `panel` with a hint of its tier, and its tier bar thickens. */
-.entry:hover,
-.entry:active {
+.entry:hover {
   background-color: color-mix(in oklab, var(--tier, var(--panel)) 6%, var(--panel));
+}
+.entry:active {
+  background-color: color-mix(in oklab, var(--tier, var(--raised)) 6%, var(--raised));
 }
 .entry:hover::before {
   width: 4px;
@@ -399,11 +402,22 @@ main {
 .board-tools {
   display: flex;
   align-items: center;
-  gap: 8px 12px;
-  flex-wrap: wrap;
+  gap: 12px;
 }
-.me-button {
+.me-button,
+.duels-button {
   margin-inline-start: auto;
+}
+.duels-button + .me-button {
+  margin-inline-start: 0;
+}
+/* A new answer is on its way, and not a quick one: what shows is the old one. */
+#list {
+  transition: opacity var(--press-duration);
+}
+#list[aria-busy="true"]:not([data-loading]) {
+  opacity: 0.6;
+  transition-delay: 0.3s;
 }
 /* The leaderboard's filter (leaderboard.ts): a button with how many parts are set, its box, and a
    pill per set part that removes it. */
@@ -426,7 +440,7 @@ main {
 .filter-box {
   display: grid;
   gap: 16px;
-  inline-size: 296px;
+  inline-size: 304px;
   max-inline-size: 100%;
 }
 .filter-box fieldset {
@@ -460,11 +474,18 @@ main {
   padding-block-start: 12px;
   border-block-start: 1px solid var(--line);
 }
+/* One row whatever is set, so the board under it stays where it is. It scrolls when it doesn't fit,
+   fading out where there's more; the padding keeps the focus ring whole. */
 .filter-pills {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-inline-size: 0;
+  margin: -4px;
+  padding: 4px 20px 4px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
 .filter-pills:empty {
   display: none;
@@ -472,6 +493,7 @@ main {
 .filter-pill,
 .filter-pill-clear {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   block-size: 30px;
@@ -483,7 +505,11 @@ main {
   color: var(--soft);
   font: inherit;
   font-size: var(--compact-size);
+  white-space: nowrap;
   cursor: pointer;
+}
+.filter-pill:active {
+  scale: 0.97;
 }
 .filter-pill b {
   color: var(--fg);
@@ -523,18 +549,15 @@ main {
   }
 }
 .matched {
-  margin-block: 14px 0;
+  flex: none;
+  margin-block: 0;
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: var(--compact-size);
+  white-space: nowrap;
 }
 .matched[hidden] {
   display: none;
-}
-/* With a filter in the address (head.ts marks it), its line's room is kept until the board loads. */
-html[data-filtered] .matched[hidden] {
-  display: block !important;
-  visibility: hidden;
-  min-block-size: 1lh;
 }
 .pager {
   margin-block-start: 24px;
@@ -701,10 +724,10 @@ html[data-filtered] .matched[hidden] {
     }
   }
   .entry {
-    transition: background-color 0.15s;
+    transition: background-color var(--press-duration);
   }
   .entry::before {
-    transition: width 0.15s;
+    transition: width var(--press-duration);
   }
 }
 
@@ -941,18 +964,31 @@ h2 {
   min-block-size: 44px;
 }
 .history a {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 9rem minmax(0, 1fr) 9rem 8rem;
   gap: 16px;
   align-items: baseline;
-  padding: 11px 8px;
+  padding: 11px 0;
   border-bottom: 1px solid var(--line);
   color: var(--fg);
   text-decoration: none;
 }
-.history a:hover,
-.history a:active {
+/* The fill reaches past the row, so its text lines up with the rest of the page. */
+:is(.history, .events) a::before {
+  content: "";
+  position: absolute;
+  inset: 0 -8px;
+  z-index: -1;
+  border-radius: var(--r);
+  transition: background-color var(--press-duration);
+}
+:is(.history, .events) a:hover::before {
   background: var(--panel);
+}
+:is(.history, .events) a:active::before {
+  background: var(--raised);
 }
 .history .when small {
   margin-inline-start: 6px;
@@ -998,6 +1034,15 @@ h2 {
   font-weight: 600;
   font-stretch: var(--title-width);
 }
+/* The change has room of its own, also when there is none, so the ratings line up. */
+.history .change :is(gb-delta, gb-chip),
+.history .change:not(:has(gb-delta, gb-chip, .muted))::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: 2.75rem;
+  text-align: end;
+}
 .history .change span,
 .history .change gb-delta {
   font-size: var(--body-size);
@@ -1033,7 +1078,9 @@ gb-chip.void {
   min-width: 0;
 }
 .feed .podium b {
+  font-size: var(--title-size);
   font-weight: 600;
+  font-stretch: var(--title-width);
   overflow-wrap: anywhere;
 }
 .feed .podium small {
@@ -1202,7 +1249,9 @@ gb-chip.void {
   gap: 8px 16px;
   flex-wrap: wrap;
   padding-block: 20px 28px;
-  border-top: 1px solid var(--line);
+  /* A line as wide as the page's content, not its padding. */
+  background: linear-gradient(var(--line), var(--line)) 0 -20px / 100% 1px no-repeat;
+  background-origin: content-box;
   color: var(--muted);
   font-size: var(--small-size);
 }
@@ -1212,6 +1261,7 @@ gb-chip.void {
   gap: 6px 16px;
 }
 .foot-links a {
+  transition: color var(--press-duration);
   color: var(--muted);
   text-decoration: none;
   white-space: nowrap;
@@ -1269,8 +1319,8 @@ gb-chip.void {
     z-index: 10;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 4px;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    gap: 2px;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     background: var(--panel);
     border-top: 1px solid var(--line);
   }
@@ -1287,8 +1337,9 @@ gb-chip.void {
     -webkit-tap-highlight-color: transparent;
     font-size: var(--label-size);
     font-weight: var(--label-weight);
-    font-stretch: var(--label-width);
-    letter-spacing: 0.06em;
+    /* Narrower than other labels: six of them share a phone's width. */
+    font-stretch: 68%;
+    letter-spacing: 0;
     text-transform: uppercase;
   }
   .tabbar gb-icon,
@@ -1309,8 +1360,12 @@ gb-chip.void {
     background: var(--raised);
     color: var(--fg);
   }
-  .tabbar a[aria-current] gb-icon {
+  .tabbar a[aria-current] :is(gb-icon, svg.icon) {
     color: var(--green);
+  }
+  .tabbar a:active {
+    background: var(--raised);
+    color: var(--fg);
   }
   /* The search sheet: the whole screen, the field at the top. */
   .sheet[open] {
@@ -1564,6 +1619,10 @@ gb-chip.void {
     order: 2;
     margin-inline-start: 0;
   }
+  /* It comes in last, so it goes last: nothing it joins moves. */
+  .hero .headline > .duels-button {
+    order: 3;
+  }
   .hero .headline {
     min-block-size: calc(1.1 * 2rem + 16px + 40px);
   }
@@ -1580,7 +1639,7 @@ gb-chip.void {
   }
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: 0.2s;
+    animation-duration: var(--move-duration);
   }
   .sheet[open] {
     animation: sheet-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);

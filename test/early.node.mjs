@@ -77,7 +77,7 @@ test("a compare page asks for each valid player once, three at most", () => {
   assert.equal(paths.at(-1), "lobbies?region=na");
 });
 
-test("the address marks a player's matches and a filtered leaderboard, for site.css", () => {
+test("the address marks a player's matches, for site.css", () => {
   const marks = (search) => {
     const root = { dataset: {} };
     inContext.markAddress(root, search);
@@ -86,6 +86,5 @@ test("the address marks a player's matches and a filtered leaderboard, for site.
   assert.equal(marks(""), "");
   assert.equal(marks("?player=12&region=na"), "player");
   assert.equal(marks("?player=x"), "");
-  assert.equal(marks("?tier=master&page=2"), "filtered");
-  assert.equal(marks("?page=2&rounds="), "");
+  assert.equal(marks("?tier=master&page=2"), "");
 });

@@ -63,9 +63,9 @@ function roundNotes(all: Column[]): string[] {
 function change(p: MatchPlayer): Html {
   if (p.ratingAfter === null) return html`<span class="muted">Not rated</span>`;
   if (p.ratingBefore === null)
-    return html`${rating(p.ratingAfter)} <gb-chip title="Their first rated match">New</gb-chip>`;
+    return html`${rating(p.ratingAfter)}<gb-chip title="Their first rated match">New</gb-chip>`;
   const d = p.ratingAfter - p.ratingBefore;
-  return html`${rating(p.ratingAfter)}${d !== 0 && html` <gb-delta value="${d}"></gb-delta>`}`;
+  return html`${rating(p.ratingAfter)}${d !== 0 && html`<gb-delta value="${d}"></gb-delta>`}`;
 }
 
 const winners = (players: MatchPlayer[]) => players.filter((p) => p.place === 1 && p.roundWins > 0);

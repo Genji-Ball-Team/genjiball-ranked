@@ -80,8 +80,9 @@ function meButton(box: HTMLElement, id: number, r: PlayerRating | null): void {
 async function duelsButton(box: HTMLElement, id: number): Promise<void> {
   const d = await api<PlayerDuels>(`players/${id}/duels?${inRegion()}`).catch(() => null);
   if (!d?.duels) return;
-  box.insertAdjacentHTML(
-    "beforeend",
+  // It's here after the other buttons: ahead of them, in the room left of them, it moves none.
+  (box.querySelector(".me-button, .share-button") ?? box.lastElementChild)?.insertAdjacentHTML(
+    "beforebegin",
     html`<a class="duels-button" href="${duelsLink(id)}">${duelIcon()}Duels stats <small class="num">${record(d.wins, d.losses)}</small></a>`
       .value,
   );

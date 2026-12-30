@@ -252,6 +252,7 @@ async function leaderboardPage(): Promise<void> {
     const page = Math.max(1, Number(query.get("page")) || 1);
     const filter = boardQuery(query);
     const mine = ++asked;
+    box.setAttribute("aria-busy", "true");
     try {
       const board = await api<Leaderboard>(`leaderboard?${inRegion()}&page=${page}${filter}`);
       const titled = await titles;
