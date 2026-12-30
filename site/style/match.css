@@ -16,6 +16,10 @@
   align-content: center;
   min-block-size: 1lh;
 }
+/* Not wider than the line, so the placeholder can't push a small phone's page sideways. */
+.match-facts > li {
+  max-inline-size: 100%;
+}
 .match-facts a {
   color: var(--fg);
   text-decoration-color: var(--green);

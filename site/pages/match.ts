@@ -291,6 +291,8 @@ async function matchPage(): Promise<void> {
     );
   } catch (error) {
     byId("name").textContent = error instanceof NotFound ? "Match not found" : "Match";
+    // The placeholder of the facts' line, if the match never came.
+    if (byId("facts").querySelector("gb-skeleton")) byId("facts").replaceChildren();
     byId("rounds-section").hidden = true;
     showError(byId("summary"), error, "match");
   }
