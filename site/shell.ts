@@ -180,7 +180,9 @@ function backButton(): void {
 }
 
 // A moment's hover on a link to a player or match fetches what that page asks the API for, so it's in
-// the browser's cache (`publicCacheSeconds`) and the page fills in at once. A touch fetches straight away.
+// the browser's cache (`publicCacheSeconds`) and the page fills in at once. So does a finger that stays
+// on one: not one that lands there to scroll, which the browser takes over right away (`pointercancel`).
+const warmAfterMs = 80;
 function prefetch(): void {
   const warmed = new Set<string>();
   let warming: ReturnType<typeof setTimeout> | undefined;
@@ -190,27 +192,25 @@ function prefetch(): void {
     );
     if (!link) return;
     clearTimeout(warming);
-    warming = setTimeout(
-      () => {
-        const url = new URL(link.href);
-        const id = encodeURIComponent(url.searchParams.get("id") ?? "");
-        const region = inRegion(url.searchParams.get("region") ?? site.region);
-        const paths =
-          url.pathname === "/player"
-            ? [`players/${id}?${region}`, `players/${id}/history?${region}`]
-            : [`matches/${id}`];
-        for (const path of paths) {
-          if (warmed.has(path)) continue;
-          warmed.add(path);
-          fetch(`/api/${path}`, { priority: "low" }).catch(() => warmed.delete(path));
-        }
-      },
-      e.pointerType === "mouse" ? 80 : 0,
-    );
+    warming = setTimeout(() => {
+      const url = new URL(link.href);
+      const id = encodeURIComponent(url.searchParams.get("id") ?? "");
+      const region = inRegion(url.searchParams.get("region") ?? site.region);
+      const paths =
+        url.pathname === "/player"
+          ? [`players/${id}?${region}`, `players/${id}/history?${region}`]
+          : [`matches/${id}`];
+      for (const path of paths) {
+        if (warmed.has(path)) continue;
+        warmed.add(path);
+        fetch(`/api/${path}`, { priority: "low" }).catch(() => warmed.delete(path));
+      }
+    }, warmAfterMs);
   });
   document.addEventListener("pointerout", (e) => {
     if (e.pointerType === "mouse") clearTimeout(warming);
   });
+  document.addEventListener("pointercancel", () => clearTimeout(warming));
 }
 
 // Back to a page whose lists load after it opens: the browser would restore the scroll before they're
