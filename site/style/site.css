@@ -98,7 +98,7 @@ html[data-banners~="updating"] .bar::before {
 .top {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   min-height: 56px;
 }
 .mark {
@@ -126,6 +126,9 @@ html[data-banners~="updating"] .bar::before {
   flex: none;
 }
 .top gb-nav {
+  /* The active page's green bar slides to the next page's (view transitions). */
+  --gb-marker-name: nav-marker;
+  gap: 2px;
   margin-inline-start: auto;
   min-width: 0;
 }
@@ -186,6 +189,7 @@ main {
    the top, and each band's heading under them while its tier scrolls by. */
 .headline h1 {
   font-size: var(--display-size);
+  font-weight: var(--display-weight);
   font-stretch: var(--display-width);
 }
 .cols,
@@ -201,7 +205,7 @@ main {
 .cols {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 4;
   align-items: end;
   block-size: var(--cols-h);
   margin-block-start: 16px;
@@ -251,28 +255,12 @@ main {
 .band > span::after {
   content: "";
   flex: 1;
-  border-top: 1px solid var(--line);
-}
-[data-tier="rookie"] {
-  --tier: var(--t-rookie);
-}
-[data-tier="apprentice"] {
-  --tier: var(--t-apprentice);
-}
-[data-tier="master"] {
-  --tier: var(--t-master);
-}
-[data-tier="grandmaster"] {
-  --tier: var(--t-grandmaster);
-}
-[data-tier="ascendant"] {
-  --tier: var(--t-ascendant);
-}
-[data-tier="champion"] {
-  --tier: var(--t-champion);
-}
-[data-tier="sovereign"] {
-  --tier: var(--t-sovereign);
+  block-size: 1px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--tier, var(--line)) 55%, transparent),
+    var(--line) 45%
+  );
 }
 .entry {
   position: relative;
@@ -311,9 +299,11 @@ main {
   background: var(--tier, var(--border));
 }
 /* Hovered, a row steps up to `panel` with a hint of its tier, and its tier bar thickens. */
-.entry:hover,
+.entry:hover {
+  background-color: color-mix(in oklab, var(--tier, var(--panel)) 6%, var(--panel));
+}
 .entry:active {
-  background: color-mix(in oklab, var(--tier, var(--panel)) 6%, var(--panel));
+  background-color: color-mix(in oklab, var(--tier, var(--raised)) 6%, var(--raised));
 }
 .entry:hover::before {
   width: 4px;
@@ -324,9 +314,32 @@ main {
   font-weight: 600;
   font-stretch: var(--heading-width);
 }
-.entry .pos.high {
+/* The three best stand taller, their place as large as their name's row allows. */
+.entry.top3 {
+  --gb-wash: 16%;
+  padding-block: 17px;
+}
+.entry.top3 .pos {
   color: var(--fg);
+  font-size: 2.1rem;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-width);
+  line-height: 1;
+}
+.entry.top3 .who b {
+  font-size: 1.35rem;
   font-weight: 700;
+}
+.entry.top3 .rating {
+  font-size: 1.8rem;
+  font-weight: var(--display-weight);
+  line-height: 1.1;
+}
+.entry.inactive {
+  --gb-wash: 4%;
+}
+.entry + .entry {
+  margin-block-start: 3px;
 }
 .who {
   min-width: 0;
@@ -370,7 +383,7 @@ main {
 }
 /* "This is me": a raised row with a label, so it shows without taking a colour. */
 .entry.me {
-  background: var(--raised);
+  background-color: var(--raised);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .you {
@@ -389,11 +402,22 @@ main {
 .board-tools {
   display: flex;
   align-items: center;
-  gap: 8px 12px;
-  flex-wrap: wrap;
+  gap: 12px;
 }
-.me-button {
+.me-button,
+.duels-button {
   margin-inline-start: auto;
+}
+.duels-button + .me-button {
+  margin-inline-start: 0;
+}
+/* A new answer is on its way, and not a quick one: what shows is the old one. */
+#list {
+  transition: opacity var(--press-duration);
+}
+#list[aria-busy="true"]:not([data-loading]) {
+  opacity: 0.6;
+  transition-delay: 0.3s;
 }
 /* The leaderboard's filter (leaderboard.ts): a button with how many parts are set, its box, and a
    pill per set part that removes it. */
@@ -416,7 +440,7 @@ main {
 .filter-box {
   display: grid;
   gap: 16px;
-  inline-size: 296px;
+  inline-size: 304px;
   max-inline-size: 100%;
 }
 .filter-box fieldset {
@@ -450,11 +474,18 @@ main {
   padding-block-start: 12px;
   border-block-start: 1px solid var(--line);
 }
+/* One row whatever is set, so the board under it stays where it is. It scrolls when it doesn't fit,
+   fading out where there's more; the padding keeps the focus ring whole. */
 .filter-pills {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-inline-size: 0;
+  margin: -4px;
+  padding: 4px 20px 4px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
 .filter-pills:empty {
   display: none;
@@ -462,6 +493,7 @@ main {
 .filter-pill,
 .filter-pill-clear {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   block-size: 30px;
@@ -473,7 +505,11 @@ main {
   color: var(--soft);
   font: inherit;
   font-size: var(--compact-size);
+  white-space: nowrap;
   cursor: pointer;
+}
+.filter-pill:active {
+  scale: 0.97;
 }
 .filter-pill b {
   color: var(--fg);
@@ -513,25 +549,18 @@ main {
   }
 }
 .matched {
-  margin-block: 14px 0;
+  flex: none;
+  margin-block: 0;
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: var(--compact-size);
+  white-space: nowrap;
 }
 .matched[hidden] {
   display: none;
 }
-/* With a filter in the address (head.ts marks it), its line's room is kept until the board loads. */
-html[data-filtered] .matched[hidden] {
-  display: block !important;
-  visibility: hidden;
-  min-block-size: 1lh;
-}
 .pager {
   margin-block-start: 24px;
-}
-/* gb-search draws its shortcut hint even without a shortcut: hide the empty one (fix in genjiball-ui). */
-gb-search kbd:empty {
-  display: none;
 }
 /* The page number stays in the middle on the first page, where "Previous" is hidden. */
 .pager > span {
@@ -695,14 +724,66 @@ gb-search kbd:empty {
     }
   }
   .entry {
-    transition: background-color 0.15s;
+    transition: background-color var(--press-duration);
   }
   .entry::before {
-    transition: width 0.15s;
+    transition: width var(--press-duration);
   }
 }
 
-/* Player: name, chips and seal, a line about them, their figures, then sections down the page. */
+/* Player: the hero, a panel in their tier's light with a tier bar like their leaderboard row's: name,
+   chips and seal, a line about them, their figures with the rating the largest, and how far the next
+   tier is. Then sections down the page. */
+.hero {
+  --gb-wash: 14%;
+  position: relative;
+  overflow: hidden;
+  padding: 28px 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background-color: var(--panel);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--tier, var(--border));
+}
+.hero:is(.god, .demi)::before {
+  content: none;
+}
+.hero .figures {
+  align-items: end;
+}
+.hero .figures div:first-child dd {
+  font-size: 4rem;
+  font-weight: var(--display-weight);
+  line-height: 1;
+}
+.hero gb-slash {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.hero gb-slash .since {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 1.1rem;
+}
+/* Their best rating so far: earned, so its slash and its name are gold. */
+.hero gb-slash.best {
+  --gb-slash: var(--gold);
+}
+.hero gb-slash.best small {
+  color: var(--gold);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  font-stretch: var(--label-width);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+}
 .hero .headline {
   justify-content: start;
   gap: 8px 12px;
@@ -780,24 +861,11 @@ h2 {
 }
 /* How far the next tier is: the bar in this tier's colour. */
 .next-tier {
-  max-width: 26rem;
   margin-block-start: 24px;
 }
 /* Its room is kept until the player loads: most have a next tier, the rest lose it then. */
 .next-tier:empty {
-  min-block-size: 33px;
-}
-.track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--raised);
-  overflow: hidden;
-}
-.track span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--tier, var(--muted));
+  min-block-size: 39px;
 }
 .next-tier p {
   display: flex;
@@ -831,34 +899,8 @@ h2 {
   gap: 12px 24px;
   flex-wrap: wrap;
 }
-/* Form: a square a round, its place in it. A win is the only filled one. */
 .form {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 16px 0 0;
-  padding: 0;
-}
-.form a {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-chip);
-  text-decoration: none;
-  background: var(--panel);
-  color: var(--soft);
-  font-stretch: var(--title-width);
-}
-.form a:hover {
-  background: var(--raised);
-  color: var(--fg);
-}
-.form a.won {
-  background: var(--up);
-  color: var(--bg);
-  font-weight: 700;
+  margin-block-start: 16px;
 }
 /* While the history loads: a block for the chart and one for the form, each the height they take. */
 #history[data-loading] :is(.chart-head, .graph, .facts, .form),
@@ -937,18 +979,31 @@ h2 {
   min-block-size: 44px;
 }
 .history a {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: 9rem minmax(0, 1fr) 9rem 8rem;
   gap: 16px;
   align-items: baseline;
-  padding: 11px 8px;
+  padding: 11px 0;
   border-bottom: 1px solid var(--line);
   color: var(--fg);
   text-decoration: none;
 }
-.history a:hover,
-.history a:active {
+/* The fill reaches past the row, so its text lines up with the rest of the page. */
+:is(.history, .events) a::before {
+  content: "";
+  position: absolute;
+  inset: 0 -8px;
+  z-index: -1;
+  border-radius: var(--r);
+  transition: background-color var(--press-duration);
+}
+:is(.history, .events) a:hover::before {
   background: var(--panel);
+}
+:is(.history, .events) a:active::before {
+  background: var(--raised);
 }
 .history .when small {
   margin-inline-start: 6px;
@@ -994,6 +1049,15 @@ h2 {
   font-weight: 600;
   font-stretch: var(--title-width);
 }
+/* The change has room of its own, also when there is none, so the ratings line up. */
+.history .change :is(gb-delta, gb-chip),
+.history .change:not(:has(gb-delta, gb-chip, .muted))::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  min-inline-size: 2.75rem;
+  text-align: end;
+}
 .history .change span,
 .history .change gb-delta {
   font-size: var(--body-size);
@@ -1029,7 +1093,9 @@ gb-chip.void {
   min-width: 0;
 }
 .feed .podium b {
+  font-size: var(--title-size);
   font-weight: 600;
+  font-stretch: var(--title-width);
   overflow-wrap: anywhere;
 }
 .feed .podium small {
@@ -1080,7 +1146,6 @@ gb-chip.void {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding: 28px 20px 20px;
   border: 1.5px solid transparent;
   border-radius: var(--r);
 }
@@ -1199,7 +1264,9 @@ gb-chip.void {
   gap: 8px 16px;
   flex-wrap: wrap;
   padding-block: 20px 28px;
-  border-top: 1px solid var(--line);
+  /* A line as wide as the page's content, not its padding. */
+  background: linear-gradient(var(--line), var(--line)) 0 -20px / 100% 1px no-repeat;
+  background-origin: content-box;
   color: var(--muted);
   font-size: var(--small-size);
 }
@@ -1209,6 +1276,7 @@ gb-chip.void {
   gap: 6px 16px;
 }
 .foot-links a {
+  transition: color var(--press-duration);
   color: var(--muted);
   text-decoration: none;
   white-space: nowrap;
@@ -1248,6 +1316,10 @@ gb-chip.void {
   body:not(.admin) {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
+  /* What gets the keyboard focus stops above the bar, not under it. */
+  html {
+    scroll-padding-block-end: calc(70px + env(safe-area-inset-bottom));
+  }
   body:not(.admin) .top gb-nav,
   body:not(.admin) .find {
     display: none;
@@ -1262,8 +1334,8 @@ gb-chip.void {
     z-index: 10;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
-    gap: 4px;
-    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    gap: 2px;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
     background: var(--panel);
     border-top: 1px solid var(--line);
   }
@@ -1280,8 +1352,9 @@ gb-chip.void {
     -webkit-tap-highlight-color: transparent;
     font-size: var(--label-size);
     font-weight: var(--label-weight);
-    font-stretch: var(--label-width);
-    letter-spacing: 0.06em;
+    /* Narrower than other labels: six of them share a phone's width. */
+    font-stretch: 68%;
+    letter-spacing: 0;
     text-transform: uppercase;
   }
   .tabbar gb-icon,
@@ -1302,8 +1375,12 @@ gb-chip.void {
     background: var(--raised);
     color: var(--fg);
   }
-  .tabbar a[aria-current] gb-icon {
+  .tabbar a[aria-current] :is(gb-icon, svg.icon) {
     color: var(--green);
+  }
+  .tabbar a:active {
+    background: var(--raised);
+    color: var(--fg);
   }
   /* The search sheet: the whole screen, the field at the top. */
   .sheet[open] {
@@ -1373,6 +1450,18 @@ gb-chip.void {
   .entry {
     padding-block: 8px;
   }
+  .entry.top3 {
+    padding-block: 13px;
+  }
+  .entry.top3 .pos {
+    font-size: 1.8rem;
+  }
+  .entry.top3 .who b {
+    font-size: 1.2rem;
+  }
+  .entry.top3 .rating {
+    font-size: 1.6rem;
+  }
   .cols,
   .entry {
     grid-template-columns: 2.25rem minmax(0, 1fr) 4rem;
@@ -1434,6 +1523,27 @@ gb-chip.void {
   .figures dd {
     font-size: 1.6rem;
   }
+  /* The rating and rank on the first line, the rest under them. */
+  .hero {
+    padding: 20px 16px;
+  }
+  .hero .headline {
+    column-gap: 8px;
+  }
+  .hero .figures div:first-child {
+    grid-column: span 2;
+  }
+  .hero .figures div:first-child dd {
+    font-size: 3.5rem;
+  }
+  .hero .figures div:nth-child(3n + 1):not(:first-child) {
+    padding-inline-start: 16px;
+    border-inline-start: 1px solid var(--line);
+  }
+  .hero .figures div:nth-child(3n) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
   .rivals {
     grid-template-columns: 1fr;
   }
@@ -1457,7 +1567,13 @@ gb-chip.void {
     min-block-size: 277px;
   }
   .form-skeleton {
-    min-block-size: 130px;
+    min-block-size: 121px;
+  }
+  /* The form's squares are 40px where they're tapped, so they take another row. */
+  @media (pointer: coarse) {
+    .form-skeleton {
+      min-block-size: 189px;
+    }
   }
   .history a {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1508,26 +1624,28 @@ gb-chip.void {
     margin: 0;
     text-align: start;
   }
-  /* The name, then a row for "This is me" and Share, which wrap under it here: kept from the start. */
+  /* The name, then a row for "This is me", Share and Duels stats, whose room is kept from the start. */
+  .hero .headline::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+  .hero .headline > :is(.me-button, .share-button, .duels-button) {
+    order: 2;
+    margin-inline-start: 0;
+  }
+  /* It comes in last, so it goes last: nothing it joins moves. */
+  .hero .headline > .duels-button {
+    order: 3;
+  }
   .hero .headline {
-    min-block-size: calc(1.1 * 2rem + 8px + 40px);
+    min-block-size: calc(1.1 * 2rem + 16px + 40px);
   }
 }
 
 /* Motion, played once: a list that's just loaded rises in, the search sheet slides up and back down.
    Off under reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
-  /* lib/load.ts numbers the first rows `--i`, one after another; the rest come in together. */
-  .appear > * {
-    animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-    animation-delay: calc(min(var(--i, 12), 12) * 25ms);
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-  }
   @view-transition {
     navigation: auto;
   }
@@ -1536,7 +1654,7 @@ gb-chip.void {
   }
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: 0.2s;
+    animation-duration: var(--move-duration);
   }
   .sheet[open] {
     animation: sheet-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);

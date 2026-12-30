@@ -16,6 +16,10 @@
   align-content: center;
   min-block-size: 1lh;
 }
+/* Not wider than the line, so the placeholder can't push a small phone's page sideways. */
+.match-facts > li {
+  max-inline-size: 100%;
+}
 .match-facts a {
   color: var(--fg);
   text-decoration-color: var(--green);
@@ -66,6 +70,9 @@
   font-weight: 600;
   font-stretch: var(--title-width);
   text-decoration: none;
+}
+.recap .name .you {
+  margin-inline-start: 6px;
 }
 .recap .name a:hover {
   text-decoration: underline;
@@ -120,9 +127,16 @@
   color: var(--gold);
   font-weight: 700;
 }
-.standings .change gb-delta {
-  margin-inline-start: 4px;
+/* The change has room of its own, also when there is none, so the ratings line up. */
+.standings .change :is(gb-delta, gb-chip),
+.standings .change:not(:has(gb-delta, gb-chip, .muted))::after {
+  content: "";
+  display: inline-block;
+  box-sizing: border-box;
+  min-inline-size: 2.75rem;
+  margin-inline-start: 8px;
   font-size: var(--compact-size);
+  text-align: end;
 }
 
 /* A column a round: the place, a filled square for the winner, faint for left or away, hatched when
@@ -160,6 +174,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 0 24px;
+  margin-block: 40px 12px;
+}
+.rounds-head h2 {
+  margin: 0;
 }
 .rounds td.r.change {
   color: var(--soft);

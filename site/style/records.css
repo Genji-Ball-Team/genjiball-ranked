@@ -15,19 +15,26 @@
   display: flex;
   flex-direction: column;
   padding: 16px 16px 12px;
+  border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--panel);
+}
+/* An odd last one takes the whole row rather than leave half of it empty. */
+.records > li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .records > li:has(gb-empty),
 .records > li.empty {
   grid-column: 1 / -1;
   display: block;
   padding: 0;
+  border: 0;
   background: none;
 }
 .records > li:has(gb-skeleton) {
   display: block;
   padding: 0;
+  border: 0;
   background: none;
 }
 /* A placeholder for each of the seven records, as tall as a record with its runners-up. */
@@ -68,6 +75,10 @@
   font-weight: 600;
   font-stretch: var(--title-width);
   overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.records :is(.who, .runners a):hover {
+  text-decoration: underline;
   text-decoration-color: var(--green);
   text-underline-offset: 3px;
 }
@@ -103,8 +114,9 @@
 }
 .records .runners a {
   color: var(--fg);
-  text-decoration-color: var(--green);
-  text-underline-offset: 3px;
+  font-weight: 600;
+  font-stretch: var(--title-width);
+  text-decoration: none;
   overflow-wrap: anywhere;
   justify-self: start;
 }
@@ -112,6 +124,11 @@
   color: var(--soft);
 }
 
+/* Straight on the page they're boxes like the ones around them. */
+.activity-figures gb-stat {
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
 .activity-figures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));

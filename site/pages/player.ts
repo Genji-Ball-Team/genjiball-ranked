@@ -4,8 +4,11 @@ import "@genji-ball-team/ui/button.js";
 import "@genji-ball-team/ui/chip.js";
 import "@genji-ball-team/ui/delta.js";
 import "@genji-ball-team/ui/empty.js";
+import "@genji-ball-team/ui/form-row.js";
+import "@genji-ball-team/ui/progress.js";
 import "@genji-ball-team/ui/rating-chart.js";
 import type { GbButton } from "@genji-ball-team/ui/button.js";
+import type { FormResult, GbFormRow } from "@genji-ball-team/ui/form-row.js";
 import type { GbRatingChart, TierLine } from "@genji-ball-team/ui/rating-chart.js";
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import { api, idParam, inRegion, matchLink, NotFound, playerLink } from "../lib/api";
@@ -28,6 +31,7 @@ import {
 import { byId, html, Html, raw, render } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import { me, setMe } from "../lib/me";
+import { markSeen } from "../lib/seen";
 import { site } from "../lib/site";
 import type {
   History,
@@ -46,11 +50,12 @@ import type {
 import { attach, type PlayerCard } from "../share";
 import { start } from "../shell";
 import { titleChip, titleFx, titleLooks, titleSeals } from "../titles";
+import { sinceLast } from "../your-rating";
 
 const siteName = "Genji Ball Ranked";
 
 /** "This is me": remembers this player for the leaderboard, which highlights their row. Pressed again, forgets them. */
-function meButton(box: HTMLElement, id: number): void {
+function meButton(box: HTMLElement, id: number, r: PlayerRating | null): void {
   const button = document.createElement("gb-button");
   button.className = "me-button";
   button.setAttribute("variant", "ghost");
@@ -61,6 +66,8 @@ function meButton(box: HTMLElement, id: number): void {
   };
   button.addEventListener("click", () => {
     setMe(me() === id ? null : id);
+    // What they have now is where the next visit counts from.
+    if (r && me() === id) markSeen(site.region, id, r);
     show();
   });
   show();
@@ -71,8 +78,9 @@ function meButton(box: HTMLElement, id: number): void {
 async function duelsButton(box: HTMLElement, id: number): Promise<void> {
   const d = await api<PlayerDuels>(`players/${id}/duels?${inRegion()}`).catch(() => null);
   if (!d?.duels) return;
-  box.insertAdjacentHTML(
-    "beforeend",
+  // It's here after the other buttons: ahead of them, in the room left of them, it moves none.
+  (box.querySelector(".me-button, .share-button") ?? box.lastElementChild)?.insertAdjacentHTML(
+    "beforebegin",
     html`<a class="duels-button" href="${duelsLink(id)}">${duelIcon()}Duels stats <small class="num">${record(d.wins, d.losses)}</small></a>`
       .value,
   );
@@ -113,9 +121,8 @@ const compareLink = (ids: number[]): string => `/compare?ids=${ids.join(",")}&${
 
 /** How far a ranked player is from the next tier: a bar from their tier's start to the next one's. */
 function progress(r: PlayerRating, next: Tier): Html {
-  const from = r.siteTier?.threshold ?? 0;
-  const share = Math.min(1, Math.max(0, (r.rating - from) / (next.threshold - from)));
-  return html`<div class="track"${tierName(r.siteTier) && html` data-tier="${tierName(r.siteTier)}"`}><span style="width:${(share * 100).toFixed(1)}%"></span></div>
+  const tier = tierName(r.siteTier);
+  return html`<gb-progress label="Rating to ${next.label}" min="${r.siteTier?.threshold ?? 0}" max="${next.threshold}" value="${r.rating}"${tier && html` tier="${tier}"`}></gb-progress>
     <p><span class="num">${num(next.threshold - r.rating)}</span> to ${tierChip(next)}</p>`;
 }
 
@@ -293,13 +300,13 @@ function showMore(
 }
 
 // Recent form: the last rated rounds, oldest first so they read like the chart, each its place.
-function formList(form: History["form"]): Html {
-  return html`${[...form.results].reverse().map((f, i) => {
-    const won = f.position === 1;
-    const what = `${won ? "Won" : `${ordinal(f.position)} of ${f.players}`}, round ${f.round} of match #${f.matchId}`;
-    return html`<li style="--i:${i}"><a${won && raw(' class="won"')} href="${matchLink(f.matchId)}" title="${what}"><span class="num" aria-hidden="true">${f.position}</span><span class="sr">${what}</span></a></li>`;
-  })}`;
-}
+const formResults = (form: History["form"]): FormResult[] =>
+  [...form.results].reverse().map((f) => ({
+    place: f.position,
+    players: f.players,
+    href: matchLink(f.matchId),
+    label: `${f.position === 1 ? "Won" : `${ordinal(f.position)} of ${f.players}`}, round ${f.round} of match #${f.matchId}`,
+  }));
 
 /** The points of the last `days` days, or all of them. */
 const since = (points: HistoryPoint[], days: number | null): HistoryPoint[] =>
@@ -372,7 +379,7 @@ function history(h: History, r: PlayerRating | null, playerId: number): void {
         }${fact("Best streak", num(h.bestStreak))}`
       : html``,
   );
-  render(byId("form"), formList(f));
+  byId<GbFormRow>("form").results = formResults(f);
 }
 
 /** A rating history that didn't load: a button that asks again, until it does. */
@@ -418,6 +425,8 @@ async function playerPage(): Promise<void> {
     byId("name").textContent = p.name;
     // An alt account: rated, but not on the leaderboard.
     byId("alt").hidden = !p.alt;
+    const tier = tierName(r?.siteTier);
+    if (tier) byId("hero").dataset.tier = tier;
     render(byId("tier"), html`${r && tierChip(r.siteTier)}`);
     render(byId("about"), about(p));
     loaded(byId("stats"), r ? figures(r, eliminations, tourneyWins) : html``);
@@ -438,7 +447,8 @@ async function playerPage(): Promise<void> {
     const crown = (await titles).find((t) => t.id === p.id)?.title;
     if (crown) titleHero(crown);
     const headline = byId("headline");
-    if (!p.alt) meButton(headline, p.id);
+    if (!p.alt) meButton(headline, p.id, r);
+    if (r && me() === p.id) void sinceLast(p.id, r, historyAnswer);
     void duelsButton(headline, p.id);
     attach(headline, shareCard(p, crown, null));
     const showHistory = (h: History) => {

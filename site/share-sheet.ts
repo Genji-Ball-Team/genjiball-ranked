@@ -230,10 +230,15 @@ function build(): GbDialog {
     const act = (event.target as Element).closest<GbButton>("gb-button[data-act]")?.dataset.act;
     if (act && actionNames.includes(act as Action) && !(event.target as GbButton).disabled) {
       // Through a promise, so a sync action that throws is caught like an async one.
-      new Promise<void>((resolve) => resolve(actions[act as Action]())).catch((error: unknown) => {
-        if (!(error instanceof DOMException && error.name === "AbortError"))
-          say("That didn't work here. Try Download instead.", "error");
-      });
+      const pressed = (event.target as Element).closest<GbButton>("gb-button[data-act]");
+      new Promise<string | void>((resolve) => resolve(actions[act as Action]()))
+        .then((done) => {
+          if (done) pressed?.flash(done);
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof DOMException && error.name === "AbortError"))
+            say("That didn't work here. Try Download instead.", "error");
+        });
     }
   });
   document.body.append(dialog);
@@ -244,7 +249,8 @@ const open = (url: string): void => void window.open(url, "_blank", "noopener");
 const post = (url: string, params: Record<string, string>): string =>
   `${url}?${new URLSearchParams(params)}`;
 
-const actions: Record<Action, () => Promise<void> | void> = {
+/** What each button does. What it answers with shows on the button for a moment. */
+const actions: Record<Action, () => Promise<string | void> | string | void> = {
   async native() {
     if (!current || !blob) return;
     const file = new File([blob], fileName(current), { type: "image/png" });
@@ -257,7 +263,7 @@ const actions: Record<Action, () => Promise<void> | void> = {
   async copy() {
     if (!blob) return;
     await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    say("Image copied. Paste it in Discord or anywhere else.");
+    return "Copied ✓";
   },
   download() {
     if (!current || !blob) return;
@@ -266,12 +272,12 @@ const actions: Record<Action, () => Promise<void> | void> = {
     a.download = fileName(current);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    say("Saved.");
+    return "Saved ✓";
   },
   async link() {
     if (!current) return;
     await navigator.clipboard.writeText(current.url);
-    say("Link copied. It shows a preview in Discord and X.");
+    return "Copied ✓";
   },
   x() {
     if (current) open(post("https://x.com/intent/post", { text: current.text, url: current.url }));
@@ -314,7 +320,12 @@ async function redraw(): Promise<void> {
   if (!figure || !img) return;
   figure.setAttribute("aria-busy", "true");
   figure.dataset.format = format;
-  for (const b of buttons) b.disabled = true;
+  // The one shown is of the old choice. Greying the buttons out for the few ms this mostly takes would
+  // only flicker; without a drawing they do nothing.
+  blob = null;
+  const slow = setTimeout(() => {
+    for (const b of buttons) b.disabled = true;
+  }, 300);
   try {
     const made = await drawing(card, format, style);
     if (run !== drawn) return;
@@ -330,6 +341,7 @@ async function redraw(): Promise<void> {
     say("The image didn't draw. The link still works.", "error");
     for (const b of buttons) b.disabled = !linkActions.includes(b.dataset.act as Action);
   } finally {
+    clearTimeout(slow);
     if (run === drawn) figure.removeAttribute("aria-busy");
   }
   if (run === drawn) await previews(card, run);

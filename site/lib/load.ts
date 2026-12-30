@@ -1,21 +1,24 @@
 // Lists that load after the page opens: placeholder rows until the answer, then the answer, or a line
 // saying what went wrong.
 import "@genji-ball-team/ui/empty.js";
+import { enter } from "@genji-ball-team/ui/motion.js";
 import { NotFound } from "./api";
 import { html, render, type Html } from "./html";
 
+/** Whether this page was opened with Back or Forward: it has been seen already. */
+const cameBack = (): boolean =>
+  performance
+    .getEntriesByType("navigation")
+    .some((entry) => (entry as PerformanceNavigationTiming).type === "back_forward");
+
 /** Puts what loaded in `box`, in place of its placeholder rows. */
 export function loaded(box: HTMLElement, content: Html): void {
+  // Placeholder rows wait a moment before they show, so a quick answer never replaced any.
+  const placeholder = box.querySelector("gb-skeleton");
+  const replacing = placeholder !== null && getComputedStyle(placeholder).visibility === "visible";
   render(box, content);
-  // Rise in over the placeholder rows the first time only, not on every later answer: the first rows
-  // one after another (`--i`, site.css), then the class goes so the next answer just shows.
-  if (box.hasAttribute("data-loading")) {
-    [...box.children]
-      .slice(0, 12)
-      .forEach((row, i) => (row as HTMLElement).style.setProperty("--i", String(i)));
-    box.classList.add("appear");
-    setTimeout(() => box.classList.remove("appear"), 800);
-  }
+  // The first time only: not on every later answer, nor on a page gone back to.
+  if (box.hasAttribute("data-loading") && !cameBack()) enter(box, { replacing });
   box.removeAttribute("aria-busy");
   box.removeAttribute("data-loading");
 }

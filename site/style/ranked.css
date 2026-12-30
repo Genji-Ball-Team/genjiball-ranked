@@ -20,6 +20,7 @@
   gap: 12px;
   align-items: center;
   padding: 10px 16px;
+  border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--panel);
 }
@@ -35,6 +36,10 @@
 }
 .tier-ladder .muted {
   font-size: var(--body-size);
+}
+.rule-stats gb-stat {
+  border: 1px solid var(--line);
+  background: var(--panel);
 }
 .rule-stats {
   display: grid;
@@ -98,6 +103,17 @@
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;
+  transition:
+    background-color var(--press-duration),
+    scale var(--press-duration) var(--move-ease);
+}
+.link-button:active {
+  scale: 0.97;
+}
+@media (pointer: coarse) {
+  .link-button {
+    block-size: 40px;
+  }
 }
 .link-button.primary {
   border-color: transparent;

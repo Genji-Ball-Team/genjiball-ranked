@@ -7,6 +7,7 @@ import "@genji-ball-team/ui/empty.js";
 import "@genji-ball-team/ui/field.js";
 import "@genji-ball-team/ui/icon.js";
 import "@genji-ball-team/ui/panel.js";
+import "@genji-ball-team/ui/progress.js";
 import "@genji-ball-team/ui/table.js";
 import type { GbButton } from "@genji-ball-team/ui/button.js";
 import type { GbField } from "@genji-ball-team/ui/field.js";
@@ -15,6 +16,7 @@ import { api, idParam, matchLink, NotFound, playerLink } from "../lib/api";
 import { count, dateTime, num, rating, title } from "../lib/format";
 import { byId, html, render, type Html } from "../lib/html";
 import { loaded, showError } from "../lib/load";
+import { isNews } from "../lib/news";
 import { site } from "../lib/site";
 import {
   cup,
@@ -131,9 +133,9 @@ function enlarge(src: string, alt: string): void {
 /** "8 of 10 places" with a bar, and a Full chip once the lobbies are. */
 function signupCount(t: Tourney, signed: number): Html {
   const full = t.capacity > 0 && signed >= t.capacity;
-  const share = t.capacity ? Math.min(100, Math.round((100 * signed) / t.capacity)) : 0;
   return html`<b class="num">${num(signed)}</b>${t.capacity > 0 && html`<span class="muted">of ${num(t.capacity)} places</span>`}${full && fullChip}${
-    t.capacity > 0 && html`<span class="track"><span style="width:${share}%"></span></span>`
+    t.capacity > 0 &&
+    html`<gb-progress label="Places taken" max="${t.capacity}" value="${signed}"></gb-progress>`
   }`;
 }
 
@@ -212,6 +214,26 @@ function signupSection(t: Tourney): void {
   });
 }
 
+const winsKey = "tourney-wins";
+/** How many shown wins are remembered: far more than are news at a time. */
+const winsKept = 20;
+
+/** Who won, full screen, once for each visitor and only while it's news. */
+async function celebrateWinner(t: Tourney): Promise<void> {
+  if (t.status !== "done" || !t.winner || !isNews(t.startsAt)) return;
+  try {
+    const shown = JSON.parse(localStorage.getItem(winsKey) ?? "[]") as number[];
+    if (shown.includes(t.id)) return;
+    localStorage.setItem(winsKey, JSON.stringify([...shown, t.id].slice(-winsKept)));
+  } catch {
+    // Not kept: it would play on every visit, so it doesn't at all.
+    return;
+  }
+  // Loaded only now: hardly any visit needs it.
+  const { champion } = await import("@genji-ball-team/ui/champion.js");
+  await champion({ name: t.winner.name, tournament: t.name });
+}
+
 async function tourneyPage(): Promise<void> {
   // The tourney is in one region: the page takes it, and the switch leads to that region's list.
   site.own = true;
@@ -246,6 +268,7 @@ async function tourneyPage(): Promise<void> {
         ? html`${t.lobbies.map((l) => lobbySection(t, l))}`
         : html`<gb-empty>${upcoming ? "Lobbies are set up closer to the start." : "No lobbies."}</gb-empty>`,
     );
+    celebrateWinner(t).catch(() => undefined);
     box.addEventListener("click", (e) => {
       const zoom = (e.target as Element).closest<HTMLElement>(".zoom");
       const img = zoom?.querySelector("img");

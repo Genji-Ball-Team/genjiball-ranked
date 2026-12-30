@@ -1,6 +1,6 @@
 /* Duels (pages/duels.ts): a day's 1v1s as cards, the winner on the left and the score between them;
-   a player's duel stats; and the duels box on compare. Who won is told by place and weight, with green
-   only as a second hint. */
+   a player's duel stats; and the duels box on compare. Who won is told by place, weight
+   and brightness. */
 .duels {
   list-style: none;
   margin: 0;
@@ -45,9 +45,9 @@
 .duel-card .name {
   color: var(--soft);
   text-decoration: none;
-  font-size: 1.1rem;
+  font-size: var(--title-size);
   font-weight: 600;
-  font-stretch: var(--heading-width);
+  font-stretch: var(--title-width);
   overflow-wrap: anywhere;
 }
 .duel-card .name.won {
@@ -74,7 +74,7 @@
   color: var(--soft);
 }
 .duel-card .score .won {
-  color: var(--green);
+  color: var(--fg);
 }
 .duel-card .score small {
   color: var(--muted);
@@ -96,8 +96,8 @@
   font-size: var(--compact-size);
 }
 .duel.mine .result.won {
-  background: color-mix(in oklab, var(--green) 22%, transparent);
-  color: var(--green);
+  background: color-mix(in oklab, var(--up) 22%, transparent);
+  color: var(--up);
 }
 .duel.mine .result.lost {
   background: color-mix(in oklab, var(--down) 22%, transparent);
@@ -120,13 +120,13 @@
 }
 
 #duel-figures .up {
-  color: var(--green);
+  color: var(--up);
 }
 #duel-figures .down {
   color: var(--down);
 }
 .duels-h2h .up {
-  color: var(--green);
+  color: var(--up);
 }
 .duels-h2h .down {
   color: var(--down);
@@ -208,6 +208,12 @@
   text-decoration: none;
   font-weight: 600;
   background: color-mix(in oklab, var(--green) 10%, transparent);
+  transition:
+    background-color var(--press-duration),
+    scale var(--press-duration) var(--move-ease);
+}
+.duels-button:active {
+  scale: 0.97;
 }
 .duels-button svg {
   inline-size: 1.15em;
