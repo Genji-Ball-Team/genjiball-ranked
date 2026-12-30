@@ -1,7 +1,7 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { matchTransition, trustChange } from "../src/admin/plan";
-import { isStale, setMatchState, setTournament } from "../src/admin/store";
+import { findMatch, isStale, setMatchState, setTournament } from "../src/admin/store";
 import { defaults, loadConfig } from "../src/config";
 import { createLogger } from "../src/log";
 import { tournamentMaxLoss } from "../src/rating/engine";
@@ -436,16 +436,60 @@ describe("admin: void", () => {
     await upload(matchLog(), "2026-09-01T20:00:00Z");
     const id = await matchId("000000000001");
     // The guard: a status that changed after the read fails the whole batch.
+    const match = required(await findMatch(db(), id));
     const write = setMatchState(
       db(),
-      id,
-      "review",
+      { ...match, status: "review" },
       { status: "accepted", rejection: null },
       { adminId: 1, action: "match_accept", matchId: id, at: "2026-09-01T00:00:00Z" },
     );
     await expect(write).rejects.toSatisfy(isStale);
     expect(await actions()).toEqual([]);
     expect((await readState(db(), "eu")).staleFrom).toBeNull();
+  });
+
+  it("refuses to un-void on an old verdict when a longer copy was rejected meanwhile", async () => {
+    await upload(matchLog({ rounds: 1, end: false }), "2026-09-01T20:00:00Z");
+    const id = await matchId("000000000001");
+    await adminOk(`matches/${id}/void`, { method: "POST" });
+    const read = required(await findMatch(db(), id));
+    const unranked = matchLog().replace(
+      "JOIN|1.00|4|Delta",
+      "JOIN|1.00|4|Delta\r\n[00:00:01] UNRANKED|1.00|BOT",
+    );
+    await upload(unranked, "2026-09-01T20:00:00Z");
+    // Still void, so the status alone doesn't show the change.
+    await expect(
+      setMatchState(
+        db(),
+        read,
+        { status: "accepted", rejection: null },
+        { adminId: 1, action: "match_unvoid", matchId: id, at: "2026-09-02T00:00:00Z" },
+      ),
+    ).rejects.toSatisfy(isStale);
+    expect(await status(id)).toMatchObject({ status: "void" });
+  });
+
+  it("fails a rating run that read a match before it was voided or replaced", async () => {
+    const version = () =>
+      db().prepare("SELECT version FROM rating_state WHERE board = 'eu'").first<number>("version");
+    // Not rated yet, so nothing goes stale: only the version tells the run.
+    await upload(matchLog(), "2026-09-01T20:00:00Z");
+    const id = await matchId("000000000001");
+    await db().prepare("UPDATE matches SET rated_at = NULL").run();
+    const beforeVoid = required(await version());
+    await adminOk(`matches/${id}/void`, { method: "POST" });
+    expect(await version()).toBeGreaterThan(beforeVoid);
+
+    const key = "000000000002";
+    await upload(
+      matchLog({ key, rounds: 1, end: false }),
+      "2026-09-01T21:00:00Z",
+      tokens.untrusted,
+    );
+    const beforeCopy = required(await version());
+    await upload(matchLog({ key }), "2026-09-01T21:00:00Z", tokens.untrusted);
+    expect(await version()).toBeGreaterThan(beforeCopy);
   });
 });
 

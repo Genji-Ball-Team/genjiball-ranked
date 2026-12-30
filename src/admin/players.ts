@@ -131,11 +131,12 @@ async function merge(
   if (into.mergedInto !== null) return merged(into);
   const together = await sharedRound(ctx.db, fromId, intoId);
   if (together) {
-    return fail(
-      409,
-      "conflict",
-      `${from.name} and ${into.name} played round ${together.round} of match ${together.matchId} together: they're two players`,
-    );
+    const { matchId, round } = together;
+    const met =
+      round === null
+        ? `played duel ${matchId} against each other`
+        : `played round ${round} of match ${matchId} together`;
+    return fail(409, "conflict", `${from.name} and ${into.name} ${met}: they're two players`);
   }
   const tooBig = tooManyPairs(ctx, await pairRowsToRederive(ctx.db, fromId, null));
   if (tooBig) return tooBig;

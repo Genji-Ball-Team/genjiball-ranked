@@ -1,5 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
+import { writeMerge } from "../src/admin/player-store";
+import { isStale } from "../src/admin/store";
 import { sha256 } from "../src/bytes";
 import { defaults, loadConfig } from "../src/config";
 import { checkDuels, duelStats, planDuels, type PlayerDuelRow } from "../src/duels/plan";
@@ -32,6 +34,7 @@ beforeEach(async () => {
   const tables = [
     "admin_actions",
     "duels",
+    "player_merges",
     "events",
     "round_players",
     "rounds",
@@ -383,6 +386,45 @@ describe("admin duels", () => {
         })
       ).status,
     ).toBe(409);
+  });
+
+  it("refuses a duel as a lobby's match", async () => {
+    const res = await save("eu", [duel("Alpha", "Bravo")], ["Alpha", "Bravo"]);
+    const { tourney } = await admin<{ tourney: { id: number } }>("tourneys", {
+      name: "October Cup",
+      region: "eu",
+      startsAt: "2026-10-10T19:00:00Z",
+    });
+    const { lobby } = await admin<{ lobby: { id: number } }>(`tourneys/${tourney.id}/lobbies`, {
+      label: "Lobby 1",
+    });
+    const matchId = required(res.duels[0]).id;
+    await admin(`lobbies/${lobby.id}`, { matchId }, 409);
+    // Not a tourney any more, for the other tests.
+    await db().batch([
+      db().prepare("DELETE FROM tourney_lobbies"),
+      db().prepare("DELETE FROM tourneys"),
+    ]);
+  });
+
+  it("refuses to merge two players who duelled each other", async () => {
+    await save(
+      "eu",
+      [duel("Alpha", "Bravo"), duel("Alpha", "Charlie")],
+      ["Alpha", "Bravo", "Charlie"],
+    );
+    const [alpha, bravo, charlie] = [
+      await playerId("Alpha"),
+      await playerId("Bravo"),
+      await playerId("Charlie"),
+    ];
+    const refused = await admin(`players/${bravo}/merge`, { into: alpha }, 409);
+    expect(JSON.stringify(refused)).toContain("against each other");
+    // The same check in the write, for a duel saved after the first one.
+    await expect(
+      writeMerge(db(), { from: bravo, into: alpha, adminId: 1, at: hoursAgo(0), detail: {} }),
+    ).rejects.toSatisfy(isStale);
+    await admin(`players/${charlie}/merge`, { into: bravo });
   });
 });
 

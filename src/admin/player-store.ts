@@ -186,16 +186,21 @@ export async function sharedRound(
   db: D1Database,
   a: number,
   b: number,
-): Promise<{ matchId: number; round: number } | null> {
+): Promise<{ matchId: number; round: number | null } | null> {
   return db
     .prepare(
-      `SELECT r.match_id AS matchId, r.number AS round
-       FROM round_players x JOIN round_players y ON y.round_id = x.round_id AND y.player_id = ?2 JOIN rounds r ON r.id = x.round_id
-       WHERE x.player_id = ?1 LIMIT 1`,
+      `SELECT * FROM (SELECT r.match_id AS matchId, r.number AS round
+         FROM round_players x JOIN round_players y ON y.round_id = x.round_id AND y.player_id = ?2 JOIN rounds r ON r.id = x.round_id
+         WHERE x.player_id = ?1 LIMIT 1)
+       UNION ALL SELECT * FROM (SELECT match_id, NULL FROM (${sharedDuels}) LIMIT 1) LIMIT 1`,
     )
     .bind(a, b)
-    .first<{ matchId: number; round: number }>();
+    .first<{ matchId: number; round: number | null }>();
 }
+
+/** The duels `?1` and `?2` played against each other: a duel has no rounds. */
+const sharedDuels = `SELECT x.match_id FROM match_players x JOIN matches m ON m.id = x.match_id AND m.duel = 1
+  JOIN match_players y ON y.match_id = x.match_id AND y.player_id = ?2 WHERE x.player_id = ?1`;
 
 const mergeColumns = `pm.id, pm.from_id AS fromId, f.name AS fromName, pm.into_id AS intoId, i.name AS intoName,
   (SELECT json_group_array(a.name) FROM aliases a WHERE a.id IN (SELECT value FROM json_each(pm.aliases))) AS aliases,
@@ -310,13 +315,14 @@ export interface MergeWrite {
  */
 export async function writeMerge(db: D1Database, w: MergeWrite): Promise<number> {
   const statements: D1PreparedStatement[] = [
-    // NULL when either was merged or a shared round arrived meanwhile: NOT NULL fails the batch (isStale).
+    // NULL when either was merged or a shared round or duel arrived meanwhile: NOT NULL fails the batch (isStale).
     db
       .prepare(
         `UPDATE players SET merged_into = ?2, name = CASE WHEN merged_into IS NULL
            AND EXISTS (SELECT 1 FROM players p WHERE p.id = ?2 AND p.merged_into IS NULL)
            AND NOT EXISTS (SELECT 1 FROM round_players x JOIN round_players y
-             ON y.round_id = x.round_id AND y.player_id = ?2 WHERE x.player_id = ?1) THEN name END
+             ON y.round_id = x.round_id AND y.player_id = ?2 WHERE x.player_id = ?1)
+           AND NOT EXISTS (${sharedDuels}) THEN name END
          WHERE id = ?1`,
       )
       .bind(w.from, w.into),

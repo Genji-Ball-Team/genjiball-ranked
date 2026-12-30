@@ -1,5 +1,5 @@
 import { gunzip } from "../bytes";
-import { staleFromMatchesStatement } from "../rating/store";
+import { ratingVersionStatement, staleFromMatchesStatement } from "../rating/store";
 import { matchPairsInsert } from "./pairs";
 import {
   nameKey,
@@ -369,6 +369,8 @@ export async function writeUpload(
       .bind(JSON.stringify(w.rows.replaced), w.contentHash),
     // A rated match whose rounds just changed: the ratings are stale from it (docs/rating.md).
     staleFromMatchesStatement(db, replacedIds, w.now, true),
+    // One not rated yet may be in a rating run that read its old rounds: the version makes that run fail.
+    ...(replacedIds.length ? [ratingVersionStatement(db)] : []),
     // A refresh doesn't go through the match feed, which the records follow: queue its recount.
     db
       .prepare("INSERT INTO match_stats_recount (match_id) SELECT value FROM json_each(?1)")

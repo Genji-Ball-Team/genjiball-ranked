@@ -236,24 +236,33 @@ export async function findMatch(db: D1Database, id: number): Promise<MatchRow | 
 }
 
 /**
- * Sets a match's status and rejection, if its status is still `from`. Also runs `extra` (marking the
- * ratings stale) in the same transaction.
+ * Sets a match's status and rejection, if its status, rejection and log are still those of `from`: a
+ * longer copy can keep the status (a void lasts) and change the verdict under it. Also runs `extra`
+ * (marking the ratings stale) in the same transaction.
  */
 export async function setMatchState(
   db: D1Database,
-  matchId: number,
-  from: MatchStatus,
+  from: MatchRow,
   to: MatchState,
   log: ActionLog,
   extra: D1PreparedStatement[] = [],
 ): Promise<void> {
   await db.batch([
-    // NULL when the status isn't `from` any more: NOT NULL fails the batch (isStale).
+    // NULL when it isn't as read any more: NOT NULL fails the batch (isStale).
     db
       .prepare(
-        "UPDATE matches SET status = CASE WHEN status = ?2 THEN ?3 END, rejection_code = ?4, rejection_message = ?5 WHERE id = ?1",
+        `UPDATE matches SET status = CASE WHEN status = ?2 AND rejection_code IS ?6 AND line_count = ?7 THEN ?3 END,
+           rejection_code = ?4, rejection_message = ?5 WHERE id = ?1`,
       )
-      .bind(matchId, from, to.status, to.rejection?.code ?? null, to.rejection?.message ?? null),
+      .bind(
+        from.id,
+        from.status,
+        to.status,
+        to.rejection?.code ?? null,
+        to.rejection?.message ?? null,
+        from.rejection?.code ?? null,
+        from.lineCount,
+      ),
     ...extra,
     actionStatement(db, log),
   ]);
@@ -313,9 +322,32 @@ export async function setTournament(
   ]);
 }
 
+/**
+ * What `tournamentStatement` (src/tourney/store.ts) does for a match an admin links, after its lobby got it (in the same
+ * batch): NULL when the match isn't in the tourney's region any more (either was moved meanwhile), so
+ * NOT NULL fails the batch (isStale). A match already marked as a tournament doesn't change here, so
+ * the feed's trigger wouldn't list it again with its tourney: that's done by hand.
+ */
+export function linkedTournamentStatements(db: D1Database, matchId: number): D1PreparedStatement[] {
+  return [
+    db
+      .prepare(
+        `UPDATE matches SET feed_seq = (SELECT coalesce(max(feed_seq), 0) + 1 FROM matches)
+         WHERE id = ?1 AND tournament = 1 AND status IN ('accepted', 'void')`,
+      )
+      .bind(matchId),
+    db
+      .prepare(
+        `UPDATE matches SET tournament = CASE WHEN region = (SELECT t.region FROM tourney_lobbies l
+           JOIN tourneys t ON t.id = l.tourney_id WHERE l.match_id = ?1) THEN 1 END WHERE id = ?1`,
+      )
+      .bind(matchId),
+  ];
+}
+
 /** Whether a batch failed because the row changed after the handler read it. */
 export function isStale(error: unknown): boolean {
-  return /NOT NULL constraint failed: (hosts\.trust|matches\.status|matches\.tournament|players\.name)/.test(
+  return /NOT NULL constraint failed: (hosts\.trust|matches\.status|matches\.tournament|players\.name|tourneys\.name)/.test(
     String(error),
   );
 }
