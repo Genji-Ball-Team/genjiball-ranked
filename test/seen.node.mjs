@@ -28,7 +28,8 @@ function load(stored = {}, { full = false } = {}) {
   };
   class HTMLElement {}
   const customElements = { get: () => HTMLElement, define() {} };
-  return runInNewContext(`${code}; seen`, { localStorage, HTMLElement, customElements });
+  const context = { localStorage, HTMLElement, customElements };
+  return { ...runInNewContext(`${code}; seen`, context), storage };
 }
 
 const rated = (rating, label) => ({ rating, siteTier: label ? { label } : null });
@@ -63,10 +64,36 @@ test("only a higher tier than last time is a new one", () => {
 });
 
 test("a rank-up that can't be remembered doesn't play, or it would on every visit", async () => {
-  const stored = { "seen:eu": JSON.stringify({ id: 12, rating: 1850, tier: "master" }) };
+  const stored = { me: "12", "seen:eu": JSON.stringify({ id: 12, rating: 1850, tier: "master" }) };
   const { celebrate, lastSeen, markSeen } = load(stored, { full: true });
   const now = rated(1950, "Grandmaster");
   assert.equal(markSeen("eu", 12, now), false);
   // Playing it needs a document, which there is none of here: it would throw.
   await celebrate("eu", lastSeen("eu", 12), now);
+});
+
+test("a tier this site doesn't know is no tier to go up from, but none is", () => {
+  const kept = (tier) => ({ "seen:eu": JSON.stringify({ id: 12, rating: 1850, tier }) });
+  assert.equal(load(kept("legend")).lastSeen("eu", 12), null);
+  assert.equal(load(kept(undefined)).lastSeen("eu", 12), null);
+  assert.equal(load(kept(null)).lastSeen("eu", 12).tier, null);
+});
+
+test("the leaderboard remembers the tier, and leaves the rating for their own page", () => {
+  const { lastSeen, markSeen, markTier, newTier } = load();
+  markSeen("eu", 12, rated(1910, "Grandmaster"));
+  markTier("eu", 12, rated(1880, "Master"));
+  assert.deepEqual(plain(lastSeen("eu", 12)), { id: 12, rating: 1910, tier: "master" });
+  // Won back: a rank-up again.
+  assert.equal(newTier(lastSeen("eu", 12), rated(1905, "Grandmaster")), "grandmaster");
+  // A first look in a region is where it counts from.
+  markTier("na", 12, rated(1500, "Master"));
+  assert.deepEqual(plain(lastSeen("na", 12)), { id: 12, rating: 1500, tier: "master" });
+});
+
+test("no rank-up for someone who isn't this browser's player any more, and nothing is kept", async () => {
+  const before = JSON.stringify({ id: 12, rating: 1850, tier: "master" });
+  const { celebrate, lastSeen, storage } = load({ me: "13", "seen:eu": before });
+  await celebrate("eu", lastSeen("eu", 12), rated(1950, "Grandmaster"));
+  assert.equal(storage.get("seen:eu"), before);
 });

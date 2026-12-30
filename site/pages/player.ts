@@ -34,7 +34,7 @@ import {
 import { byId, html, Html, raw, render } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import { me, setMe } from "../lib/me";
-import { celebrate, lastSeen, markSeen } from "../lib/seen";
+import { celebrate, lastSeen, markSeen, newTier } from "../lib/seen";
 import { site } from "../lib/site";
 import type {
   History,
@@ -145,21 +145,23 @@ function figures(r: PlayerRating, e: PlayerPage["eliminations"], tourneyWins: nu
 
 /**
  * Their own page, opened by the player themselves ("This is me"): the rating counts from what it was
- * the last time they looked, after the rank-up when they reached a new tier.
+ * the last time they looked. With a new tier the rank-up counts it, so here it's there at once.
  */
-async function sinceLast(id: number, r: PlayerRating): Promise<void> {
+function sinceLast(id: number, r: PlayerRating): void {
   const seen = lastSeen(site.region, id);
-  markSeen(site.region, id, r);
+  // Also with the same rating: the first tier takes a number of rounds, not only a rating.
+  const up = newTier(seen, r) !== undefined;
+  // A rank-up is remembered once it plays.
+  if (up) celebrate(site.region, seen, r).catch(() => undefined);
+  else markSeen(site.region, id, r);
   if (!seen) return;
   const changed = seen.rating > 0 && r.rating > 0 && seen.rating !== r.rating;
   const box = changed ? byId("stats").querySelector("dd") : null;
   if (box)
     render(
       box,
-      html`<gb-slash><gb-count plain value="${seen.rating}"></gb-count><gb-delta value="${r.rating - seen.rating}" title="Since you last looked"></gb-delta></gb-slash>`,
+      html`<gb-slash><gb-count plain value="${up ? r.rating : seen.rating}"></gb-count><gb-delta value="${r.rating - seen.rating}" title="Since you last looked"></gb-delta></gb-slash>`,
     );
-  // Also with the same rating: the first tier takes a number of rounds, not only a rating.
-  await celebrate(site.region, seen, r);
   const number = box?.querySelector<GbCount>("gb-count");
   if (number) number.value = r.rating;
 }
@@ -470,7 +472,7 @@ async function playerPage(): Promise<void> {
     if (crown) titleHero(crown);
     const headline = byId("headline");
     if (!p.alt) meButton(headline, p.id, r);
-    if (r && me() === p.id) void sinceLast(p.id, r);
+    if (r && me() === p.id) sinceLast(p.id, r);
     void duelsButton(headline, p.id);
     attach(headline, shareCard(p, crown, null));
     const showHistory = (h: History) => {

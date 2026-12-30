@@ -20,7 +20,7 @@ import { ago, date, num, rating, tierChip, tierName, title, winRate } from "../l
 import { byId, html, raw, render, type Html } from "../lib/html";
 import { loaded, pastEnd, showError } from "../lib/load";
 import { me } from "../lib/me";
-import { celebrate, lastSeen } from "../lib/seen";
+import { celebrate, lastSeen, markTier, newTier } from "../lib/seen";
 import { site } from "../lib/site";
 import type { BoardFilter, Leaderboard, PlayerPage, TitleName, Titles } from "../lib/types";
 import { start } from "../shell";
@@ -130,9 +130,12 @@ async function jumpToMe(pageSize: number): Promise<void> {
     (p) => p.player.rating,
     () => null,
   );
-  if (!r?.rank) return;
+  if (!r || me() !== id) return;
+  const seen = lastSeen(site.region, id);
+  if (newTier(seen, r)) celebrate(site.region, seen, r).catch(() => undefined);
+  else markTier(site.region, id, r);
   const { rank } = r;
-  void celebrate(site.region, lastSeen(site.region, id), r);
+  if (!rank) return;
   button.hidden = false;
   button.addEventListener("click", () => {
     const row = document.getElementById("me");

@@ -1255,6 +1255,10 @@ gb-chip.void {
   body:not(.admin) {
     padding-bottom: calc(64px + env(safe-area-inset-bottom));
   }
+  /* What gets the keyboard focus stops above the bar, not under it. */
+  html {
+    scroll-padding-block-end: calc(70px + env(safe-area-inset-bottom));
+  }
   body:not(.admin) .top gb-nav,
   body:not(.admin) .find {
     display: none;
