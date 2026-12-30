@@ -1068,13 +1068,9 @@ export interface PlayerStatsRow {
 
 /**
  * A player's round stats in the region (#16), for compare: totals over the rated rounds they finished
- * in accepted matches (not void, review or rejected, like the head-to-head and the records). Reads the
- * player's `round_players` rows through `round_players_player`, with each one's round.
- *
- * The matches are checked once each, not once a round: the player's accepted matches in the region
- * are listed first from their `match_players` rows (a player's `round_players` rows follow their
- * `match_players` rows, merges included), and a round's match is looked up in that list. A join to
- * `matches` read a match row per round: 9,895 rows on prod for the busiest player, 7,155 this way.
+ * in accepted matches (not void, review or rejected, like the head-to-head and the records). Added up
+ * from each match's totals on the player's `match_players` rows, counted at upload: reading the
+ * rounds themselves was 1,783 rows a call on prod.
  */
 export async function findPlayerStats(
   db: D1Database,
@@ -1083,14 +1079,12 @@ export async function findPlayerStats(
 ): Promise<PlayerStatsRow> {
   const row = await db
     .prepare(
-      `SELECT count(*) AS rounds, coalesce(sum(rp.kills), 0) AS kills, count(rp.deflects) AS deflectRounds,
-         coalesce(sum(rp.deflects), 0) AS deflects,
-         coalesce(sum(rp.deflects + (rp.killer_id IS NOT NULL)), 0) AS touches, avg(rp.position) AS averagePosition
-       FROM round_players rp JOIN rounds r ON r.id = rp.round_id
-       WHERE rp.player_id = ?2 AND rp.position IS NOT NULL AND r.rated = 1
-         AND r.match_id IN (
-           SELECT mp.match_id FROM match_players mp JOIN matches m ON m.id = mp.match_id
-           WHERE mp.player_id = ?2 AND m.status = 'accepted' AND m.region = ?1)`,
+      `SELECT coalesce(sum(mp.rated_rounds), 0) AS rounds, coalesce(sum(mp.rated_kills), 0) AS kills,
+         coalesce(sum(mp.deflect_rounds), 0) AS deflectRounds, coalesce(sum(mp.deflects), 0) AS deflects,
+         coalesce(sum(mp.touches), 0) AS touches,
+         CAST(sum(mp.position_sum) AS REAL) / nullif(sum(mp.rated_rounds), 0) AS averagePosition
+       FROM match_players mp JOIN matches m ON m.id = mp.match_id
+       WHERE mp.player_id = ?2 AND m.status = 'accepted' AND m.region = ?1`,
     )
     .bind(board, playerId)
     .first<PlayerStatsRow>();

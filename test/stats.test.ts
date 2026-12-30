@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import migration from "../migrations/0017_match_stats.sql?raw";
 import finalsMigration from "../migrations/0025_head_to_head_finals.sql?raw";
 import afkMigration from "../migrations/0029_afk_head_to_head.sql?raw";
+import totalsMigration from "../migrations/0035_player_round_totals.sql?raw";
 import { handleAdmin } from "../src/admin/handler";
 import { defaults } from "../src/config";
 import { parseLegacyLog } from "../src/parser/legacy";
@@ -654,6 +655,44 @@ describe("head-to-head (#18)", () => {
       rounds: 0,
       averagePosition: null,
     });
+  });
+
+  it("counts a player's round totals per match at upload as migration 0035 did from the rounds", async () => {
+    await upload(statsLog("000000000001"), 3);
+    await upload(statsLog("000000000002", { extra: true }), 2);
+    const stored = async () =>
+      (
+        await db()
+          .prepare(
+            `SELECT match_id, log_id, rated_rounds, rated_kills, deflect_rounds, deflects, touches, position_sum
+             FROM match_players ORDER BY match_id, log_id`,
+          )
+          .all<Record<string, number>>()
+      ).results;
+    const atUpload = await stored();
+    expect(atUpload.map((r) => r.rated_rounds)).toEqual([4, 4, 4, 5, 5, 5]);
+    // A match without deflects in its log, as a legacy one: its rounds count, its touches are unknown.
+    const last = required(atUpload.at(-1)).match_id;
+    await db()
+      .prepare(
+        "UPDATE round_players SET deflects = NULL WHERE round_id IN (SELECT id FROM rounds WHERE match_id = ?1)",
+      )
+      .bind(last)
+      .run();
+    await db()
+      .prepare(
+        "UPDATE match_players SET rated_rounds = 0, rated_kills = 0, deflect_rounds = 0, deflects = 0, touches = 0, position_sum = 0",
+      )
+      .run();
+    // The migration's backfill, without its ALTER TABLEs.
+    await db()
+      .prepare(totalsMigration.slice(totalsMigration.indexOf("UPDATE match_players")))
+      .run();
+    expect(await stored()).toEqual(
+      atUpload.map((r) =>
+        r.match_id === last ? { ...r, deflect_rounds: 0, deflects: 0, touches: 0 } : r,
+      ),
+    );
   });
 
   it("keeps the regions apart, follows a match moved to the other region, a void and a longer copy", async () => {
