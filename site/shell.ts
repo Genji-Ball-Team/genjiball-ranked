@@ -213,13 +213,13 @@ function prefetch(): void {
   document.addEventListener("pointercancel", () => clearTimeout(warming));
 }
 
-// Back to a page whose lists load after it opens: the browser would restore the scroll before they're
-// there, and land at the top. The page puts it back itself once it has loaded.
+// Back to a page whose lists load after it opens, or a reload of one: the browser would restore the
+// scroll before they're there, and land at the top. The page puts it back itself once it has loaded.
 const scrollKey = () => `scroll:${location.pathname}${location.search}`;
 function keepScroll(): () => void {
   const entry = performance.getEntriesByType("navigation")[0] as
     PerformanceNavigationTiming | undefined;
-  const returning = entry?.type === "back_forward";
+  const returning = entry?.type === "back_forward" || entry?.type === "reload";
   history.scrollRestoration = "manual";
   addEventListener("pagehide", () => {
     try {
