@@ -5,7 +5,8 @@
 // - build/head.js: the region script, a classic script in <head> so the region's colours are there
 //   from the first frame.
 // - build/<page>.js: one module per page (site/pages/), sharing chunks for what they have in common.
-// - build/site.css: @genji-ball-team/ui's base.css and the site's own styles, with Saira's files.
+// - build/site.css: @genji-ball-team/ui's base.css and the site's own styles, with Saira's files
+//   (scripts/saira-range.mjs: which characters ask for the second one).
 //   build/admin.css and build/lost.css: the styles only the admin and the 404 page use, after it.
 // - <page>.html: site/html/'s, with each `/build/<name>.js` or `.css` it names pointing at the built
 //   file. Every built script and style is `build/chunks/<name>-<hash>`, so the browser keeps it for
@@ -20,6 +21,7 @@ import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { argv, stdout } from "node:process";
 import { runInNewContext } from "node:vm";
 import { withStyleHashes } from "./csp.mjs";
+import { sairaRange } from "./saira-range.mjs";
 
 const outdir = "public/build";
 const watch = argv.includes("--watch");
@@ -58,6 +60,7 @@ const builds = [
       lost: "site/style/lost.css",
     },
     outdir,
+    plugins: [sairaRange],
     loader: { ".woff2": "file" },
     // No hash, so the pages can preload Saira by name.
     assetNames: "fonts/[name]",
