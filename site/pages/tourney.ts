@@ -230,7 +230,7 @@ async function celebrateWinner(t: Tourney): Promise<void> {
     return;
   }
   // Loaded only now: hardly any visit needs it.
-  const { champion } = await import("@genji-ball-team/ui/champion.js");
+  const { champion } = await import("../moments");
   await champion({ name: t.winner.name, tournament: t.name });
 }
 

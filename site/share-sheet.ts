@@ -5,10 +5,9 @@
 // what the card says (cards/parts.ts), kept per kind of card; every style lays itself out around it.
 // The card is drawn on a canvas, in the brand's colours and Saira, by one of the styles in cards/. A
 // link posted without the image still shows a preview of its own (src/site/preview.ts).
-import "@genji-ball-team/ui/button.js";
+import "./shared";
 import "@genji-ball-team/ui/chip-select.js";
 import "@genji-ball-team/ui/dialog.js";
-import "@genji-ball-team/ui/segmented.js";
 import "@genji-ball-team/ui/toast.js";
 import type { GbButton } from "@genji-ball-team/ui/button.js";
 import type { GbChipSelect } from "@genji-ball-team/ui/chip-select.js";

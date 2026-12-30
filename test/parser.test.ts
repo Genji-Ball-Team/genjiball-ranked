@@ -422,6 +422,21 @@ describe("parseLog: players", () => {
     ]);
   });
 
+  it("flags two players whose names differ only by case: they'd be one player", () => {
+    const match = required(parse(log(...header, "JOIN|1|1|Ghost", "JOIN|1|2|GHOST")).matches[0]);
+    expect(match.review).toEqual(["duplicate_name"]);
+  });
+
+  it("reports a round that lists a player twice", () => {
+    const match = required(
+      parse(log(...header, "JOIN|1|1|A", "JOIN|1|2|B", "ROUND_START|2|1|1,2,1")).matches[0],
+    );
+    expect(match.problems.map((p) => p.message)).toEqual([
+      "ROUND_START: round 1 lists a player twice",
+    ]);
+    expect(match.rounds).toEqual([]);
+  });
+
   it("reports a round that lists a player who never joined", () => {
     const match = required(parse(log(...header, "JOIN|1|1|A", "ROUND_START|2|1|1,7")).matches[0]);
     expect(match.problems.map((p) => p.message)).toEqual([

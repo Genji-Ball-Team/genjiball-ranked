@@ -1,6 +1,11 @@
 import { env, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { isStale, setTournament, type ActionLog } from "../src/admin/store";
+import {
+  isStale,
+  linkedTournamentStatements,
+  setTournament,
+  type ActionLog,
+} from "../src/admin/store";
 import { defaults } from "../src/config";
 import { createLogger } from "../src/log";
 import { handleSite } from "../src/site/handler";
@@ -10,6 +15,7 @@ import { standings } from "../src/tourney/standings";
 import {
   deleteLobby,
   findLobby,
+  findTourney,
   isLobbyChanged,
   pendingScreenshots,
   queueScreenshot,
@@ -18,6 +24,7 @@ import {
   stageScreenshot,
   tournamentStatement,
   updateLobby,
+  updateTourney,
 } from "../src/tourney/store";
 import { sha256 } from "../src/bytes";
 import { expectUpToDate, get, hoursAgo, matchId, matchLog, uploadLog } from "./helpers";
@@ -556,6 +563,42 @@ describe("tourney mutation integrity", () => {
     ]);
     expect(await db().prepare("SELECT count(*) AS n FROM admin_actions").first("n")).toBe(actions);
     await expectUpToDate();
+  });
+
+  it("never leaves a lobby with a match of another region", async () => {
+    const id = await newTourney();
+    const lobby = await newLobby(id);
+    const match = await upload("000000000001", 2);
+    const snapshot = required(await findLobby(db(), lobby));
+    const link = () =>
+      updateLobby(db(), snapshot, { ...snapshot, matchId: match }, actionLog(), [
+        ...linkedTournamentStatements(db(), match),
+      ]);
+    // The match was moved after the link's check.
+    await db().prepare("UPDATE matches SET region = 'na' WHERE id = ?").bind(match).run();
+    await expect(link()).rejects.toSatisfy(isStale);
+    expect(required(await findLobby(db(), lobby)).matchId).toBeNull();
+
+    // A match was linked after the tourney move's check.
+    await db().prepare("UPDATE matches SET region = 'eu' WHERE id = ?").bind(match).run();
+    await link();
+    const tourney = required(await findTourney(db(), id));
+    await expect(
+      updateTourney(db(), id, { ...tourney, region: "na" }, actionLog()),
+    ).rejects.toSatisfy(isStale);
+    expect(required(await findTourney(db(), id)).region).toBe("eu");
+    await updateTourney(db(), id, { ...tourney, name: "New name" }, actionLog());
+    expect(required(await findTourney(db(), id)).name).toBe("New name");
+  });
+
+  it("lists a match again in the feed when it's linked, also one already marked a tournament", async () => {
+    const lobby = await newLobby(await newTourney());
+    const id = await upload("000000000001", 2);
+    await adminOk(`matches/${id}/tournament`, { body: { tournament: true } });
+    const { cursor } = await get<{ cursor: number }>("matches?after=latest");
+    await adminOk(`lobbies/${lobby}`, { body: { matchId: id } });
+    const { matches } = await get<{ matches: { id: number }[] }>(`matches?after=${cursor}`);
+    expect(matches.map((m) => m.id)).toEqual([id]);
   });
 
   it("rejects stale verification and screenshot writes after a replacement", async () => {

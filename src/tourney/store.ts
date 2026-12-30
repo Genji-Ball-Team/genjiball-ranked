@@ -324,9 +324,13 @@ export async function updateTourney(
   log: ActionLog,
 ): Promise<void> {
   await db.batch([
+    // NULL when the region changes and a lobby got a match meanwhile (a host's upload links one):
+    // NOT NULL fails the batch (isStale).
     db
       .prepare(
-        "UPDATE tourneys SET name = ?2, starts_at = ?3, status = ?4, notes = ?5, region = ?6, winner_player_id = ?7 WHERE id = ?1",
+        `UPDATE tourneys SET name = CASE WHEN region = ?6 OR NOT EXISTS (
+             SELECT 1 FROM tourney_lobbies WHERE tourney_id = ?1 AND match_id IS NOT NULL) THEN ?2 END,
+           starts_at = ?3, status = ?4, notes = ?5, region = ?6, winner_player_id = ?7 WHERE id = ?1`,
       )
       .bind(id, t.name, t.startsAt, t.status, t.notes, t.region, t.winnerId),
     actionStatement(db, log),

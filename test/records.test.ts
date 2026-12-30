@@ -598,6 +598,31 @@ describe("GET /api/records", () => {
     expect((await records()).records.roundDeflects).toHaveLength(1);
   });
 
+  it("keeps the highest rating of a match when a duel raised someone's rating above it", async () => {
+    await upload(richLog({ key: "000000000001" }), 3);
+    await refresh();
+    const best = (await records()).records.highestRating[0];
+    // Delta's rating is above every match's now, from a duel.
+    await db().batch([
+      db()
+        .prepare("UPDATE ratings SET display = display + 5000 WHERE player_id = ?")
+        .bind(await playerId("Delta")),
+      db().prepare(
+        `INSERT INTO matches (id, upload_id, host_id, match_key, line_count, format, game_version, status, region, played_at, complete, duel)
+           SELECT 9000, upload_id, host_id, 'duel', 1, format, game_version, 'accepted', region, played_at, 1, 1 FROM matches`,
+      ),
+      db()
+        .prepare(
+          "INSERT INTO match_players (match_id, log_id, player_id, name, join_time) VALUES (9000, 1, ?, 'Delta', 0)",
+        )
+        .bind(await playerId("Delta")),
+    ]);
+    const { revision, version } = await revisions("eu");
+    const one = { ...config, recordsTop: 1 };
+    await rebuildRecords(db(), one, "eu", revision + 1, version, new Date());
+    expect((await records()).records.highestRating).toEqual([best]);
+  });
+
   it("keeps this month's records apart from all time's", async () => {
     await upload(
       richLog({

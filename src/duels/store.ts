@@ -250,10 +250,10 @@ export async function listDuels(
       `SELECT ${duelColumns}
        FROM matches m INDEXED BY matches_duels JOIN duels d ON d.match_id = m.id
        WHERE m.region = ?1 AND m.duel = 1 AND m.status = 'accepted'
-         AND (?3 IS NULL OR (m.played_at, m.id) < (SELECT played_at, id FROM matches WHERE id = ?3))
+         ${before === null ? "" : "AND (m.played_at, m.id) < (SELECT played_at, id FROM matches WHERE id = ?3)"}
        ORDER BY m.played_at DESC, m.id DESC LIMIT ?2`,
     )
-    .bind(region, limit, before)
+    .bind(region, limit, ...(before === null ? [] : [before]))
     .all<RawDuel>();
   return results.flatMap((r) => toDuel(r) ?? []);
 }

@@ -43,7 +43,13 @@ import {
   text,
   type Context,
 } from "./request";
-import { findHostById, findMatch, type ActionLog } from "./store";
+import {
+  findHostById,
+  findMatch,
+  isStale,
+  linkedTournamentStatements,
+  type ActionLog,
+} from "./store";
 import { defined, required } from "../defined";
 
 /**
@@ -211,12 +217,17 @@ async function editTourney(
       "Unlink the lobbies' matches before moving the tourney to another region",
     );
   }
-  await updateTourney(
-    ctx.db,
-    id,
-    fields,
-    log(ctx, "tourney_edit", { tourney: id, ...changes(tourney, fields) }),
-  );
+  try {
+    await updateTourney(
+      ctx.db,
+      id,
+      fields,
+      log(ctx, "tourney_edit", { tourney: id, ...changes(tourney, fields) }),
+    );
+  } catch (error) {
+    if (isStale(error)) return changedMeanwhile();
+    throw error;
+  }
   ctx.log.info("admin: tourney edited", { admin: ctx.admin.id, tourney: id });
   const [lobbies, winners] = await Promise.all([
     listLobbies(ctx.db, [id]),
@@ -324,7 +335,7 @@ async function editLobby(
       relink.statements,
     );
   } catch (error) {
-    if (isLobbyChanged(error)) return changedMeanwhile();
+    if (isLobbyChanged(error) || isStale(error)) return changedMeanwhile();
     if (isLinkedElsewhere(error))
       return fail(409, "conflict", `Match ${matchId} is already another lobby's`);
     throw error;
@@ -612,9 +623,10 @@ async function relinkStatements(
         "conflict",
         `The match was played in ${match.region}, the tourney is in ${region}`,
       );
+    if (match.duel) return fail(409, "conflict", "A duel can't be a tourney match");
     changed.push(to);
     if (match.status === "accepted") regions.add(match.region);
-    statements.push(tournamentStatement(ctx.db, [to], true));
+    statements.push(...linkedTournamentStatements(ctx.db, to));
   }
   if (from !== null) {
     const match = await findMatch(ctx.db, from);

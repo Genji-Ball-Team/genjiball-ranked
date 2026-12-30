@@ -575,17 +575,45 @@ main {
    running round the row, a glowing place and rating, a shimmering name, motes and sparkles. A Demigod
    row has only its dark red chip and keeps its tier's look. Without motion, the rim and glows stay
    and nothing moves. */
-@property --spin {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-.entry.god {
+:is(.entry, .hero):is(.god, .demi) {
+  /* What the browser makes of the border's 1.5px, whole device pixels: exact at 1x, 2x and 3x. */
+  --rim: 1.5px;
   isolation: isolate;
-  overflow: hidden;
   border: 1.5px solid transparent;
 }
-/* Under the row's content, over its background (the row is the stacking context). */
+@media (max-resolution: 1.9dppx) {
+  :is(.entry, .hero):is(.god, .demi) {
+    --rim: 1px;
+  }
+}
+@media (min-resolution: 2.5dppx) {
+  :is(.entry, .hero):is(.god, .demi) {
+    --rim: calc(4px / 3);
+  }
+}
+/* The rim: a turning square under the row, which shows only in the border's place, round the effect's
+   own background. Turning an element is the compositor's work; turning the gradient itself would
+   repaint the row on every frame. */
+.rim {
+  position: absolute;
+  inset: calc(-1 * var(--rim));
+  z-index: -1;
+  container-type: size;
+  overflow: hidden;
+  border-radius: var(--r);
+  pointer-events: none;
+}
+.rim::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: hypot(100cqw, 100cqh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: var(--rim-light);
+}
+/* Under the row's content (the row is the stacking context), over its rim. */
 .entry.god > .fx {
   z-index: -1;
 }
@@ -593,6 +621,8 @@ main {
   z-index: 2;
   inset-inline-start: 2px;
   width: 4px;
+  /* Its glow stays inside the row. */
+  clip-path: inset(-16px -16px -16px -2px);
 }
 .entry.god::before {
   background: linear-gradient(var(--god-cream), var(--god));
@@ -606,20 +636,21 @@ main {
 }
 .entry.god {
   --fill: var(--panel);
+  --rim-light: conic-gradient(
+    var(--line) 0 55%,
+    var(--god) 72%,
+    var(--god-rim) 80%,
+    var(--line) 92% 100%
+  );
   margin-block: 4px;
-  background:
-    linear-gradient(90deg, color-mix(in oklab, var(--god-cream) 14%, transparent), transparent 80%)
-      padding-box,
-    linear-gradient(var(--fill), var(--fill)) padding-box,
-    conic-gradient(
-        from var(--spin),
-        var(--line) 0 55%,
-        var(--god) 72%,
-        var(--god-rim) 80%,
-        var(--line) 92% 100%
-      )
-      border-box;
+  background: none;
   box-shadow: 0 0 18px color-mix(in oklab, var(--god-cream) 12%, transparent);
+}
+.entry.god > .fx {
+  border-radius: calc(var(--r) - var(--rim));
+  background:
+    linear-gradient(90deg, color-mix(in oklab, var(--god-cream) 14%, transparent), transparent 80%),
+    var(--fill);
 }
 .entry.god:hover,
 .entry.god:active {
@@ -643,6 +674,11 @@ main {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+/* Off screen (restOffscreen in titles.ts), its effects stop where they are. */
+.resting:is(.entry, .hero) :is(.name, h1, .fx > i, gb-chip[title-chip]),
+.resting:is(.entry, .hero) > .rim::before {
+  animation-play-state: paused;
 }
 .fx .mote {
   position: absolute;
@@ -675,7 +711,7 @@ main {
   mask: radial-gradient(circle, #000 0 30%, transparent 70%);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .entry.god {
+  .entry.god > .rim::before {
     animation: title-spin 4s linear infinite;
   }
   .entry.god .name {
@@ -689,7 +725,7 @@ main {
   }
   @keyframes title-spin {
     to {
-      --spin: 360deg;
+      rotate: 360deg;
     }
   }
   @keyframes title-shimmer {
@@ -1141,36 +1177,31 @@ gb-chip.void {
 .hero.demi .seal {
   color: var(--demi-hi);
 }
-.hero.god,
-.hero.demi {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border: 1.5px solid transparent;
-  border-radius: var(--r);
+.hero:is(.god, .demi) {
+  overflow: visible;
+  background: none;
 }
-.hero > :not(.fx) {
+.hero > :not(.fx, .rim) {
   position: relative;
   z-index: 1;
 }
 .hero.god {
+  --rim-light: conic-gradient(
+    var(--line) 0 50%,
+    var(--god) 68%,
+    var(--god-rim) 78%,
+    var(--line) 92% 100%
+  );
+  box-shadow: 0 0 24px color-mix(in oklab, var(--god-cream) 10%, transparent);
+}
+.hero.god > .fx {
   background:
     radial-gradient(
-        80% 140% at 50% 120%,
-        color-mix(in oklab, var(--god-cream) 14%, transparent),
-        transparent 60%
-      )
-      padding-box,
-    linear-gradient(var(--panel), var(--panel)) padding-box,
-    conic-gradient(
-        from var(--spin),
-        var(--line) 0 50%,
-        var(--god) 68%,
-        var(--god-rim) 78%,
-        var(--line) 92% 100%
-      )
-      border-box;
-  box-shadow: 0 0 24px color-mix(in oklab, var(--god-cream) 10%, transparent);
+      80% 140% at 50% 120%,
+      color-mix(in oklab, var(--god-cream) 14%, transparent),
+      transparent 60%
+    ),
+    var(--panel);
 }
 .hero.god h1 {
   background: linear-gradient(
@@ -1186,33 +1217,30 @@ gb-chip.void {
   color: transparent;
 }
 .hero.demi {
+  --rim-light: conic-gradient(
+    var(--demi-dark) 0 40%,
+    var(--demi) 50%,
+    var(--demi-hi) 55%,
+    var(--demi) 60%,
+    var(--demi-dark) 70% 100%
+  );
+  box-shadow: 0 0 22px color-mix(in oklab, var(--demi) 15%, transparent);
+}
+.hero.demi > .fx {
   background:
     radial-gradient(
-        90% 120% at 50% 130%,
-        color-mix(in oklab, var(--demi) 22%, transparent),
-        transparent 60%
-      )
-      padding-box,
-    linear-gradient(
-        color-mix(in oklab, var(--demi-dark) 17%, var(--bg)),
-        color-mix(in oklab, var(--demi-dark) 17%, var(--bg))
-      )
-      padding-box,
-    conic-gradient(
-        from var(--spin),
-        var(--demi-dark) 0 40%,
-        var(--demi) 50%,
-        var(--demi-hi) 55%,
-        var(--demi) 60%,
-        var(--demi-dark) 70% 100%
-      )
-      border-box;
-  box-shadow: 0 0 22px color-mix(in oklab, var(--demi) 15%, transparent);
+      90% 120% at 50% 130%,
+      color-mix(in oklab, var(--demi) 22%, transparent),
+      transparent 60%
+    ),
+    color-mix(in oklab, var(--demi-dark) 17%, var(--bg));
 }
 .hero .fx {
   position: absolute;
   inset: 0;
   z-index: 0;
+  overflow: hidden;
+  border-radius: calc(var(--r) - var(--rim));
   pointer-events: none;
 }
 .fx .mist {
@@ -1230,10 +1258,10 @@ gb-chip.void {
   filter: blur(10px);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .hero.god {
+  .hero.god > .rim::before {
     animation: title-spin 5s linear infinite;
   }
-  .hero.demi {
+  .hero.demi > .rim::before {
     animation: title-spin 8s linear infinite reverse;
   }
   .hero.god h1 {
@@ -1300,6 +1328,56 @@ gb-chip.void {
 .back,
 .sheet {
   display: none;
+}
+
+/* No room for every column (a small tablet, a phone on its side): the name with one line under it, and
+   the 7-day change under the rating. Neither line wraps. */
+@media (max-width: 800px) {
+  .cols,
+  .entry {
+    grid-template-columns: 3rem minmax(0, 1fr) 5.5rem;
+  }
+  .entry .stats gb-delta {
+    font-size: inherit;
+  }
+  .cols > :nth-child(n + 4),
+  .entry > :nth-child(n + 4):not(.rim, .fx),
+  .entry > .fx > i {
+    display: none;
+  }
+  .entry .stats {
+    display: block;
+  }
+  .who b {
+    flex-wrap: nowrap;
+  }
+  .who .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .who b > :not(.name) {
+    flex: none;
+  }
+  .who .stats {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .who .inactive-note {
+    display: none;
+  }
+  .entry .rating {
+    line-height: 1.1;
+  }
+  .rating .stats {
+    color: var(--muted);
+    font-size: var(--small-size);
+    font-weight: 400;
+    font-stretch: normal;
+    line-height: 1.4;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1445,8 +1523,7 @@ gb-chip.void {
   .headline h1 {
     font-size: 2rem;
   }
-  /* One height for every row: the name and one line under it on the left, the rating and its 7-day
-     change on the right. Neither line wraps. */
+  /* One height for every row. */
   .entry {
     padding-block: 8px;
   }
@@ -1466,46 +1543,6 @@ gb-chip.void {
   .entry {
     grid-template-columns: 2.25rem minmax(0, 1fr) 4rem;
     gap: 10px;
-  }
-  .entry .stats gb-delta {
-    font-size: inherit;
-  }
-  .cols > :nth-child(n + 4),
-  .entry > :nth-child(n + 4) {
-    display: none;
-  }
-  .entry .stats {
-    display: block;
-  }
-  .who b {
-    flex-wrap: nowrap;
-  }
-  .who .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .who b > :not(.name) {
-    flex: none;
-  }
-  .who .stats {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .who .inactive-note {
-    display: none;
-  }
-  .entry .rating {
-    line-height: 1.1;
-  }
-  .rating .stats {
-    color: var(--muted);
-    font-size: var(--small-size);
-    font-weight: 400;
-    font-stretch: normal;
-    line-height: 1.4;
   }
   /* Three figures a row, so K/D doesn't wrap alone. */
   .figures {

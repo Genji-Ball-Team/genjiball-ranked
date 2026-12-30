@@ -3,7 +3,7 @@
 // running round the row, a glowing place, sparkles and motes. Demigod is dark red: on the leaderboard
 // only its chip (the row keeps its tier's look), and on the profile a red rim and red mist.
 import "@genji-ball-team/ui/chip.js";
-import { html, type Html } from "./lib/html";
+import { html, raw, type Html } from "./lib/html";
 import type { TitleName } from "./lib/types";
 
 /** The class that gives a profile the title's look. */
@@ -21,20 +21,38 @@ export const titleSeals: Record<TitleName, [string, string]> = {
 export const titleChip = (title: TitleName): Html =>
   html`<gb-chip title-chip="${title === "God" ? "god" : "demigod"}">${title}</gb-chip>`;
 
-/** The effect's randomly placed bits, as markup, for a leaderboard row or a profile. */
-export function titleFx(title: TitleName, where: "row" | "profile"): string {
+/** A title's effect, as markup, for the end of a leaderboard row or a profile: its rim, then its background. */
+export const titleFx = (title: TitleName, where: "row" | "profile"): Html =>
+  html`<span class="rim" aria-hidden="true"></span><span class="fx" aria-hidden="true">${raw(titleBits(title, where))}</span>`;
+
+let seen: IntersectionObserver | undefined;
+
+/**
+ * Stops the effects of `titled` (a row or profile with a title chip) while it's off screen: unlike a
+ * transform, a light sweeping over text or a chip repaints on every frame, also where nobody sees it.
+ * Each call is for all of the page's, so what an earlier one watched is let go.
+ */
+export function restOffscreen(titled: Iterable<Element>): void {
+  seen?.disconnect();
+  seen = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries)
+      target.classList.toggle("resting", !isIntersecting);
+  });
+  for (const element of titled) seen.observe(element);
+}
+
+/** The effect's randomly placed bits. */
+function titleBits(title: TitleName, where: "row" | "profile"): string {
   const between = (a: number, b: number) => (a + Math.random() * (b - a)).toFixed(2);
   const bits = (n: number, cls: string, style: () => string) =>
     Array.from({ length: n }, () => `<i class="${cls}" style="${style()}"></i>`).join("");
-  if (title === "Demigod") {
-    if (where === "row") return "";
+  if (title === "Demigod")
     return bits(
       4,
       "mist",
       () =>
         `left:${between(-5, 80)}%;--w:${between(150, 220)}px;--t:${between(6, 9)}s;--dx:${between(-30, 20)}px;animation-delay:${between(0, 4)}s`,
     );
-  }
   const motes = bits(
     where === "row" ? 8 : 16,
     "mote",

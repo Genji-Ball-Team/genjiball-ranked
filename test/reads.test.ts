@@ -2,11 +2,17 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { listPlayerDuelsBetween } from "../src/duels/store";
 import { defaults } from "../src/config";
-import { readHistory, readRatingsBefore, readUnrated } from "../src/rating/store";
+import {
+  readHistory,
+  readNoLongerAccepted,
+  readRatingsBefore,
+  readUnrated,
+} from "../src/rating/store";
 import { readRecordsInput } from "../src/records/store";
 import {
   listFormRounds,
   listMatchTotals,
+  listPlayerMatches,
   listRanked,
   listRatedRegions,
   listRivals,
@@ -391,6 +397,40 @@ describe("reads stay small", () => {
     const { db: counted, counter } = counting();
     expect(await listPlayerDuelsBetween(counted, "eu", 1, null, 380, 21)).toEqual([]);
     expect(counter.rows).toBeLessThan(60);
+  });
+
+  it("reads only the asked range or page, not every match", async () => {
+    // Player 1 in 400 matches, every 40th voided.
+    const at = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString();
+    await db().batch([
+      db().prepare(
+        "INSERT OR IGNORE INTO hosts (id, name, token_hash, trust, region) VALUES (1, 'host', 'abc', 'trusted', 'eu')",
+      ),
+      db().prepare(
+        "INSERT OR IGNORE INTO uploads (id, host_id, content_hash, raw_log, raw_size, status) VALUES (1, 1, 'h', x'010203', 3, 'parsed')",
+      ),
+      db()
+        .prepare(
+          `INSERT INTO matches (id, upload_id, host_id, match_key, line_count, format, game_version, status, region, played_at, complete, rated_at)
+           SELECT value ->> 0, 1, 1, 'k' || (value ->> 0), 1, 1, '1.3.3R', iif((value ->> 0) % 40 = 0, 'void', 'accepted'), 'eu', value ->> 1, 1, '2026-02-01T00:00:00Z'
+           FROM json_each(?)`,
+        )
+        .bind(JSON.stringify(Array.from({ length: 400 }, (_, i) => [i + 1, at(i + 1)]))),
+      db().prepare(
+        "INSERT INTO match_players (match_id, log_id, player_id, name, join_time) SELECT id, 1, 1, 'P1', 0 FROM matches",
+      ),
+    ]);
+    const { db: counted, counter } = counting();
+    const ref = (id: number) => ({ id, playedAt: at(id) });
+    expect(await readNoLongerAccepted(counted, "eu", ref(30), ref(60))).toEqual([40]);
+    expect(counter.rows).toBeLessThan(80);
+    expect(await readNoLongerAccepted(counted, "eu", ref(350), null)).toEqual([360, 400]);
+
+    counter.rows = 0;
+    const page = await listPlayerMatches(counted, "eu", 1, 10);
+    expect(page.map((m) => m.id)).toEqual([400, 399, 398, 397, 396, 395, 394, 393, 392, 391]);
+    expect((await listPlayerMatches(db(), "eu", 1, 2, 391)).map((m) => m.id)).toEqual([390, 389]);
+    expect(counter.rows).toBeLessThan(120);
   });
 
   it("is empty for a player with no history in the region", async () => {

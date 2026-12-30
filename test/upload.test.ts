@@ -460,6 +460,27 @@ describe("upload: copies of a match", () => {
     expect(await count("uploads")).toBe(1);
   });
 
+  it("answers an unchanged match with its stored verdict, not the new file's", async () => {
+    await uploadOk(matchLog(), tokens.untrusted);
+    await db().prepare("UPDATE matches SET status = 'accepted'").run();
+    const both = await uploadOk(
+      `${matchLog()}\r\n${matchLog({ key: "000000000002" })}`,
+      tokens.untrusted,
+    );
+    expect(both.matches[0]).toMatchObject({
+      action: "repoint",
+      status: "accepted",
+      rejection: null,
+      reviewReasons: [],
+    });
+    const short = await uploadOk(matchLog({ rounds: 1, end: false }), tokens.untrusted);
+    expect(short.matches[0]).toMatchObject({
+      action: "skip",
+      status: "accepted",
+      reviewReasons: [],
+    });
+  });
+
   it("keeps an older file that still holds another match", async () => {
     await uploadOk(
       `${matchLog({ rounds: 1, end: false })}\r\n${matchLog({ key: "000000000002" })}`,

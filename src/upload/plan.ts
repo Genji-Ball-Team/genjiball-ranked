@@ -153,12 +153,19 @@ export function planUpload(
         match: written,
       };
     };
-    const skip = (needsStoredCopy = false): MatchPlan => ({
-      ...plan(parsed, "skip"),
-      hostAfk: copy?.hostAfk ?? [],
-      needsStoredCopy,
-      ...(copy ? { status: copy.status } : {}),
-    });
+    // The stored match keeps its rows, so its verdict too: an admin may have changed it since.
+    const keep = (action: "skip" | "repoint"): MatchPlan => {
+      const planned = plan(parsed, action);
+      if (!copy) return { ...planned, hostAfk: [] };
+      return {
+        ...planned,
+        hostAfk: copy.hostAfk,
+        status: copy.status,
+        rejection: copy.rejection,
+        reviewReasons: copy.status === "review" ? planned.reviewReasons : [],
+      };
+    };
+    const skip = (needsStoredCopy = false): MatchPlan => ({ ...keep("skip"), needsStoredCopy });
 
     if (!parsed.matchKey) return skip();
     if (!copy) return options.duplicate ? skip() : plan(parsed, "insert");
@@ -173,7 +180,7 @@ export function planUpload(
       const added = hostAfk.filter((round) => !copy.hostAfk.includes(round));
       if (!added.length || (storedMatch && !dropsHost(storedMatch, added))) {
         if (!equal || options.duplicate) return skip();
-        next = { ...plan(parsed, "repoint"), hostAfk: copy.hostAfk };
+        next = keep("repoint");
       } else if (storedMatch?.lineCount !== copy.lineCount) {
         return skip(true);
       } else {
@@ -385,24 +392,7 @@ export function matchRows(plans: readonly MatchPlan[], playedAt: string) {
     });
 
     const stats = matchStats(match);
-    for (const player of match.players) {
-      const key = nameKey(player.name);
-      const seen = plan.action !== "refresh";
-      const known = names.get(key);
-      if (!known) names.set(key, { name: player.name, seen });
-      else known.seen ||= seen;
-      players.push({
-        matchKey,
-        logId: player.id,
-        key,
-        name: player.name,
-        joinTime: player.joinTime,
-        kills: stats.kills.get(player.id) ?? 0,
-        roundWins: stats.roundWins.get(player.id) ?? 0,
-        leaveTime: player.leaveTime,
-      });
-    }
-
+    const totals = new Map<number, RatedTotals>();
     const roundNumbers = new Set<number>();
     for (const round of match.rounds) {
       // Round numbers are unique per match in the schema. The game never repeats one; if a log
@@ -423,7 +413,7 @@ export function matchRows(plans: readonly MatchPlan[], playedAt: string) {
       for (const logId of round.playerIds) {
         const elim = round.elims.find((e) => e.id === logId);
         const position = order ? order.indexOf(logId) + 1 : 0;
-        roundPlayers.push({
+        const row = {
           matchKey,
           round: round.number,
           logId,
@@ -438,8 +428,30 @@ export function matchRows(plans: readonly MatchPlan[], playedAt: string) {
             match.format === 0
               ? null
               : (stats.roundDeflects.get(roundKey(round.number, logId)) ?? 0),
-        });
+        };
+        roundPlayers.push(row);
+        if (row.position !== null)
+          totals.set(logId, addRound(totals.get(logId) ?? noRatedTotals, row, row.position));
       }
+    }
+
+    for (const player of match.players) {
+      const key = nameKey(player.name);
+      const seen = plan.action !== "refresh";
+      const known = names.get(key);
+      if (!known) names.set(key, { name: player.name, seen });
+      else known.seen ||= seen;
+      players.push({
+        matchKey,
+        logId: player.id,
+        key,
+        name: player.name,
+        joinTime: player.joinTime,
+        kills: stats.kills.get(player.id) ?? 0,
+        roundWins: stats.roundWins.get(player.id) ?? 0,
+        ...(totals.get(player.id) ?? noRatedTotals),
+        leaveTime: player.leaveTime,
+      });
     }
 
     // KILL and DEFLECT lines are kept apart by the parser, each in file order, and `time` only
@@ -477,6 +489,47 @@ export function matchRows(plans: readonly MatchPlan[], playedAt: string) {
 }
 
 export type MatchRows = ReturnType<typeof matchRows>;
+
+/**
+ * A player's totals over the rated rounds they finished in one match, for `findPlayerStats`
+ * (src/site/store.ts), so it doesn't read every round. Migration 0035 counted the matches before it
+ * the same way. `touches`: deflects, plus being eliminated by a ball someone sent; both only over
+ * `deflectRounds`, the rounds whose log has deflects.
+ */
+interface RatedTotals {
+  ratedRounds: number;
+  ratedKills: number;
+  deflectRounds: number;
+  deflects: number;
+  touches: number;
+  positionSum: number;
+}
+
+const noRatedTotals: Readonly<RatedTotals> = {
+  ratedRounds: 0,
+  ratedKills: 0,
+  deflectRounds: 0,
+  deflects: 0,
+  touches: 0,
+  positionSum: 0,
+};
+
+function addRound(
+  totals: Readonly<RatedTotals>,
+  round: { kills: number; deflects: number | null; killerId: number | null },
+  position: number,
+): RatedTotals {
+  const { deflects } = round;
+  return {
+    ratedRounds: totals.ratedRounds + 1,
+    ratedKills: totals.ratedKills + round.kills,
+    deflectRounds: totals.deflectRounds + (deflects === null ? 0 : 1),
+    deflects: totals.deflects + (deflects ?? 0),
+    touches:
+      totals.touches + (deflects === null ? 0 : deflects + (round.killerId === null ? 0 : 1)),
+    positionSum: totals.positionSum + position,
+  };
+}
 
 /** Key of a player in a round, for `matchStats`. */
 const roundKey = (round: number, logId: number) => `${round}:${logId}`;

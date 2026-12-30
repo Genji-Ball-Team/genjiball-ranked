@@ -270,14 +270,16 @@ async function changeMatch(
   if (!transition.ok) return fail(409, "conflict", transition.message);
 
   const at = isoSeconds(ctx.now);
-  // A rated match that stops counting: the ratings are stale from it.
+  // A rated match that stops counting: the ratings are stale from it. One not rated yet may be in a
+  // rating run that read it before this: the version makes that run fail.
   const extra =
-    transition.to.status === "void" ? [staleFromMatchesStatement(ctx.db, [matchId], at, true)] : [];
+    transition.to.status === "void"
+      ? [staleFromMatchesStatement(ctx.db, [matchId], at, true), ratingVersionStatement(ctx.db)]
+      : [];
   try {
     await setMatchState(
       ctx.db,
-      matchId,
-      match.status,
+      match,
       transition.to,
       {
         adminId: ctx.admin.id,
