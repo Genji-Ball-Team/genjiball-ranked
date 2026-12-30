@@ -199,7 +199,8 @@
 /* A phone drops the New chip and puts the change under the rating; the table itself drops touches
    and streak, then deflects, when they still don't fit (data-priority), so the rating needs no scrolling. */
 @media (max-width: 640px) {
-  .standings .change gb-chip {
+  .standings .change gb-chip,
+  .standings .change:not(:has(gb-delta, gb-chip, .muted))::after {
     display: none;
   }
   .standings .name {
