@@ -153,12 +153,19 @@ export function planUpload(
         match: written,
       };
     };
-    const skip = (needsStoredCopy = false): MatchPlan => ({
-      ...plan(parsed, "skip"),
-      hostAfk: copy?.hostAfk ?? [],
-      needsStoredCopy,
-      ...(copy ? { status: copy.status } : {}),
-    });
+    // The stored match keeps its rows, so its verdict too: an admin may have changed it since.
+    const keep = (action: "skip" | "repoint"): MatchPlan => {
+      const planned = plan(parsed, action);
+      if (!copy) return { ...planned, hostAfk: [] };
+      return {
+        ...planned,
+        hostAfk: copy.hostAfk,
+        status: copy.status,
+        rejection: copy.rejection,
+        reviewReasons: copy.status === "review" ? planned.reviewReasons : [],
+      };
+    };
+    const skip = (needsStoredCopy = false): MatchPlan => ({ ...keep("skip"), needsStoredCopy });
 
     if (!parsed.matchKey) return skip();
     if (!copy) return options.duplicate ? skip() : plan(parsed, "insert");
@@ -173,7 +180,7 @@ export function planUpload(
       const added = hostAfk.filter((round) => !copy.hostAfk.includes(round));
       if (!added.length || (storedMatch && !dropsHost(storedMatch, added))) {
         if (!equal || options.duplicate) return skip();
-        next = { ...plan(parsed, "repoint"), hostAfk: copy.hostAfk };
+        next = keep("repoint");
       } else if (storedMatch?.lineCount !== copy.lineCount) {
         return skip(true);
       } else {
