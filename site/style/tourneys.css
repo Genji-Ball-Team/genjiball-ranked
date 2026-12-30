@@ -160,10 +160,9 @@
   .signup-count gb-chip {
     align-self: center;
   }
-  .signup-count .track {
+  .signup-count gb-progress {
     flex-basis: 100%;
     margin-block-start: 8px;
-    --tier: var(--soft);
   }
   .signup-form {
     display: flex;

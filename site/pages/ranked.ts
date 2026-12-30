@@ -3,7 +3,7 @@
 import "@genji-ball-team/ui/chip.js";
 import "@genji-ball-team/ui/stat.js";
 import { api } from "../lib/api";
-import { count, num, tierChip, title } from "../lib/format";
+import { count, num, tierChip, tierName, title } from "../lib/format";
 import { byId, html, type Html } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import type { Rules, TitleName } from "../lib/types";
@@ -24,7 +24,7 @@ function tiers(r: Rules): Html {
       )}
       ${ladder.map(
         (t) =>
-          html`<li>${tierChip(t)}<span class="num">${num(t.threshold)}+</span>${t.siteOnly && html`<span class="muted">No rank tag in game</span>`}</li>`,
+          html`<li class="gb-wash"${tierName(t) && html` data-tier="${tierName(t)}"`}>${tierChip(t)}<span class="num">${num(t.threshold)}+</span>${t.siteOnly && html`<span class="muted">No rank tag in game</span>`}</li>`,
       )}
     </ol>
     <p class="note">You get a tier after ${count(r.minRankedRounds, "rated round")}. A title goes with your tier, not in place of it.</p>

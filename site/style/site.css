@@ -126,6 +126,8 @@ html[data-banners~="updating"] .bar::before {
   flex: none;
 }
 .top gb-nav {
+  /* The active page's green bar slides to the next page's (view transitions). */
+  --gb-marker-name: nav-marker;
   margin-inline-start: auto;
   min-width: 0;
 }
@@ -186,6 +188,7 @@ main {
    the top, and each band's heading under them while its tier scrolls by. */
 .headline h1 {
   font-size: var(--display-size);
+  font-weight: var(--display-weight);
   font-stretch: var(--display-width);
 }
 .cols,
@@ -251,28 +254,12 @@ main {
 .band > span::after {
   content: "";
   flex: 1;
-  border-top: 1px solid var(--line);
-}
-[data-tier="rookie"] {
-  --tier: var(--t-rookie);
-}
-[data-tier="apprentice"] {
-  --tier: var(--t-apprentice);
-}
-[data-tier="master"] {
-  --tier: var(--t-master);
-}
-[data-tier="grandmaster"] {
-  --tier: var(--t-grandmaster);
-}
-[data-tier="ascendant"] {
-  --tier: var(--t-ascendant);
-}
-[data-tier="champion"] {
-  --tier: var(--t-champion);
-}
-[data-tier="sovereign"] {
-  --tier: var(--t-sovereign);
+  block-size: 1px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--tier, var(--line)) 55%, transparent),
+    var(--line) 45%
+  );
 }
 .entry {
   position: relative;
@@ -313,7 +300,7 @@ main {
 /* Hovered, a row steps up to `panel` with a hint of its tier, and its tier bar thickens. */
 .entry:hover,
 .entry:active {
-  background: color-mix(in oklab, var(--tier, var(--panel)) 6%, var(--panel));
+  background-color: color-mix(in oklab, var(--tier, var(--panel)) 6%, var(--panel));
 }
 .entry:hover::before {
   width: 4px;
@@ -324,9 +311,32 @@ main {
   font-weight: 600;
   font-stretch: var(--heading-width);
 }
-.entry .pos.high {
+/* The three best stand taller, their place as large as their name's row allows. */
+.entry.top3 {
+  --gb-wash: 16%;
+  padding-block: 17px;
+}
+.entry.top3 .pos {
   color: var(--fg);
+  font-size: 2.1rem;
+  font-weight: var(--display-weight);
+  font-stretch: var(--display-width);
+  line-height: 1;
+}
+.entry.top3 .who b {
+  font-size: 1.35rem;
   font-weight: 700;
+}
+.entry.top3 .rating {
+  font-size: 1.8rem;
+  font-weight: var(--display-weight);
+  line-height: 1.1;
+}
+.entry.inactive {
+  --gb-wash: 4%;
+}
+.entry + .entry {
+  margin-block-start: 3px;
 }
 .who {
   min-width: 0;
@@ -370,7 +380,7 @@ main {
 }
 /* "This is me": a raised row with a label, so it shows without taking a colour. */
 .entry.me {
-  background: var(--raised);
+  background-color: var(--raised);
   box-shadow: inset 0 0 0 1px var(--border);
 }
 .you {
@@ -702,7 +712,44 @@ gb-search kbd:empty {
   }
 }
 
-/* Player: name, chips and seal, a line about them, their figures, then sections down the page. */
+/* Player: the hero, a panel in their tier's light with a tier bar like their leaderboard row's: name,
+   chips and seal, a line about them, their figures with the rating the largest, and how far the next
+   tier is. Then sections down the page. */
+.hero {
+  --gb-wash: 14%;
+  position: relative;
+  overflow: hidden;
+  padding: 28px 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background-color: var(--panel);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--tier, var(--border));
+}
+.hero:is(.god, .demi)::before {
+  content: none;
+}
+.hero .figures {
+  align-items: end;
+}
+.hero .figures div:first-child dd {
+  font-size: 4rem;
+  font-weight: var(--display-weight);
+  line-height: 1;
+}
+.hero gb-slash {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.hero gb-slash gb-delta {
+  font-size: 1.1rem;
+}
 .hero .headline {
   justify-content: start;
   gap: 8px 12px;
@@ -780,24 +827,11 @@ h2 {
 }
 /* How far the next tier is: the bar in this tier's colour. */
 .next-tier {
-  max-width: 26rem;
   margin-block-start: 24px;
 }
 /* Its room is kept until the player loads: most have a next tier, the rest lose it then. */
 .next-tier:empty {
-  min-block-size: 33px;
-}
-.track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--raised);
-  overflow: hidden;
-}
-.track span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--tier, var(--muted));
+  min-block-size: 39px;
 }
 .next-tier p {
   display: flex;
@@ -831,34 +865,8 @@ h2 {
   gap: 12px 24px;
   flex-wrap: wrap;
 }
-/* Form: a square a round, its place in it. A win is the only filled one. */
 .form {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 16px 0 0;
-  padding: 0;
-}
-.form a {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--r-chip);
-  text-decoration: none;
-  background: var(--panel);
-  color: var(--soft);
-  font-stretch: var(--title-width);
-}
-.form a:hover {
-  background: var(--raised);
-  color: var(--fg);
-}
-.form a.won {
-  background: var(--up);
-  color: var(--bg);
-  font-weight: 700;
+  margin-block-start: 16px;
 }
 /* While the history loads: a block for the chart and one for the form, each the height they take. */
 #history[data-loading] :is(.chart-head, .graph, .facts, .form),
@@ -1080,7 +1088,6 @@ gb-chip.void {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  padding: 28px 20px 20px;
   border: 1.5px solid transparent;
   border-radius: var(--r);
 }
@@ -1373,6 +1380,18 @@ gb-chip.void {
   .entry {
     padding-block: 8px;
   }
+  .entry.top3 {
+    padding-block: 13px;
+  }
+  .entry.top3 .pos {
+    font-size: 1.8rem;
+  }
+  .entry.top3 .who b {
+    font-size: 1.2rem;
+  }
+  .entry.top3 .rating {
+    font-size: 1.6rem;
+  }
   .cols,
   .entry {
     grid-template-columns: 2.25rem minmax(0, 1fr) 4rem;
@@ -1434,6 +1453,27 @@ gb-chip.void {
   .figures dd {
     font-size: 1.6rem;
   }
+  /* The rating and rank on the first line, the rest under them. */
+  .hero {
+    padding: 20px 16px;
+  }
+  .hero .headline {
+    column-gap: 8px;
+  }
+  .hero .figures div:first-child {
+    grid-column: span 2;
+  }
+  .hero .figures div:first-child dd {
+    font-size: 3.5rem;
+  }
+  .hero .figures div:nth-child(3n + 1):not(:first-child) {
+    padding-inline-start: 16px;
+    border-inline-start: 1px solid var(--line);
+  }
+  .hero .figures div:nth-child(3n) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
   .rivals {
     grid-template-columns: 1fr;
   }
@@ -1457,7 +1497,13 @@ gb-chip.void {
     min-block-size: 277px;
   }
   .form-skeleton {
-    min-block-size: 130px;
+    min-block-size: 121px;
+  }
+  /* The form's squares are 40px where they're tapped, so they take another row. */
+  @media (pointer: coarse) {
+    .form-skeleton {
+      min-block-size: 189px;
+    }
   }
   .history a {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1508,26 +1554,24 @@ gb-chip.void {
     margin: 0;
     text-align: start;
   }
-  /* The name, then a row for "This is me" and Share, which wrap under it here: kept from the start. */
+  /* The name, then a row for "This is me", Share and Duels stats, whose room is kept from the start. */
+  .hero .headline::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+  }
+  .hero .headline > :is(.me-button, .share-button, .duels-button) {
+    order: 2;
+    margin-inline-start: 0;
+  }
   .hero .headline {
-    min-block-size: calc(1.1 * 2rem + 8px + 40px);
+    min-block-size: calc(1.1 * 2rem + 16px + 40px);
   }
 }
 
 /* Motion, played once: a list that's just loaded rises in, the search sheet slides up and back down.
    Off under reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
-  /* lib/load.ts numbers the first rows `--i`, one after another; the rest come in together. */
-  .appear > * {
-    animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-    animation-delay: calc(min(var(--i, 12), 12) * 25ms);
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-  }
   @view-transition {
     navigation: auto;
   }

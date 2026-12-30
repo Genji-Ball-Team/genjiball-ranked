@@ -7,6 +7,7 @@ import "@genji-ball-team/ui/empty.js";
 import "@genji-ball-team/ui/field.js";
 import "@genji-ball-team/ui/icon.js";
 import "@genji-ball-team/ui/panel.js";
+import "@genji-ball-team/ui/progress.js";
 import "@genji-ball-team/ui/table.js";
 import type { GbButton } from "@genji-ball-team/ui/button.js";
 import type { GbField } from "@genji-ball-team/ui/field.js";
@@ -131,9 +132,9 @@ function enlarge(src: string, alt: string): void {
 /** "8 of 10 places" with a bar, and a Full chip once the lobbies are. */
 function signupCount(t: Tourney, signed: number): Html {
   const full = t.capacity > 0 && signed >= t.capacity;
-  const share = t.capacity ? Math.min(100, Math.round((100 * signed) / t.capacity)) : 0;
   return html`<b class="num">${num(signed)}</b>${t.capacity > 0 && html`<span class="muted">of ${num(t.capacity)} places</span>`}${full && fullChip}${
-    t.capacity > 0 && html`<span class="track"><span style="width:${share}%"></span></span>`
+    t.capacity > 0 &&
+    html`<gb-progress label="Places taken" max="${t.capacity}" value="${signed}"></gb-progress>`
   }`;
 }
 

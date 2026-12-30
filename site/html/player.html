@@ -29,7 +29,7 @@
     </div>
   </header>
   <main>
-    <div id="hero" class="hero">
+    <div id="hero" class="hero gb-wash">
       <div id="headline" class="headline">
         <h1 id="name"><gb-skeleton style="inline-size: 8ch"></gb-skeleton></h1>
         <gb-chip id="alt" hidden>Alt</gb-chip>
@@ -38,8 +38,8 @@
       </div>
       <p id="about" class="lede"></p>
       <dl id="stats" class="figures" aria-busy="true" aria-label="Figures"><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div><div><dt><gb-skeleton style="inline-size: 4rem"></gb-skeleton></dt><dd><gb-skeleton style="inline-size: 3.5rem"></gb-skeleton></dd></div></dl>
+      <div id="next-tier" class="next-tier"></div>
     </div>
-    <div id="next-tier" class="next-tier"></div>
     <section id="history" aria-busy="true" aria-label="Rating history" data-loading>
       <h2>Rating over time</h2>
       <gb-skeleton block class="chart-skeleton"></gb-skeleton>
@@ -51,7 +51,7 @@
       <h2>Form</h2>
       <gb-skeleton block class="form-skeleton"></gb-skeleton>
       <p id="form-facts" class="facts"></p>
-      <ol id="form" class="form"></ol>
+      <gb-form-row id="form" class="form"></gb-form-row>
     </section>
     <gb-button id="history-retry" class="more" variant="secondary" hidden>Couldn't load the rating history: try again</gb-button>
     <section id="rivals-section">

@@ -20,6 +20,7 @@ import { ago, date, num, rating, tierChip, tierName, title, winRate } from "../l
 import { byId, html, raw, render, type Html } from "../lib/html";
 import { loaded, pastEnd, showError } from "../lib/load";
 import { me } from "../lib/me";
+import { celebrate, lastSeen } from "../lib/seen";
 import { site } from "../lib/site";
 import type { BoardFilter, Leaderboard, PlayerPage, TitleName, Titles } from "../lib/types";
 import { start } from "../shell";
@@ -41,7 +42,8 @@ function ladder(players: Row[], titles: Map<number, TitleName>, days: number): H
     let head: Html | "" = "";
     if (p.siteTier?.label !== band) {
       band = p.siteTier?.label;
-      head = html`<li class="band" role="row"><span role="cell" aria-colspan="${columns}">${
+      const tier = tierName(p.siteTier);
+      head = html`<li class="band" role="row"${tier && html` data-tier="${tier}"`}><span role="cell" aria-colspan="${columns}">${
         p.siteTier
           ? html`${tierChip(p.siteTier)}<span class="num">${num(p.siteTier.threshold)}+</span>`
           : "No tier yet"
@@ -69,12 +71,19 @@ function entry(p: Row, titled: TitleName | undefined, days: number): Html {
   const inactive = p.inactiveSince && `Inactive since ${date(p.inactiveSince)}`;
   const look = titled && rowLooks[titled];
   const mine = p.id === me();
-  const classes = ["entry", inactive && "inactive", mine && "me", look].filter(Boolean).join(" ");
-  const pos = ["pos", "num", p.rank <= 3 && "high"].filter(Boolean).join(" ");
+  const classes = [
+    "entry gb-wash",
+    p.rank <= 3 && "top3",
+    inactive && "inactive",
+    mine && "me",
+    look,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const cell = raw('role="cell"');
   // The effect's layer goes last: the columns are counted from the first child.
   return html`<li class="${classes}" role="row"${mine && raw(' id="me"')}${tierName(p.siteTier) && html` data-tier="${tierName(p.siteTier)}"`}>
-    <span class="${pos}" ${cell}>${p.rank}</span>
+    <span class="pos num" ${cell}>${p.rank}</span>
     <span class="who" ${cell}><b><a class="go name" href="${playerLink(p.id)}">${p.name}</a>${mine && html`<span class="you">You</span>`}${titled && html` ${titleChip(titled)}`}</b>${
       inactive && html`<small class="inactive-note">${inactive}</small>`
     }<small class="stats">${inactive ? `Inactive · ${num(p.rounds)} rounds` : `${num(p.rounds)} rounds · ${winRate(p.wins, p.rounds)} won`}</small></span>
@@ -111,17 +120,19 @@ function tableRoles(on: boolean): void {
   }
 }
 
-/** "Jump to me": the remembered player's row, on the full board's page it's on. */
+/** "Jump to me": the remembered player's row, on the full board's page it's on. A tier they reached since they last looked shows here first. */
 async function jumpToMe(pageSize: number): Promise<void> {
   const id = me();
   if (id === null) return;
   const button = byId("jump");
   // Their page answers with their rank: the board's page follows from it. Off the board, no button.
-  const rank = await api<PlayerPage>(`players/${id}?${inRegion()}`).then(
-    (p) => p.player.rating?.rank ?? null,
+  const r = await api<PlayerPage>(`players/${id}?${inRegion()}`).then(
+    (p) => p.player.rating,
     () => null,
   );
-  if (rank === null) return;
+  if (!r?.rank) return;
+  const { rank } = r;
+  void celebrate(site.region, lastSeen(site.region, id), r);
   button.hidden = false;
   button.addEventListener("click", () => {
     const row = document.getElementById("me");
