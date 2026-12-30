@@ -3,15 +3,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { buildSync } from "esbuild";
+import { build } from "esbuild";
 
-const code = buildSync({
+// The rank-up itself needs a whole page: here it only says that it played.
+const moments = {
+  name: "moments",
+  setup({ onLoad }) {
+    onLoad({ filter: /\/site\/moments\.ts$/ }, () => ({
+      contents: "export const rankUp = async (shown) => void played.push(shown);",
+    }));
+  },
+};
+const built = await build({
   entryPoints: [fileURLToPath(new URL("../site/lib/seen.ts", import.meta.url))],
   bundle: true,
   format: "iife",
   globalName: "seen",
   write: false,
-}).outputFiles[0].text;
+  plugins: [moments],
+});
+const code = built.outputFiles[0].text;
 
 /** The module in a browser whose storage holds `stored`, or throws when it's null; `full` only reads. */
 function load(stored = {}, { full = false } = {}) {
@@ -28,8 +39,9 @@ function load(stored = {}, { full = false } = {}) {
   };
   class HTMLElement {}
   const customElements = { get: () => HTMLElement, define() {} };
-  const context = { localStorage, HTMLElement, customElements };
-  return { ...runInNewContext(`${code}; seen`, context), storage };
+  const played = [];
+  const context = { localStorage, HTMLElement, customElements, played };
+  return { ...runInNewContext(`${code}; seen`, context), storage, played };
 }
 
 const rated = (rating, label) => ({ rating, siteTier: label ? { label } : null });
@@ -63,13 +75,28 @@ test("only a higher tier than last time is a new one", () => {
   assert.equal(newTier(null, rated(2110, "Ascendant")), undefined);
 });
 
+test("a new tier plays its rank-up once, from what they last saw", async () => {
+  const stored = { me: "12", "seen:eu": JSON.stringify({ id: 12, rating: 1850, tier: "master" }) };
+  const { celebrate, lastSeen, played } = load(stored);
+  const now = rated(1950, "Grandmaster");
+  await celebrate("eu", lastSeen("eu", 12), now);
+  await celebrate("eu", lastSeen("eu", 12), now);
+  assert.deepEqual(plain(played), [
+    {
+      from: { tier: "master", label: "Master" },
+      to: { tier: "grandmaster", label: "Grandmaster" },
+      rating: { from: 1850, to: 1950 },
+    },
+  ]);
+});
+
 test("a rank-up that can't be remembered doesn't play, or it would on every visit", async () => {
   const stored = { me: "12", "seen:eu": JSON.stringify({ id: 12, rating: 1850, tier: "master" }) };
-  const { celebrate, lastSeen, markSeen } = load(stored, { full: true });
+  const { celebrate, lastSeen, markSeen, played } = load(stored, { full: true });
   const now = rated(1950, "Grandmaster");
   assert.equal(markSeen("eu", 12, now), false);
-  // Playing it needs a document, which there is none of here: it would throw.
   await celebrate("eu", lastSeen("eu", 12), now);
+  assert.equal(played.length, 0);
 });
 
 test("a tier this site doesn't know is no tier to go up from, but none is", () => {
@@ -93,7 +120,8 @@ test("the leaderboard remembers the tier, and leaves the rating for their own pa
 
 test("no rank-up for someone who isn't this browser's player any more, and nothing is kept", async () => {
   const before = JSON.stringify({ id: 12, rating: 1850, tier: "master" });
-  const { celebrate, lastSeen, storage } = load({ me: "13", "seen:eu": before });
+  const { celebrate, lastSeen, storage, played } = load({ me: "13", "seen:eu": before });
   await celebrate("eu", lastSeen("eu", 12), rated(1950, "Grandmaster"));
+  assert.equal(played.length, 0);
   assert.equal(storage.get("seen:eu"), before);
 });

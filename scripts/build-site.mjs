@@ -4,7 +4,8 @@
 //
 // - build/head.js: the region script, a classic script in <head> so the region's colours are there
 //   from the first frame.
-// - build/<page>.js: one module per page (site/pages/), sharing chunks for what they have in common.
+// - build/<page>.js: one module per page (site/pages/), sharing chunks for what they have in common
+//   (site/shared.ts holds what most of them use, in one).
 // - build/site.css: @genji-ball-team/ui's base.css and the site's own styles, with Saira's files
 //   (scripts/saira-range.mjs: which characters ask for the second one).
 //   build/admin.css and build/lost.css: the styles only the admin and the 404 page use, after it.

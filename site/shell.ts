@@ -1,13 +1,7 @@
 // What every page has around its content: the region switch and banners in the header, the player
 // search, and on a phone the tab bar, the full-screen search and a back button. A page's module calls
 // `start()` with the function that fills the page in.
-import "@genji-ball-team/ui/chip.js";
-import "@genji-ball-team/ui/icon.js";
-import "@genji-ball-team/ui/nav.js";
-import "@genji-ball-team/ui/panel.js";
-import "@genji-ball-team/ui/search.js";
-import "@genji-ball-team/ui/segmented.js";
-import "@genji-ball-team/ui/skeleton.js";
+import "./shared";
 import type { GbSearch, SearchQuery } from "@genji-ball-team/ui/search.js";
 import { api, inRegion, playerLink } from "./lib/api";
 import { regionPage } from "./lib/canonical";

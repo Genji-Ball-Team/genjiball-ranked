@@ -67,7 +67,7 @@ export async function celebrate(region: string, seen: Seen | null, r: PlayerRati
   const to = newTier(seen, r);
   if (!seen || !to) return;
   // Loaded only now: hardly any visit needs it. When that fails, the next visit tries again.
-  const { rankUp } = await import("@genji-ball-team/ui/rank-up.js");
+  const { rankUp } = await import("../moments");
   // They may have said "not me" meanwhile.
   if (me() !== seen.id) return;
   // Before it plays: a page closed halfway through has still shown it. When it can't be kept, it
