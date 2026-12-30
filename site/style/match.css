@@ -71,6 +71,9 @@
   font-stretch: var(--title-width);
   text-decoration: none;
 }
+.recap .name .you {
+  margin-inline-start: 6px;
+}
 .recap .name a:hover {
   text-decoration: underline;
 }

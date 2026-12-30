@@ -2,16 +2,20 @@
 // month, each with its top five; how much was played over the last weeks, and the hosts who hosted the most.
 import "@genji-ball-team/ui/bar-chart.js";
 import "@genji-ball-team/ui/chip.js";
+import "@genji-ball-team/ui/count.js";
 import "@genji-ball-team/ui/empty.js";
 import "@genji-ball-team/ui/panel.js";
 import "@genji-ball-team/ui/segmented.js";
 import "@genji-ball-team/ui/stat.js";
 import type { Bar, GbBarChart } from "@genji-ball-team/ui/bar-chart.js";
+import type { GbCount } from "@genji-ball-team/ui/count.js";
+import { slashAcross } from "@genji-ball-team/ui/slash.js";
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import { api, inRegion, matchLink, playerLink } from "../lib/api";
 import { count, date, dateTime, num, rating, title } from "../lib/format";
 import { byId, html, render, type Html } from "../lib/html";
 import { loaded, showError } from "../lib/load";
+import { lastShown, playNews } from "../lib/news";
 import { site } from "../lib/site";
 import { start } from "../shell";
 import { defined } from "../lib/defined";
@@ -88,8 +92,51 @@ const recordList: {
   { key: "mostRounds", label: "Most rounds played", show: (r) => num(r.value), where: () => "" },
 ];
 
+/** The records broken since this browser last showed them, by key: what each one was. */
+type Beaten = Map<string, number>;
+
+/** The records' values, as they're remembered for the next visit. */
+const values = (lists: RecordLists): Record<string, number> =>
+  Object.fromEntries(
+    recordList.flatMap(({ key }) => (lists[key]?.[0] ? [[key, lists[key][0].value]] : [])),
+  );
+
+function beaten(before: Record<string, number> | undefined, lists: RecordLists): Beaten {
+  const now = Object.entries(values(lists));
+  return new Map(
+    now.flatMap(([key, value]) => {
+      const was = before?.[key];
+      return was !== undefined && was < value ? [[key, was]] : [];
+    }),
+  );
+}
+
+/** What was broken, all time and this month (a new month starts its own records). */
+function brokenSince(d: Records): { all: Beaten; month: Beaten } {
+  const last = lastShown(`records:${site.region}`, {
+    all: values(d.records),
+    since: d.month.since,
+    month: values(d.month.records),
+  });
+  const month = last?.since === d.month.since ? last.month : undefined;
+  return { all: beaten(last?.all, d.records), month: beaten(month, d.month.records) };
+}
+
+/** Each broken record counts up from the one before, with a gold slash across its tile. Once. */
+function playBroken(box: HTMLElement, broken: Beaten): void {
+  for (const count of box.querySelectorAll<GbCount>("gb-count[data-to]")) {
+    const tile = count.closest("li");
+    if (!tile) continue;
+    playNews([tile], () => {
+      count.value = Number(count.dataset.to);
+      slashAcross(tile, { gold: true });
+    });
+  }
+  broken.clear();
+}
+
 /** The records that exist, each as a tile: the record, its value in gold (earned) and who set it, then the next best. */
-function recordRows(d: Records, lists: RecordLists, empty: string): Html {
+function recordRows(d: Records, lists: RecordLists, empty: string, broken: Beaten): Html {
   const set = recordList.filter((r) => lists[r.key]?.length);
   if (!set.length)
     return html`<li><gb-empty>${d.updatedAt ? empty : "The records are being counted. Check back in an hour."}</gb-empty></li>`;
@@ -97,8 +144,13 @@ function recordRows(d: Records, lists: RecordLists, empty: string): Html {
     const [best, ...rest] = defined(lists[key]);
     const r = defined(best);
     const at = where(r);
+    const was = broken.get(key);
+    const value =
+      was === undefined
+        ? show(r)
+        : html`<gb-count plain value="${was}" data-to="${r.value}"></gb-count>`;
     return html`<li><span class="what">${label}</span>
-      <span class="best"><b class="value num">${show(r)}</b><a class="who" href="${playerLink(r.player.id)}">${r.player.name}</a></span>
+      <span class="best"><b class="value num">${value}</b><a class="who" href="${playerLink(r.player.id)}">${r.player.name}</a></span>
       ${at && html`<small class="where">${at}</small>`}
       ${rest.length > 0 && html`<ol class="runners" start="2">${rest.map((o) => html`<li><a href="${playerLink(o.player.id)}">${o.player.name}</a><span class="num">${show(o)}</span></li>`)}</ol>`}</li>`;
   })}`;
@@ -109,20 +161,25 @@ function periods(d: Records): void {
   const box = byId("records");
   const period = byId<GbSegmented>("period");
   const where = site.label(site.region);
-  const draw = () =>
-    render(
-      box,
-      period.value === "month"
-        ? recordRows(d, d.month.records, `No records in ${where} this month yet.`)
-        : recordRows(d, d.records, `No records in ${where} yet: they come with the first matches.`),
-    );
+  const broken = brokenSince(d);
+  const rows = () =>
+    period.value === "month"
+      ? recordRows(d, d.month.records, `No records in ${where} this month yet.`, broken.month)
+      : recordRows(
+          d,
+          d.records,
+          `No records in ${where} yet: they come with the first matches.`,
+          broken.all,
+        );
+  const play = () => playBroken(box, period.value === "month" ? broken.month : broken.all);
   period.hidden = !d.updatedAt;
   period.value = "all";
-  period.addEventListener("change", draw);
-  loaded(
-    box,
-    recordRows(d, d.records, `No records in ${where} yet: they come with the first matches.`),
-  );
+  period.addEventListener("change", () => {
+    render(box, rows());
+    play();
+  });
+  loaded(box, rows());
+  play();
 }
 
 const day = (iso: string, long = false): string =>

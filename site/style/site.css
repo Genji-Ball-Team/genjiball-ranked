@@ -205,7 +205,7 @@ main {
 .cols {
   position: sticky;
   top: 0;
-  z-index: 3;
+  z-index: 4;
   align-items: end;
   block-size: var(--cols-h);
   margin-block-start: 16px;
@@ -766,8 +766,23 @@ main {
   align-items: baseline;
   gap: 12px;
 }
-.hero gb-slash gb-delta {
+.hero gb-slash .since {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   font-size: 1.1rem;
+}
+/* Their best rating so far: earned, so its slash and its name are gold. */
+.hero gb-slash.best {
+  --gb-slash: var(--gold);
+}
+.hero gb-slash.best small {
+  color: var(--gold);
+  font-size: var(--label-size);
+  font-weight: var(--label-weight);
+  font-stretch: var(--label-width);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
 }
 .hero .headline {
   justify-content: start;

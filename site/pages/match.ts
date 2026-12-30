@@ -1,15 +1,20 @@
 // A match's page (match.html): who won, everyone's place, stats and rating change, then every round.
 import "@genji-ball-team/ui/chip.js";
+import "@genji-ball-team/ui/count.js";
 import "@genji-ball-team/ui/delta.js";
 import "@genji-ball-team/ui/empty.js";
 import "@genji-ball-team/ui/icon.js";
 import "@genji-ball-team/ui/segmented.js";
 import "@genji-ball-team/ui/table.js";
+import { slashAcross } from "@genji-ball-team/ui/slash.js";
+import type { GbCount } from "@genji-ball-team/ui/count.js";
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import { api, idParam, matchLink, NotFound, playerLink } from "../lib/api";
 import { ago, count, date, dateTime, mapName, matchFlags, rating, title } from "../lib/format";
 import { byId, html, raw, render, type Html } from "../lib/html";
 import { loaded, showError } from "../lib/load";
+import { me } from "../lib/me";
+import { isNews, lastShown, playNews } from "../lib/news";
 import { site } from "../lib/site";
 import type { Match, MatchPlayer, Placement, Round } from "../lib/types";
 import { attach, type MatchCard } from "../share";
@@ -59,20 +64,43 @@ function roundNotes(all: Column[]): string[] {
   ].filter((n): n is string => Boolean(n));
 }
 
-/** The rating after the match, and what it changed by. */
-function change(p: MatchPlayer): Html {
+/** Whether it's a match `p` just played, opened for the first time by themselves ("This is me"). */
+function justPlayed(m: Match, p: MatchPlayer | undefined): boolean {
+  if (!p || p.ratingBefore === null || p.ratingAfter === null || !isNews(m.playedAt)) return false;
+  const now = { id: p.id, playedAt: m.playedAt };
+  const last = lastShown(`match:${m.region}`, now);
+  // An older match than the last one shown isn't news.
+  return last?.id !== p.id || Date.parse(m.playedAt) > Date.parse(last.playedAt);
+}
+
+/** Their row in a match they just played: the rating counts to what it is after it, and the slash. */
+function playMine(p: MatchPlayer): void {
+  const row = byId("summary").querySelector("tr.me");
+  const count = row?.querySelector<GbCount>("gb-count");
+  if (!row || !count) return;
+  playNews([row], () => {
+    count.value = p.ratingAfter ?? undefined;
+    slashAcross(row);
+  });
+}
+
+/** The rating after the match, and what it changed by; `counting` starts it at the one before. */
+function change(p: MatchPlayer, counting = false): Html {
   if (p.ratingAfter === null) return html`<span class="muted">Not rated</span>`;
   if (p.ratingBefore === null)
     return html`${rating(p.ratingAfter)}<gb-chip title="Their first rated match">New</gb-chip>`;
   const d = p.ratingAfter - p.ratingBefore;
-  return html`${rating(p.ratingAfter)}${d !== 0 && html`<gb-delta value="${d}"></gb-delta>`}`;
+  const shown = counting
+    ? html`<gb-count plain value="${p.ratingBefore}"></gb-count>`
+    : rating(p.ratingAfter);
+  return html`${shown}${d !== 0 && html`<gb-delta value="${d}"></gb-delta>`}`;
 }
 
 const winners = (players: MatchPlayer[]) => players.filter((p) => p.place === 1 && p.roundWins > 0);
 
 // The recap: the winner, then everyone's overall place and stats. A legacy log has no deflects, so
 // those columns are left out rather than shown as zeros. Players who never played a round are only named.
-function summary(m: Match, players: MatchPlayer[], idle: MatchPlayer[]): Html {
+function summary(m: Match, players: MatchPlayer[], idle: MatchPlayer[], counting: boolean): Html {
   const won = winners(players);
   const first = won[0];
   const podium =
@@ -86,13 +114,13 @@ function summary(m: Match, players: MatchPlayer[], idle: MatchPlayer[]): Html {
   const th = (label: string, tip: string, priority?: "low" | "medium") =>
     html`<th data-sort data-type="number"${priority && raw(` data-priority="${priority}"`)} title="${tip}">${label}</th>`;
   const rows = players.map(
-    (p) => html`<tr${p.place === 1 && first && raw(' class="first"')}>
+    (p) => html`<tr class="${p.place === 1 && first ? "first" : ""} ${p.id === me() ? "me" : ""}">
       <td class="num">${p.place}</td>
-      <th scope="row" class="name"><a href="${playerLink(p.id)}">${p.name}</a></th>
+      <th scope="row" class="name"><a href="${playerLink(p.id)}">${p.name}</a>${p.id === me() && html` <span class="you">You</span>`}</th>
       <td class="num">${p.roundWins}</td><td class="num">${p.kills}</td>
       ${deflects && html`<td class="num">${p.deflects}</td><td class="num">${p.touches}</td>`}
       <td class="num">${p.longestStreak}</td>
-      <td class="num change" data-value="${p.ratingAfter ?? -1}">${change(p)}</td></tr>`,
+      <td class="num change" data-value="${p.ratingAfter ?? -1}">${change(p, counting && p.id === me())}</td></tr>`,
   );
   return html`${podium}<gb-table class="standings"><table>
     <thead><tr><th data-sort data-type="number" aria-sort="ascending" title="Overall place">#</th><th data-sort>Player</th>
@@ -261,12 +289,15 @@ async function matchPage(): Promise<void> {
     const inRound = new Set(m.rounds.flatMap((r) => r.placements.map((p) => p.playerId)));
     const players = sorted.filter((p) => inRound.has(p.id));
     const idle = sorted.filter((p) => !inRound.has(p.id));
+    const mine = players.find((p) => p.id === me());
+    const news = justPlayed(m, mine);
     loaded(
       byId("summary"),
       m.rounds.length
-        ? summary(m, players, idle)
+        ? summary(m, players, idle, news)
         : html`<gb-empty>No rounds in this match.</gb-empty>`,
     );
+    if (mine && news) playMine(mine);
     attach(byId("headline"), shareCard(m, players));
     if (!m.rounds.length) {
       byId("rounds-section").hidden = true;

@@ -9,6 +9,9 @@ import "@genji-ball-team/ui/field.js";
 import "@genji-ball-team/ui/pager.js";
 import "@genji-ball-team/ui/popover.js";
 import "@genji-ball-team/ui/segmented.js";
+import "@genji-ball-team/ui/count.js";
+import type { GbCount } from "@genji-ball-team/ui/count.js";
+import { moveRow } from "@genji-ball-team/ui/motion.js";
 import type { GbChipSelect } from "@genji-ball-team/ui/chip-select.js";
 import { tiers } from "@genji-ball-team/ui/chip.js";
 import type { GbPager } from "@genji-ball-team/ui/pager.js";
@@ -20,6 +23,7 @@ import { ago, date, num, rating, tierChip, tierName, title, winRate } from "../l
 import { byId, html, raw, render, type Html } from "../lib/html";
 import { loaded, pastEnd, showError } from "../lib/load";
 import { me } from "../lib/me";
+import { lastShown, playNews } from "../lib/news";
 import { celebrate, lastSeen, markTier, newTier } from "../lib/seen";
 import { site } from "../lib/site";
 import type { BoardFilter, Leaderboard, PlayerPage, TitleName, Titles } from "../lib/types";
@@ -120,7 +124,33 @@ function tableRoles(on: boolean): void {
   }
 }
 
-/** "Jump to me": the remembered player's row, on the full board's page it's on. A tier they reached since they last looked shows here first. */
+/**
+ * This browser's player in a place other than the one they last saw: their row is held where it was,
+ * with its old place, until the function this returns lets it slide home. From another page of the
+ * board it comes from the edge of this one.
+ */
+function yourMove(box: HTMLElement, players: Row[]): (() => void) | undefined {
+  const at = players.findIndex((p) => p.id === me());
+  const mine = players[at];
+  if (!mine) return;
+  const last = lastShown(`place:${site.region}`, { id: mine.id, place: mine.rank });
+  if (last?.id !== mine.id || !Number.isInteger(last.place)) return;
+  const from = Math.max(0, Math.min(players.length - 1, at + last.place - mine.rank));
+  const rows = [...box.querySelectorAll(".entry")];
+  const row = rows[at];
+  const go = moveRow(rows, from, at);
+  if (!row || !go) return;
+  const place = required(row.querySelector(".pos"));
+  render(place, html`<gb-count plain value="${last.place}"></gb-count>`);
+  return () =>
+    // Any row that moves: with its old place below the screen, it comes up from there.
+    playNews(rows.slice(Math.min(from, at), Math.max(from, at) + 1), () => {
+      go();
+      required(place.querySelector<GbCount>("gb-count")).value = mine.rank;
+    });
+}
+
+/** "Jump to me": the remembered player's row, on the full board's page it's on. A tier they reached since they last looked shows here first: it's over once this resolves. */
 async function jumpToMe(pageSize: number): Promise<void> {
   const id = me();
   if (id === null) return;
@@ -132,16 +162,19 @@ async function jumpToMe(pageSize: number): Promise<void> {
   );
   if (!r || me() !== id) return;
   const seen = lastSeen(site.region, id);
-  if (newTier(seen, r)) celebrate(site.region, seen, r).catch(() => undefined);
-  else markTier(site.region, id, r);
+  const celebrated = newTier(seen, r)
+    ? celebrate(site.region, seen, r).catch(() => undefined)
+    : undefined;
+  if (!celebrated) markTier(site.region, id, r);
   const { rank } = r;
-  if (!rank) return;
+  if (!rank) return celebrated;
   button.hidden = false;
   button.addEventListener("click", () => {
     const row = document.getElementById("me");
     if (row) return row.scrollIntoView({ block: "center", behavior: "smooth" });
     location.href = `?${inRegion()}&page=${Math.ceil(rank / pageSize)}#me`;
   });
+  await celebrated;
 }
 
 /** The tier options, best first as on the board, then the players below the first tier. */
@@ -289,7 +322,9 @@ async function leaderboardPage(): Promise<void> {
         answered = true;
         if (location.hash === "#me")
           document.getElementById("me")?.scrollIntoView({ block: "center" });
-        void jumpToMe(board.pageSize);
+        // Only on the whole board: a filter changes who is around them.
+        const move = board.matched === null ? yourMove(box, board.players) : undefined;
+        void jumpToMe(board.pageSize).finally(move);
       }
     } catch (error) {
       if (mine !== asked) return;

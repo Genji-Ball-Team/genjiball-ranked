@@ -2,15 +2,12 @@
 // is, their rating over time and form, their rivals and their recent matches.
 import "@genji-ball-team/ui/button.js";
 import "@genji-ball-team/ui/chip.js";
-import "@genji-ball-team/ui/count.js";
 import "@genji-ball-team/ui/delta.js";
 import "@genji-ball-team/ui/empty.js";
 import "@genji-ball-team/ui/form-row.js";
 import "@genji-ball-team/ui/progress.js";
 import "@genji-ball-team/ui/rating-chart.js";
-import "@genji-ball-team/ui/slash.js";
 import type { GbButton } from "@genji-ball-team/ui/button.js";
-import type { GbCount } from "@genji-ball-team/ui/count.js";
 import type { FormResult, GbFormRow } from "@genji-ball-team/ui/form-row.js";
 import type { GbRatingChart, TierLine } from "@genji-ball-team/ui/rating-chart.js";
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
@@ -34,7 +31,7 @@ import {
 import { byId, html, Html, raw, render } from "../lib/html";
 import { loaded, showError } from "../lib/load";
 import { me, setMe } from "../lib/me";
-import { celebrate, lastSeen, markSeen, newTier } from "../lib/seen";
+import { markSeen } from "../lib/seen";
 import { site } from "../lib/site";
 import type {
   History,
@@ -53,6 +50,7 @@ import type {
 import { attach, type PlayerCard } from "../share";
 import { start } from "../shell";
 import { titleChip, titleFx, titleLooks, titleSeals } from "../titles";
+import { sinceLast } from "../your-rating";
 
 const siteName = "Genji Ball Ranked";
 
@@ -142,29 +140,6 @@ function figures(r: PlayerRating, e: PlayerPage["eliminations"], tourneyWins: nu
     killDeath(e.kills, e.deaths),
     `${count(e.kills, "kill")} on other players, ${count(e.deaths, "death")} by one (falls not counted)`,
   )}${tourneyWins > 0 && figure("Tourney wins", num(tourneyWins))}`;
-}
-
-/**
- * Their own page, opened by the player themselves ("This is me"): the rating counts from what it was
- * the last time they looked. With a new tier the rank-up counts it, so here it's there at once.
- */
-function sinceLast(id: number, r: PlayerRating): void {
-  const seen = lastSeen(site.region, id);
-  // Also with the same rating: the first tier takes a number of rounds, not only a rating.
-  const up = newTier(seen, r) !== undefined;
-  // A rank-up is remembered once it plays.
-  if (up) celebrate(site.region, seen, r).catch(() => undefined);
-  else markSeen(site.region, id, r);
-  if (!seen) return;
-  const changed = seen.rating > 0 && r.rating > 0 && seen.rating !== r.rating;
-  const box = changed ? byId("stats").querySelector("dd") : null;
-  if (box)
-    render(
-      box,
-      html`<gb-slash><gb-count plain value="${up ? r.rating : seen.rating}"></gb-count><gb-delta value="${r.rating - seen.rating}" title="Since you last looked"></gb-delta></gb-slash>`,
-    );
-  const number = box?.querySelector<GbCount>("gb-count");
-  if (number) number.value = r.rating;
 }
 
 /** One line about the player: inactive, an alt, not on the board yet, rated elsewhere, other names. */
@@ -473,7 +448,7 @@ async function playerPage(): Promise<void> {
     if (crown) titleHero(crown);
     const headline = byId("headline");
     if (!p.alt) meButton(headline, p.id, r);
-    if (r && me() === p.id) sinceLast(p.id, r);
+    if (r && me() === p.id) void sinceLast(p.id, r, historyAnswer);
     void duelsButton(headline, p.id);
     attach(headline, shareCard(p, crown, null));
     const showHistory = (h: History) => {
