@@ -193,12 +193,14 @@ export async function readNoLongerAccepted(
   from: MatchRef,
   until: MatchRef | null,
 ): Promise<number[]> {
+  // `until` only when there is one: `?4 IS NULL OR ...` hides the range from SQLite, which then reads
+  // every rated match after `from` on each step of a recompute.
   const { results } = await db
     .prepare(
-      `SELECT id FROM matches WHERE region = ?5 AND rated_at IS NOT NULL AND status != 'accepted' AND (played_at, id) >= (?1, ?2)
-       AND (?3 IS NULL OR (played_at, id) < (?3, ?4))`,
+      `SELECT id FROM matches WHERE region = ?1 AND rated_at IS NOT NULL AND status != 'accepted' AND (played_at, id) >= (?2, ?3)
+       ${until ? "AND (played_at, id) < (?4, ?5)" : ""}`,
     )
-    .bind(from.playedAt, from.id, until?.playedAt ?? null, until?.id ?? null, board)
+    .bind(board, from.playedAt, from.id, ...(until ? [until.playedAt, until.id] : []))
     .all<{ id: number }>();
   return results.map((m) => m.id);
 }

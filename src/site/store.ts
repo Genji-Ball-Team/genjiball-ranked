@@ -393,6 +393,9 @@ export interface PlayerMatchRow {
   ratingBefore: number | null;
 }
 
+/** Above every match id, for "no cursor": `? IS NULL OR id < ?` would keep SQLite from seeking to the page. */
+const newestId = Number.MAX_SAFE_INTEGER;
+
 /**
  * The player's newest public matches in the region. Newest by id, through index `match_players_player`, so the
  * page doesn't read every match the player was ever in; a match uploaded late can sort out of play
@@ -415,10 +418,10 @@ export async function listPlayerMatches(
           WHERE h.board = ?1 AND h.player_id = ?2 AND (h.played_at, h.match_id) < (m.played_at, m.id)
           ORDER BY h.played_at DESC, h.match_id DESC LIMIT 1) AS ratingBefore
        FROM match_players mp JOIN matches m ON m.id = mp.match_id
-       WHERE mp.player_id = ?2 AND m.status IN ${publicStatuses} AND m.region = ?1 AND m.duel = 0 AND (?4 IS NULL OR mp.match_id < ?4)
+       WHERE mp.player_id = ?2 AND m.status IN ${publicStatuses} AND m.region = ?1 AND m.duel = 0 AND mp.match_id < ?4
        GROUP BY mp.match_id ORDER BY mp.match_id DESC LIMIT ?3`,
     )
-    .bind(board, playerId, limit, before)
+    .bind(board, playerId, limit, before ?? newestId)
     .all<
       Omit<PlayerMatchRow, "legacy" | "void" | "tournament" | "tourney"> & {
         legacy: number;
@@ -527,10 +530,10 @@ export async function listRecentMatches(
   } else {
     // Grouped and sorted on `mp.match_id`, so SQLite walks the index and stops at the limit.
     page = `SELECT mp.match_id AS id FROM match_players mp JOIN matches m ON m.id = mp.match_id
-      WHERE mp.player_id = ?4 AND m.region = ?1 AND m.status IN ${publicStatuses} AND m.duel = 0 AND (?3 IS NULL OR mp.match_id < ?3)
+      WHERE mp.player_id = ?4 AND m.region = ?1 AND m.status IN ${publicStatuses} AND m.duel = 0 AND mp.match_id < ?3
       GROUP BY mp.match_id ORDER BY mp.match_id DESC LIMIT ?2`;
     order = "m.id DESC";
-    params = [board, limit, before, playerId];
+    params = [board, limit, before ?? newestId, playerId];
   }
   const [matches, players] = await db.batch([
     db
