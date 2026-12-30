@@ -346,6 +346,9 @@ export const defaults = {
     { label: "Sovereign", color: [183, 119, 248], threshold: 2500 },
   ] as Tier[],
 
+  /** How long `/api/titles` waits for the bot's titles before it answers without them. */
+  titlesTimeoutMs: 2000,
+
   /**
    * Titles: God and Demigod, won in the 1v1 tourney held every two months and given by the Discord
    * staff as a role per region. The Discord bot keeps who has them (its `GET /titles`, through the

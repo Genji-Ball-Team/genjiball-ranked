@@ -45,11 +45,11 @@ interface Titled {
   tier: { label: string } | null;
 }
 
-async function read(path: string, fetcher?: Fetcher) {
+async function read(path: string, fetcher?: Fetcher, config = defaults) {
   const res = await handleSite(
     new Request(`https://example.com/api/${path}`),
     db(),
-    defaults,
+    config,
     now,
     undefined,
     fetcher,
@@ -82,6 +82,17 @@ describe("titles", () => {
     expect(
       (await read("titles?region=na", bot([{ playerId: 1, region: "eu", title: "God" }]))).titles,
     ).toEqual([]);
+  });
+
+  it("doesn't wait for a bot that never answers", async () => {
+    const silent = {
+      fetch: (_: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason as Error));
+        }),
+    } as unknown as Fetcher;
+    const config = { ...defaults, titlesTimeoutMs: 20 };
+    expect((await read("titles?region=eu", silent, config)).titles).toEqual([]);
   });
 
   it("is a public route", async () => {

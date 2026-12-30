@@ -13,11 +13,16 @@ export interface TitleEntry {
   title: string;
 }
 
-/** The bot's titles, or none when there's no binding or the bot doesn't answer: the leaderboard then shows no titles. */
-export async function fetchTitles(bot: Fetcher | undefined): Promise<TitleEntry[]> {
+/** The bot's titles, or none when there's no binding or the bot doesn't answer in `timeoutMs`: the leaderboard then shows no titles. */
+export async function fetchTitles(
+  bot: Fetcher | undefined,
+  timeoutMs: number,
+): Promise<TitleEntry[]> {
   if (!bot) return [];
   try {
-    const response = await bot.fetch("https://bot/titles");
+    const response = await bot.fetch("https://bot/titles", {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     return response.ok ? parseTitles(await response.json()) : [];
   } catch {
     return [];

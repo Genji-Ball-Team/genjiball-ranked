@@ -86,6 +86,7 @@ export type SiteConfig = RankTagsConfig &
     | "leaderboardChangeDays"
     | "leaderboardFilterMaxDays"
     | "titles"
+    | "titlesTimeoutMs"
     | "tiersMaxPlayers"
     | "matchFeedLimit"
     | "playerRecentMatches"
@@ -377,7 +378,9 @@ async function titled(
   bot: Fetcher | undefined,
   now: Date,
 ) {
-  const entries = (await fetchTitles(bot)).filter((e) => e.region === region.id);
+  const entries = (await fetchTitles(bot, config.titlesTimeoutMs)).filter(
+    (e) => e.region === region.id,
+  );
   if (!entries.length) return { region: region.id, titles: [] };
   const canonical = await findCanonicalIds(
     db,
