@@ -1330,6 +1330,56 @@ gb-chip.void {
   display: none;
 }
 
+/* No room for every column (a small tablet, a phone on its side): the name with one line under it, and
+   the 7-day change under the rating. Neither line wraps. */
+@media (max-width: 800px) {
+  .cols,
+  .entry {
+    grid-template-columns: 3rem minmax(0, 1fr) 5.5rem;
+  }
+  .entry .stats gb-delta {
+    font-size: inherit;
+  }
+  .cols > :nth-child(n + 4),
+  .entry > :nth-child(n + 4):not(.rim, .fx),
+  .entry > .fx > i {
+    display: none;
+  }
+  .entry .stats {
+    display: block;
+  }
+  .who b {
+    flex-wrap: nowrap;
+  }
+  .who .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .who b > :not(.name) {
+    flex: none;
+  }
+  .who .stats {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .who .inactive-note {
+    display: none;
+  }
+  .entry .rating {
+    line-height: 1.1;
+  }
+  .rating .stats {
+    color: var(--muted);
+    font-size: var(--small-size);
+    font-weight: 400;
+    font-stretch: normal;
+    line-height: 1.4;
+  }
+}
+
 @media (max-width: 640px) {
   .top,
   main,
@@ -1473,8 +1523,7 @@ gb-chip.void {
   .headline h1 {
     font-size: 2rem;
   }
-  /* One height for every row: the name and one line under it on the left, the rating and its 7-day
-     change on the right. Neither line wraps. */
+  /* One height for every row. */
   .entry {
     padding-block: 8px;
   }
@@ -1494,47 +1543,6 @@ gb-chip.void {
   .entry {
     grid-template-columns: 2.25rem minmax(0, 1fr) 4rem;
     gap: 10px;
-  }
-  .entry .stats gb-delta {
-    font-size: inherit;
-  }
-  .cols > :nth-child(n + 4),
-  .entry > :nth-child(n + 4):not(.rim, .fx),
-  .entry > .fx > i {
-    display: none;
-  }
-  .entry .stats {
-    display: block;
-  }
-  .who b {
-    flex-wrap: nowrap;
-  }
-  .who .name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .who b > :not(.name) {
-    flex: none;
-  }
-  .who .stats {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .who .inactive-note {
-    display: none;
-  }
-  .entry .rating {
-    line-height: 1.1;
-  }
-  .rating .stats {
-    color: var(--muted);
-    font-size: var(--small-size);
-    font-weight: 400;
-    font-stretch: normal;
-    line-height: 1.4;
   }
   /* Three figures a row, so K/D doesn't wrap alone. */
   .figures {
