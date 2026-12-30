@@ -27,6 +27,22 @@ export function markAddress(root: HTMLElement, search: string): void {
   if (validId(query.get("player"))) root.dataset["player"] = "";
 }
 
+/**
+ * What a compare page asks for each player, and for a pair how they did against each other: the
+ * page's own order, so the paths are the same.
+ */
+function comparePaths(ids: number[], r: string): string[] {
+  const each = ids.flatMap((id) => [
+    `players/${id}?${r}`,
+    `players/${id}/history?${r}`,
+    `players/${id}/stats?${r}`,
+  ]);
+  const [a, b] = ids;
+  return ids.length === 2
+    ? [...each, `head-to-head?a=${a}&b=${b}&${r}`, `players/${a}/duels?vs=${b}&${r}`]
+    : each;
+}
+
 /** The paths, as the page's `api()` calls write them, that this page asks for first. */
 export function earlyPaths(pathname: string, search: string, region: string): string[] {
   const query = new URLSearchParams(search);
@@ -40,13 +56,23 @@ export function earlyPaths(pathname: string, search: string, region: string): st
       return [`leaderboard?${r}&page=${page}${boardQuery(query)}`, `titles?${r}`, lobbies];
     case "/player":
       return id
-        ? [`players/${id}?${r}`, `players/${id}/history?${r}`, `titles?${r}`, lobbies]
+        ? [
+            `players/${id}?${r}`,
+            `players/${id}/history?${r}`,
+            `players/${id}/duels?${r}`,
+            `titles?${r}`,
+            lobbies,
+          ]
         : [lobbies];
     case "/match":
       return id ? [`matches/${id}`, lobbies] : [lobbies];
     case "/matches": {
       const player = query.get("player") ?? "";
       return [validId(player) ? `recent?${r}&player=${player}` : `recent?${r}`, lobbies];
+    }
+    case "/duels": {
+      const player = query.get("player");
+      return [player ? `players/${encodeURIComponent(player)}/duels?${r}` : `duels?${r}`, lobbies];
     }
     case "/records":
       return [`records?${r}`, lobbies];
@@ -57,14 +83,7 @@ export function earlyPaths(pathname: string, search: string, region: string): st
     case "/ranked":
       return ["rules", lobbies];
     case "/compare":
-      return [
-        ...comparedIds(search).flatMap((p) => [
-          `players/${p}?${r}`,
-          `players/${p}/history?${r}`,
-          `players/${p}/stats?${r}`,
-        ]),
-        lobbies,
-      ];
+      return [...comparePaths(comparedIds(search), r), lobbies];
     case "/live":
       return [lobbies];
     default:

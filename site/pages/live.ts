@@ -34,14 +34,14 @@ function openFor(iso: string): string {
   return `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
 }
 
-/** What a lobby's row says. */
+/** What a lobby's row says. The list is a live region: its times aren't read out as they pass. */
 function lobbyParts(l: Lobby): Html {
   return html`<span class="dot" aria-hidden="true"></span>
     <span class="what"><b>${l.name ?? `${l.hostName}'s lobby`}</b><small>Hosted by ${l.hostName}</small>
       ${l.names && l.names.length > 0 && html`<small class="names">${l.names.map((name, i) => html`${i ? ", " : ""}<span>${name}</span>`)}</small>`}</span>
     ${l.tourney && html`<gb-chip title="A tourney lobby: counts more on the leaderboard">Tourney</gb-chip>`}
     <span class="figure"><b class="num players">${l.players}</b><small>${plural(l.players, "player")}</small></span>
-    <span class="figure"><b class="num" data-opened="${l.openedAt}">${openFor(l.openedAt)}</b><small>open</small></span>`;
+    <span class="figure"><b class="num" data-opened="${l.openedAt}" aria-live="off">${openFor(l.openedAt)}</b><small>open</small></span>`;
 }
 
 /** Brings the "open" times up to date in place, touching only the ones that changed. */

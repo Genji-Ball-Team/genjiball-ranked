@@ -69,7 +69,9 @@
   .tier-ladder li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .tier-ladder li > .muted {
+  /* A title's too, right after its chip: the wide layout's second column would lay it over the chip. */
+  .tier-ladder li > .muted,
+  .tier-ladder li > .muted:nth-child(2) {
     grid-column: 1 / -1;
   }
   .rules-list {
