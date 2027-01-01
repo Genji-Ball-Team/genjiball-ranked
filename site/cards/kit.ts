@@ -295,6 +295,9 @@ export function header(
   if (region) caps(ctx, region, left + nameW + size * 1.2, y - size * 0.04, size * 0.85, c.muted);
 }
 
+/** Where the site is, as the cards say it. */
+export const siteAddress = "ranked.genjiball.us";
+
 export function footer(
   ctx: CanvasRenderingContext2D,
   cardWidth: number,
@@ -303,7 +306,7 @@ export function footer(
   align: CanvasTextAlign = "left",
   x = 0,
 ): void {
-  text(ctx, "genjiball.us", align === "center" ? cardWidth / 2 : x, y, {
+  text(ctx, siteAddress, align === "center" ? cardWidth / 2 : x, y, {
     size,
     weight: 600,
     color: c.muted,

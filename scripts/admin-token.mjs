@@ -26,7 +26,7 @@ console.log(`  Local (npm run dev):  npx wrangler d1 execute DB --local --file "
 console.log(
   `  test.genjiball.us:    npx wrangler d1 execute DB --env test --remote --file "${file}"`,
 );
-console.log(`  genjiball.us:         npx wrangler d1 execute DB --remote --file "${file}"\n`);
+console.log(`  ranked.genjiball.us:  npx wrangler d1 execute DB --remote --file "${file}"\n`);
 console.log(
   `Revoke it later with: UPDATE admins SET revoked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE name = '...'`,
 );

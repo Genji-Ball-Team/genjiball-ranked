@@ -105,7 +105,7 @@ function code(title: string, source: string): Html {
   </figure>`;
 }
 
-/** The examples, calling the API at `base` ("https://genjiball.us/api") in `region`. */
+/** The examples, calling the API at `base` ("https://ranked.genjiball.us/api") in `region`. */
 export function examples(base: string, region: string): Html {
   return html`${code(
     "The top 10",

@@ -6,16 +6,18 @@ Run every command from the `genjiball-ranked` folder. `npx wrangler` is Cloudfla
 
 ## What runs where
 
-|                                 | Production         | Test server             |
-| ------------------------------- | ------------------ | ----------------------- |
-| Site                            | genjiball.us       | test.genjiball.us       |
-| Worker                          | `genjiball-ranked` | `genjiball-ranked-test` |
-| D1 database                     | `genjiball-ranked` | `genjiball-ranked-test` |
-| R2 bucket (tourney screenshots) | `genjiball-proofs` | `genjiball-proofs-test` |
-| Cron                            | every 10 minutes   | every 10 minutes        |
-| Deploy                          | `npm run deploy`   | `npm run deploy:test`   |
+|                                 | Production          | Test server              |
+| ------------------------------- | ------------------- | ------------------------ |
+| Site                            | ranked.genjiball.us | ranked-test.genjiball.us |
+| API only                        | genjiball.us/api    | test.genjiball.us/api    |
+| Worker                          | `genjiball-ranked`  | `genjiball-ranked-test`  |
+| D1 database                     | `genjiball-ranked`  | `genjiball-ranked-test`  |
+| R2 bucket (tourney screenshots) | `genjiball-proofs`  | `genjiball-proofs-test`  |
+| Cron                            | every 10 minutes    | every 10 minutes         |
+| Deploy                          | `npm run deploy`    | `npm run deploy:test`    |
 
 - One Cloudflare account, the Genji Ball one (the genjiball.us zone). `account_id` in `wrangler.toml` pins it, so a deploy can't go to another account.
+- genjiball.us is the hub (`genjiball-hub`), and test.genjiball.us its test version. Both send old links to ranked's pages on. Only `/api/*` there comes here, by a route: installed host tools upload to genjiball.us/api, so **never drop that route**.
 - The test server is `[env.test]` in `wrangler.toml`. The two share no data.
 - Settings are `[vars]` in `wrangler.toml`; they override the defaults in `src/config.ts`. Secrets are `npx wrangler secret put NAME` (add `--env test` for the test server). The only one is `BOT_TOKEN`: the Discord bot's token for `/api/bot/*` ([api.md](api.md), "Discord bot sign-ups"), the same value as the bot's `SITE_TOKEN` secret. Without it, those routes refuse everyone. Never put a secret in `wrangler.toml`.
 
@@ -28,7 +30,7 @@ Only needed to build the setup from nothing (a new account, or a new test server
 3. **D1 database.** `npx wrangler d1 create genjiball-ranked`. Put the printed `database_id` in `wrangler.toml` under `[[d1_databases]]`. Same for the test server: `genjiball-ranked-test` under `[[env.test.d1_databases]]`.
 4. **R2 buckets.** Enable R2 in the dashboard (R2 Object Storage; it asks for a payment method, the free tier still applies). Then `npx wrangler r2 bucket create genjiball-proofs` and `... genjiball-proofs-test`.
 5. **First deploy.** `npm run deploy`. It applies the migrations to the remote D1 (`migrations/`), then deploys the Worker, its cron and the website files in `public/`.
-6. **Domain.** `routes` in `wrangler.toml` has `custom_domain = true`, so the deploy creates the DNS record and the certificate for genjiball.us itself. Don't add a DNS record by hand. The first time can take a few minutes. Open https://genjiball.us to check.
+6. **Domain.** `routes` in `wrangler.toml` has `custom_domain = true`, so the deploy creates the DNS record and the certificate for ranked.genjiball.us itself. Don't add a DNS record by hand. The first time can take a few minutes. Open https://ranked.genjiball.us to check.
 7. **Admin and hosts.** See "Admins and host tokens" below.
 8. **Data.** Production starts empty. Import the old v1.3.2 logs once ([legacy.md](legacy.md)): they are in the workspace's `logs/` folder, and go into EU with `npm run import:legacy`. Never copy data from the test server.
 
@@ -37,7 +39,7 @@ Only needed to build the setup from nothing (a new account, or a new test server
 1. Merge the PR into `main`.
 2. `git pull`, then `npm ci` (the dependencies may have changed).
 3. `npm run check`. It must pass.
-4. Try it on the test server first: `npm run deploy:test`, then click through https://test.genjiball.us.
+4. Try it on the test server first: `npm run deploy:test`, then click through https://ranked-test.genjiball.us.
 5. `npm run deploy`.
 
 Both deploy commands apply new migrations before the code goes out. A migration can't be undone by a rollback of the Worker (see "Rollback"). Never edit a migration that was merged; add a new one.

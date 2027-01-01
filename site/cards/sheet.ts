@@ -19,6 +19,7 @@ import {
   matchFacts,
   natural,
   rgba,
+  siteAddress,
   stack,
   text,
   trend,
@@ -53,7 +54,7 @@ function top(
   y: number,
   size: number,
   region: string,
-  right = "genjiball.us",
+  right = siteAddress,
 ): void {
   header(ctx, pad, y, size, region);
   caps(ctx, right, cardWidth - pad, y, size * 0.85, c.muted, "right");
@@ -338,7 +339,7 @@ export function matchCard(
     tall ? 150 : 74,
     22 * s,
     d.region,
-    on.has("id") ? `Match #${d.id}` : "genjiball.us",
+    on.has("id") ? `Match #${d.id}` : siteAddress,
   );
   const nameFill = [c.fg, d.tourney ? c.gold : c["god-cream"]];
   const winLabel = d.winners.length > 1 ? "Shared win" : "Winner";
@@ -432,7 +433,7 @@ export function matchCard(
   );
   if (t) blocks.push(t);
   stack(blocks, 300, cardHeight - 120, t ? "start" : "center", t ? 1.5 : 1.8);
-  caps(ctx, "genjiball.us", pad, 1860, 30, c.muted);
+  caps(ctx, siteAddress, pad, 1860, 30, c.muted);
 
   function line(
     value: string,
@@ -574,5 +575,5 @@ export function compareCard(
     "center",
     1.6,
   );
-  if (tall) caps(ctx, "genjiball.us", pad, 1860, 30, c.muted);
+  if (tall) caps(ctx, siteAddress, pad, 1860, 30, c.muted);
 }

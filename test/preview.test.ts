@@ -118,7 +118,7 @@ describe("link previews", () => {
   it("hands a visitor the page as it is", async () => {
     const p = await page(`/player?id=${await playerId("Alpha")}&region=eu`, browser);
     expect(p.title).toBe("Player – Genji Ball Ranked");
-    expect(p.url).toBe("https://genjiball.us/player");
+    expect(p.url).toBe("https://ranked.genjiball.us/player");
     // The head script names the canonical in the browser (site/lib/canonical.ts).
     expect(p.canonical).toBeUndefined();
     expect(p.html).toMatch(

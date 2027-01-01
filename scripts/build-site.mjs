@@ -123,7 +123,7 @@ function builtParts() {
   // In the first region at the live address: the page draws them again with its own, the same size.
   return {
     endpoints: docs.endpointList({}, "eu").value,
-    examples: docs.examples("https://genjiball.us/api", "eu").value,
+    examples: docs.examples("https://ranked.genjiball.us/api", "eu").value,
   };
 }
 
