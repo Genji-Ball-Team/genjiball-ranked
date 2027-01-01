@@ -443,6 +443,11 @@ export const defaults = {
     "Cardyb",
     "Applebot",
   ] as string[],
+  /**
+   * Search engines (src/site/search.ts): a request with one of these in its user agent gets a player
+   * page with the player's name and description in the HTML, for the engines that run no scripts.
+   */
+  searchAgents: ["Googlebot", "Google-InspectionTool", "bingbot", "DuckDuckBot", "YandexBot"],
   /** Players a compare page shows at most (`compareMax` in site/pages/compare.ts): its link preview names as many. */
   compareMaxPlayers: 3,
 

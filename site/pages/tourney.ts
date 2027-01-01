@@ -13,6 +13,7 @@ import type { GbButton } from "@genji-ball-team/ui/button.js";
 import type { GbField } from "@genji-ball-team/ui/field.js";
 import { toast } from "@genji-ball-team/ui/toast.js";
 import { api, idParam, matchLink, NotFound, playerLink } from "../lib/api";
+import { hideFromSearch } from "../lib/canonical";
 import { count, dateTime, num, rating, title } from "../lib/format";
 import { byId, html, render, type Html } from "../lib/html";
 import { loaded, showError } from "../lib/load";
@@ -244,6 +245,7 @@ async function tourneyPage(): Promise<void> {
     );
     site.show(t.region);
     title(`${t.name} (${site.short(t.region)})`);
+    if (t.status === "cancelled") hideFromSearch();
     byId("name").textContent = t.name;
     render(
       byId("flags"),
@@ -276,6 +278,7 @@ async function tourneyPage(): Promise<void> {
     });
   } catch (error) {
     byId("name").textContent = error instanceof NotFound ? "Tourney not found" : "Tourney";
+    if (error instanceof NotFound) hideFromSearch();
     showError(byId("lobbies"), error, "tourney");
   }
 }

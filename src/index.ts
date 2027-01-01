@@ -2,7 +2,7 @@ import { handleAdmin } from "./admin/handler";
 import { queryBudget } from "./budget";
 import { loadConfig, type Config } from "./config";
 import type { Env } from "./env";
-import { fail } from "./http";
+import { fail, secure } from "./http";
 import { clearStaleLobbies, handleHostLobby } from "./lobby/handler";
 import { createLogger, type Logger } from "./log";
 import {
@@ -24,14 +24,16 @@ import { handleBotSignups } from "./tourney/bot-signups";
 import { expireOld } from "./tourney/expiry";
 import { handleHostTourneyLobby, handleHostTourneys } from "./tourney/host";
 import { handleSignup } from "./tourney/signups";
-import { robotsTxt, sitemapXml } from "./site/robots";
+import { robotsTxt, sitemapXml, withRobotsHeader } from "./site/robots";
+import { isSearchAgent, regionRedirect, searchPage, withSearchPage } from "./site/search";
 import { handleHostMatches, handleHostMe, handleUpload } from "./upload/handler";
 
 // Static files in public/ are served before the Worker runs, so this only sees the other paths.
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     // Every answer gets the security headers (src/security.ts).
-    return withSecurityHeaders(await answer(request, env, ctx));
+    const response = withSecurityHeaders(await answer(request, env, ctx));
+    return withRobotsHeader(response, new URL(request.url).pathname, loadConfig(env));
   },
 
   // The cron in wrangler.toml: rates incomplete matches whose grace period has passed, and
@@ -84,6 +86,11 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
     if (request.method === "OPTIONS") return preflight(config);
     return withEdgeCache(request, ctx, config, () => route(request, env, config, log, url));
   }
+  // It reads whole leaderboards, so it goes through the cache like a public read.
+  if (url.pathname === "/sitemap.xml")
+    return withEdgeCache(request, ctx, config, () =>
+      sitemapXml(config, env.DB, secure(url).origin),
+    );
   // Routes behind a token: never kept by a browser or a shared cache.
   if (isPrivate(url.pathname))
     return withPrivateHeaders(await route(request, env, config, log, url));
@@ -144,8 +151,7 @@ async function route(
     return Response.json({ error: "not_found" }, { status: 404 });
   }
 
-  if (url.pathname === "/robots.txt") return robotsTxt(config, url.origin);
-  if (url.pathname === "/sitemap.xml") return sitemapXml(config, url.origin);
+  if (url.pathname === "/robots.txt") return robotsTxt(config, secure(url).origin);
 
   if (previewPages.includes(url.pathname)) return previewPage(request, env, config, log, url);
 
@@ -158,7 +164,8 @@ async function route(
 /**
  * A page with a link preview of its own (`run_worker_first` in wrangler.toml): the file as it is, or
  * for a link preview crawler, with the player's, match's or players' title and description
- * (src/site/preview.ts). A preview that fails to load leaves the site's.
+ * (src/site/preview.ts). A search engine gets the player's (src/site/search.ts). A player link without
+ * a region goes on to theirs. What fails to load leaves the page as it is.
  */
 async function previewPage(
   request: Request,
@@ -167,8 +174,25 @@ async function previewPage(
   log: Logger,
   url: URL,
 ): Promise<Response> {
+  const forSearch = url.pathname === "/player" && isSearchAgent(request, config);
+  try {
+    const to = await regionRedirect(env.DB, config, url, forSearch);
+    // Not for good: they may play in another region later.
+    if (to) return new Response(null, { status: 302, headers: { Location: to } });
+  } catch (error) {
+    log.error("player region failed", { path: url.pathname, error: String(error) });
+  }
   const page = await env.ASSETS.fetch(request);
-  if (!page.ok || request.method !== "GET" || !isPreviewAgent(request, config)) return page;
+  if (!page.ok || request.method !== "GET") return page;
+  if (forSearch) {
+    try {
+      return withSearchPage(page, await searchPage(env.DB, config, url, new Date()), secure(url));
+    } catch (error) {
+      log.error("search page failed", { path: url.pathname, error: String(error) });
+      return page;
+    }
+  }
+  if (!isPreviewAgent(request, config)) return page;
   let preview = null;
   try {
     preview = await pagePreview(env.DB, config, url, new Date());
@@ -176,7 +200,7 @@ async function previewPage(
     log.error("link preview failed", { path: url.pathname, error: String(error) });
   }
   log.debug("link preview", { url: url.href, preview });
-  return withPreview(page, preview, url);
+  return withPreview(page, preview, secure(url));
 }
 
 /** The site's own 404 page (site/html/404.html, built into public/), still with a 404 status, for a page that isn't there. */

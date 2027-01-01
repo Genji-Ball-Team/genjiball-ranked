@@ -281,7 +281,8 @@ function controlsQuery(): URLSearchParams {
 
 async function leaderboardPage(): Promise<void> {
   const box = byId("list");
-  title(`${site.short(site.region)} leaderboard`);
+  // The site's own address keeps the title in the HTML, in a search too.
+  if (site.asked) title(`${site.short(site.region)} leaderboard`);
   // No titles when the site can't say: the board shows without them.
   const titles = api<Titles>(`titles?${inRegion()}`).then(
     (t) => new Map(t.titles.map((p) => [p.id, p.title])),

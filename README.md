@@ -44,7 +44,7 @@ Rating recomputation processes 100 matches per run by default, intended for the 
 
 The pages: the leaderboard at `/`, `/player?id=`, `/compare?ids=`, `/match?id=`, `/live` (open lobbies), `/records`, `/tourneys` and `/tourney?id=`. Other paths get the 404 page (`site/html/404.html`). The admin page is at `/admin` ([api.md](docs/api.md), "Admin").
 
-Links to a player, match or compare page get a title and description of their own in Discord, X and the like: for a link preview crawler (`linkPreviewAgents` in `src/config.ts`) the Worker fills them into the page's meta tags (`src/site/preview.ts`, `run_worker_first` in `wrangler.toml`). The Share button on those pages draws a card of the page in the browser (`site/share.ts`), so it costs the server nothing.
+Links to a player, match or compare page get a title and description of their own in Discord, X and the like: for a link preview crawler (`linkPreviewAgents` in `src/config.ts`) the Worker fills them into the page's meta tags (`src/site/preview.ts`, `run_worker_first` in `wrangler.toml`). A search engine (`searchAgents`) gets a player's name and description in the HTML too (`src/site/search.ts`), and `sitemap.xml` lists every player on a leaderboard (`src/site/robots.ts`). Match and compare pages, and players who aren't on the leaderboard, say `noindex`. A player link without `?region=` goes on to the region they're rated in. The test server sends `X-Robots-Tag: noindex` everywhere. The Share button on those pages draws a card of the page in the browser (`site/share.ts`), so it costs the server nothing.
 
 ## Tourney screenshot storage
 

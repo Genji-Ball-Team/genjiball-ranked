@@ -1298,6 +1298,14 @@ gb-chip.void {
   color: var(--muted);
   font-size: var(--small-size);
 }
+/* The home page, in the line about the game: it looks like the words around it. */
+.foot > span a {
+  color: inherit;
+  text-decoration: none;
+}
+.foot > span a:hover {
+  color: var(--fg);
+}
 .foot-links {
   display: flex;
   flex-wrap: wrap;

@@ -5,16 +5,36 @@
   <meta name="theme-color" content="#0f1314">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Leaderboard – Genji Ball Ranked</title>
-  <meta name="description" content="Ratings and tiers of every ranked Genji Ball player.">
+  <meta name="description" content="The Genji Ball ranked leaderboard for Europe and North America: every player's rating, tier, rated rounds and win rate.">
   <!-- Link previews. The Worker fills in a player's, match's or players' own for a crawler (src/site/preview.ts). -->
   <meta property="og:site_name" content="Genji Ball Ranked">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Leaderboard – Genji Ball Ranked">
-  <meta property="og:description" content="Ratings and tiers of every ranked Genji Ball player.">
+  <meta property="og:description" content="The Genji Ball ranked leaderboard for Europe and North America: every player's rating, tier, rated rounds and win rate.">
   <meta property="og:url" content="https://ranked.genjiball.us/">
   <meta property="og:image" content="https://ranked.genjiball.us/og.png">
   <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64 256x256">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": "https://ranked.genjiball.us/#website",
+      "name": "Genji Ball Ranked",
+      "alternateName": ["Genji Ball Leaderboard", "ranked.genjiball.us"],
+      "url": "https://ranked.genjiball.us/",
+      "inLanguage": "en",
+      "publisher": {
+        "@type": "Organization",
+        "@id": "https://genjiball.us/#team",
+        "name": "Genji Ball Team",
+        "url": "https://genjiball.us/",
+        "logo": "https://genjiball.us/logo.png"
+      }
+    }
+  </script>
   <link rel="preload" href="/build/fonts/saira-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/build/head.js"></script>
   <link rel="stylesheet" href="/build/site.css">
@@ -65,7 +85,7 @@
     <gb-pager id="pager" class="pager"></gb-pager>
   </main>
   <footer class="foot">
-    <span>Genji Ball · an Overwatch Workshop game mode. Not affiliated with or endorsed by Blizzard Entertainment.</span>
+    <span><a href="https://genjiball.us/">Genji Ball</a> · an Overwatch Workshop game mode. Not affiliated with or endorsed by Blizzard Entertainment.</span>
     <nav class="foot-links" aria-label="More"><a href="/records">Records</a><a href="/ranked">How ranked works</a><a href="/host">Host a lobby</a><a href="/data">Use the data</a><a href="https://discord.gg/sv9VVjh5pT">Discord</a><a href="https://github.com/Genji-Ball-Team">GitHub</a></nav>
   </footer>
 </body>

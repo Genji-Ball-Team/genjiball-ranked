@@ -74,10 +74,12 @@ test("the policy has a hash for each UI component's <style>, and no other inline
     assert.doesNotMatch(readFileSync(`public/${page}`, "utf8"), /<style\b/i, page);
 });
 
-test("no built page has an inline script, an event handler attribute or a javascript: URL", () => {
+test("no built page has an inline script but data for search engines, an event handler attribute or a javascript: URL", () => {
   for (const page of pages) {
     const html = readFileSync(`public/${page}`, "utf8");
     for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) {
+      // Data, which no browser runs, so the policy doesn't stop it.
+      if (tag === '<script type="application/ld+json">') continue;
       assert.match(
         tag,
         /\ssrc="\/build\/chunks\/[\w-]+\.js"/,
@@ -93,6 +95,19 @@ test("no built page has an inline script, an event handler attribute or a javasc
       assert.match(href, /^\/build\//, `${page}: ${href}`);
     }
   }
+});
+
+test("the home page's data for search engines is JSON and names the site", () => {
+  const data = /<script type="application\/ld\+json">(.*?)<\/script>/s.exec(
+    readFileSync("public/index.html", "utf8"),
+  );
+  assert.equal(JSON.parse(data?.[1]).name, "Genji Ball Ranked");
+});
+
+test("the test server's files say noindex, and no others", () => {
+  const rules = headers.split(/\n\n/).filter((rule) => rule.includes("X-Robots-Tag"));
+  assert.equal(rules.length, 1);
+  assert.match(rules[0], /^https:\/\/ranked-test\.genjiball\.us\/\*$/m);
 });
 
 test("the module preloads name the site's own built files", () => {
