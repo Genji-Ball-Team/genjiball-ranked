@@ -348,7 +348,7 @@ For finding out why a log was parsed, judged or rated the way it was (#33). Code
 **Recompute: `POST /api/admin/ratings/recompute?region=eu`.** Marks the region's ratings stale from its first match and logs `ratings_recompute`, in one batch; `{ region, ratingsStale: true }`. With `&from=<match id>` they're stale from that match instead: every match before it keeps its ratings, and the recompute starts from each player's rating just before it (`{ region, from, ratingsStale: true }`; `400` for a match that doesn't exist or is in another region). For example, after a change to the tournament rating, from the first tournament it should apply to:
 
 ```sh
-curl -X POST "https://genjiball.us/api/admin/ratings/recompute?region=eu&from=459" -H "Authorization: Bearer <admin token>"
+curl -X POST "https://ranked.genjiball.us/api/admin/ratings/recompute?region=eu&from=459" -H "Authorization: Bearer <admin token>"
 ```
 
 It rates nothing itself: the cron (every 10 minutes) recomputes `ratingMatchesPerRun` matches a run until it's done ([rating.md](rating.md), "Ratings in the database"), so the request stays inside the free plan's 10 ms of CPU. New matches are still rated meanwhile. `region` is required (`400` without it, or for one that isn't a region); the other region is never touched. `dryRun` gets a `400`: the dry run is a script. Use it after a rating config or engine change, or when the dry run finds drift.
@@ -382,7 +382,9 @@ Each of `players` changes on the leaderboard: `{ playerId, name, before, after, 
 
 ## Public API: CORS and caching
 
-Everything a community tool can read without a token: the [Site](#site-apileaderboard-apiplayersid-apiplayersidhistory-apiplayersidstats-apiplayerssearch-apimatchesid-apimatchesafter-apihead-to-head-apirecords-apitourneys-apilobbies) routes (the live lobbies included), the [rank tags](#rank-tags-get-apirank-tagsregioneu), `/api/server` and `/api/health`. A page on any website can read them from the browser. Code: `src/public.ts`, applied to every route in `src/index.ts`, so a handler doesn't set any of this itself. The site's [Use the data](https://genjiball.us/data) page (`/data`) introduces them with examples and downloads the leaderboard as a CSV, read page by page from `/api/leaderboard` in the browser.
+The API is at `https://ranked.genjiball.us/api`. The same answers stay at `https://genjiball.us/api`, where it was until the hub came and where installed host tools upload.
+
+Everything a community tool can read without a token: the [Site](#site-apileaderboard-apiplayersid-apiplayersidhistory-apiplayersidstats-apiplayerssearch-apimatchesid-apimatchesafter-apihead-to-head-apirecords-apitourneys-apilobbies) routes (the live lobbies included), the [rank tags](#rank-tags-get-apirank-tagsregioneu), `/api/server` and `/api/health`. A page on any website can read them from the browser. Code: `src/public.ts`, applied to every route in `src/index.ts`, so a handler doesn't set any of this itself. The site's [Use the data](https://ranked.genjiball.us/data) page (`/data`) introduces them with examples and downloads the leaderboard as a CSV, read page by page from `/api/leaderboard` in the browser.
 
 **The rule.** A path is public when its first segment after `/api/` is in `publicReadRoutes` (`src/public.ts`): `health`, `server`, `leaderboard`, `titles`, `tiers`, `players`, `matches`, `recent`, `rules`, `tourneys`, `lobbies`, `head-to-head`, `records`, `rank-tags`, `screenshots`, and everything under them (`/api/players/12/history` is under `players`). **A new public route lists its first segment there**; one under an existing segment gets it already. `admin`, `host`, `upload` and `bot` (`privateRoutes`) need a token: they never get CORS headers, whatever the list says, and every answer on them is `Cache-Control: no-store`.
 
@@ -402,7 +404,7 @@ On a public path:
 
 ```js
 // From any web page: the EU top 10.
-const res = await fetch("https://genjiball.us/api/leaderboard?region=eu");
+const res = await fetch("https://ranked.genjiball.us/api/leaderboard?region=eu");
 const { players } = await res.json();
 console.log(players.slice(0, 10).map((p) => `${p.rank}. ${p.name} ${Math.round(p.rating)}`));
 ```

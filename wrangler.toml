@@ -5,8 +5,13 @@ compatibility_flags = ["nodejs_compat"]
 # The Genji Ball Cloudflare account (the genjiball.us zone). Pinned so a deploy never goes to whatever
 # other account wrangler is logged into.
 account_id = "c212ad20cc4f4b5382766735f57b91c3"
-# Production: genjiball.us. `npm run deploy` applies the migrations and deploys.
-routes = [{ pattern = "genjiball.us", custom_domain = true }]
+# Production: ranked.genjiball.us. `npm run deploy` applies the migrations and deploys.
+# genjiball.us is the hub's (genjiball-hub), except for its /api: installed host tools upload there,
+# so it stays for good. A route goes before the Worker that has the domain.
+routes = [
+  { pattern = "ranked.genjiball.us", custom_domain = true },
+  { pattern = "genjiball.us/api/*", zone_name = "genjiball.us" },
+]
 
 # The website's scripts and styles, built from site/ into public/build/ before every dev run and deploy.
 [build]
@@ -57,7 +62,11 @@ RATING_MATCHES_PER_RUN = "5"
 # production database.
 [env.test]
 name = "genjiball-ranked-test"
-routes = [{ pattern = "test.genjiball.us", custom_domain = true }]
+# The same split as production: the site, and the API at the address the hub's test version is on.
+routes = [
+  { pattern = "ranked-test.genjiball.us", custom_domain = true },
+  { pattern = "test.genjiball.us/api/*", zone_name = "genjiball.us" },
+]
 
 [[env.test.d1_databases]]
 binding = "DB"

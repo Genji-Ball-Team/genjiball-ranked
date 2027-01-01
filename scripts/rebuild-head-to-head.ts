@@ -43,4 +43,4 @@ console.log(`  Local (npm run dev):  npx wrangler d1 execute DB --local --file "
 console.log(
   `  test.genjiball.us:    npx wrangler d1 execute DB --env test --remote --file "${file}"`,
 );
-console.log(`  genjiball.us:         npx wrangler d1 execute DB --remote --file "${file}"\n`);
+console.log(`  ranked.genjiball.us:  npx wrangler d1 execute DB --remote --file "${file}"\n`);
