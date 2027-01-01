@@ -69,6 +69,13 @@ export function positiveId(value: string | null | undefined): number | null {
   return value != null && /^[1-9]\d{0,15}$/.test(value) ? Number(value) : null;
 }
 
+/** The address at https, for what names a page (canonicals, the sitemap): http is the same page. */
+export function secure(url: URL): URL {
+  const to = new URL(url);
+  to.protocol = "https:";
+  return to;
+}
+
 /** A page number or a count from a parameter, from 1, or null. */
 export function pageNumber(value: string | null): number | null {
   return value !== null && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : null;

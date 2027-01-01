@@ -11,6 +11,7 @@ import {
 import { readRecordsInput } from "../src/records/store";
 import {
   listFormRounds,
+  listForSitemap,
   listMatchTotals,
   listPlayerMatches,
   listRanked,
@@ -103,6 +104,13 @@ beforeEach(async () => {
 });
 
 describe("reads stay small", () => {
+  it("reads a leaderboard once for the sitemap: each rating and its player", async () => {
+    const { db: counted, counter } = countingAll();
+    const { players } = await listForSitemap(counted, ["eu"], 3);
+    expect(players).toHaveLength(3000);
+    expect(counter.rows).toBeLessThan(6100);
+  });
+
   it("finds a player's regions by seeks, not by a scan of ratings", async () => {
     await db().prepare("DELETE FROM ratings WHERE board = 'na' AND player_id = 7").run();
     const { db: counted, counter } = counting();

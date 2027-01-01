@@ -300,6 +300,42 @@ export async function listRatedRegions(
   return results.map((r) => r.board);
 }
 
+/**
+ * For the sitemap: every region's leaderboard players (as `listLeaderboard`, in no order: a sort would
+ * read each row again), and the tourneys that weren't cancelled.
+ */
+export async function listForSitemap(
+  db: D1Database,
+  regions: readonly string[],
+  minRounds: number,
+): Promise<{
+  players: { id: number; region: string; lastPlayedAt: string | null }[];
+  tourneys: number[];
+}> {
+  const [players, tourneys] = await db.batch([
+    db
+      .prepare(
+        `SELECT r.player_id AS id, r.board AS region, r.last_played_at AS lastPlayedAt
+         FROM ratings r CROSS JOIN players p ON p.id = r.player_id
+         WHERE r.board IN (SELECT value FROM json_each(?1)) AND r.rounds >= ?2 AND p.alt = 0`,
+      )
+      .bind(JSON.stringify(regions), minRounds),
+    db
+      .prepare(
+        "SELECT id FROM tourneys WHERE status != 'cancelled' AND region IN (SELECT value FROM json_each(?1))",
+      )
+      .bind(JSON.stringify(regions)),
+  ]);
+  return {
+    players: defined(players).results as {
+      id: number;
+      region: string;
+      lastPlayedAt: string | null;
+    }[],
+    tourneys: (defined(tourneys).results as { id: number }[]).map((t) => t.id),
+  };
+}
+
 export interface PlayerRow {
   id: number;
   name: string;

@@ -12,6 +12,8 @@ export type BannerFlags = Pick<Server, "testServer" | "ratingsUpdating">;
 export interface Site {
   /** The region this page shows. */
   region: string;
+  /** Whether the address named a region when the page opened. */
+  readonly asked: boolean;
   /** Set by a page that shows one match or tourney: the region is that one's, not the URL's. */
   own: boolean;
   /** The regions, once known: from the last visit at first, then /api/server's. */
@@ -69,6 +71,7 @@ export function createSite(): Site {
 
   const site: Site = {
     region: preferred.find((id) => id && known(id)) ?? regions?.[0]?.id ?? guess(),
+    asked: param() !== null,
     own: false,
     get regions() {
       return regions;

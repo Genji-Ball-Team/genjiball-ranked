@@ -12,6 +12,7 @@ import type { FormResult, GbFormRow } from "@genji-ball-team/ui/form-row.js";
 import type { GbRatingChart, TierLine } from "@genji-ball-team/ui/rating-chart.js";
 import type { GbSegmented } from "@genji-ball-team/ui/segmented.js";
 import { api, idParam, inRegion, matchLink, NotFound, playerLink } from "../lib/api";
+import { hideFromSearch } from "../lib/canonical";
 import { duelIcon, duelsLink, record } from "../lib/duels";
 import {
   count,
@@ -420,6 +421,8 @@ async function playerPage(): Promise<void> {
     } = await api<PlayerPage>(`players/${id}?${inRegion()}`);
     const r = p.rating;
     title(`${p.name} (${site.short(site.region)})`);
+    // Only players on the leaderboard have a page worth finding, as in the sitemap.
+    if (!r?.rank) hideFromSearch();
     byId("name").textContent = p.name;
     // An alt account: rated, but not on the leaderboard.
     byId("alt").hidden = !p.alt;
@@ -467,6 +470,7 @@ async function playerPage(): Promise<void> {
     else retryHistory(askHistory, showHistory);
   } catch (error) {
     byId("name").textContent = error instanceof NotFound ? "Player not found" : "Player";
+    if (error instanceof NotFound) hideFromSearch();
     loaded(byId("stats"), html``);
     for (const box of ["next-tier", "history", "rivals-section", "compare-link"])
       byId(box).hidden = true;
